@@ -173,7 +173,11 @@ fn find(class: &Rc<Class>, args: Args) -> R {
 pub fn shown(o: &Obj, full: bool) -> R<String> {
     let (name, value) = (o.get(S::_name_).unwrap_or_default(), o.get(S::_value_).unwrap_or_default());
     let name = str(&name)?;
-    Ok(if full { format!("<{}.{}: {}>", &*o.cls.name, &*name, &*repr(&value)?) } else { format!("{}.{}", &*o.cls.name, &*name) })
+    Ok(if full {
+        format!("<{}.{}: {}>", &*o.cls.name, &*name, &*repr(&value)?)
+    } else {
+        format!("{}.{}", &*o.cls.name, &*name)
+    })
 }
 
 native_module!("enum"; auto, unique; Enum = Enum(), IntEnum = IntEnum(), StrEnum = StrEnum());

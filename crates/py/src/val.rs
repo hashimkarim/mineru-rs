@@ -118,6 +118,10 @@ pub trait Native: Any {
     fn iter(&self, this: &Val) -> R<It> {
         raise(T::TypeError, format!("'{}' object is not iterable", self.class().name.as_ref_str()))
     }
+    /// Whether `next` gives values; asking must not take one.
+    fn iterates(&self) -> bool {
+        false
+    }
     fn next(&self) -> Option<R<Option<Val>>> {
         None
     }

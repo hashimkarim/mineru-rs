@@ -3,8 +3,10 @@
 fn main() {
     let name = std::env::args().nth(1).unwrap_or_default();
     let run = move || {
+        pystd::register();
         let r = match &*name {
             "language" => pycheck::language::run(),
+            "library" => pycheck::library::run(),
             "regex" => pycheck::regex::run(),
             "values" => pycheck::values::run(),
             _ => panic!("no such check: {name}"),

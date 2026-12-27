@@ -40,7 +40,12 @@ impl Text {
                         Val::Str(s) => out.push_str(s),
                         p => match p.plain() {
                             Val::Str(s) => out.push_str(&s),
-                            _ => return raise(T::TypeError, format!("sequence item 0: expected str instance, {} found", type_name(p))),
+                            _ => {
+                                return raise(
+                                    T::TypeError,
+                                    format!("sequence item 0: expected str instance, {} found", type_name(p)),
+                                );
+                            }
                         },
                     }
                 }
@@ -51,7 +56,12 @@ impl Text {
                 for p in &parts {
                     match buffer(p) {
                         Some(b) => out.extend_from_slice(&b),
-                        None => return raise(T::TypeError, format!("sequence item 0: expected a bytes-like object, {} found", type_name(p))),
+                        None => {
+                            return raise(
+                                T::TypeError,
+                                format!("sequence item 0: expected a bytes-like object, {} found", type_name(p)),
+                            );
+                        }
                     }
                 }
                 Ok(Val::bytes(out))
@@ -69,7 +79,9 @@ fn text_of(v: &Val) -> R<Text> {
             Val::Bytes(b) => Text::Bytes(b),
             p => match buffer(&p) {
                 Some(b) => Text::Bytes(Rc::new(b.into_owned())),
-                None => return raise(T::TypeError, format!("expected string or bytes-like object, got '{}'", type_name(v))),
+                None => {
+                    return raise(T::TypeError, format!("expected string or bytes-like object, got '{}'", type_name(v)));
+                }
             },
         },
     })
@@ -200,7 +212,9 @@ impl Pattern {
 
     fn group_index(&self, v: &Val) -> R<usize> {
         let found = match v {
-            Val::Int(_) | Val::Bool(_) => index_of(v).ok().filter(|i| (0..=self.regex.groups as i64).contains(i)).map(|i| i as usize),
+            Val::Int(_) | Val::Bool(_) => {
+                index_of(v).ok().filter(|i| (0..=self.regex.groups as i64).contains(i)).map(|i| i as usize)
+            }
             Val::Str(s) => self.regex.names.iter().find(|(n, _)| *n == **s).map(|(_, g)| *g),
             _ => None,
         };
@@ -211,14 +225,20 @@ impl Pattern {
         let source = codes_of(repl)?;
         let text = matches!(repl.plain(), Val::Str(_));
         let made = |lit: &mut Vec<u32>| {
-            let v = if text { Val::str(lit.iter().map(|c| text::chr(*c).unwrap_or('\0')).collect::<String>()) } else { Val::bytes(lit.iter().map(|c| *c as u8).collect::<Vec<_>>()) };
+            let v = if text {
+                Val::str(lit.iter().map(|c| text::chr(*c).unwrap_or('\0')).collect::<String>())
+            } else {
+                Val::bytes(lit.iter().map(|c| *c as u8).collect::<Vec<_>>())
+            };
             lit.clear();
             v
         };
         let mut out = vec![];
         let mut lit = vec![];
         let mut i = 0;
-        let digit = |i: usize, radix: u32| source.get(i).and_then(|c| char::from_u32(*c)).filter(char::is_ascii).and_then(|c| c.to_digit(radix));
+        let digit = |i: usize, radix: u32| {
+            source.get(i).and_then(|c| char::from_u32(*c)).filter(char::is_ascii).and_then(|c| c.to_digit(radix))
+        };
         while i < source.len() {
             if source[i] != 92 {
                 lit.push(source[i]);
@@ -226,7 +246,9 @@ impl Pattern {
                 continue;
             }
             let start = i;
-            let Some(&c) = source.get(i + 1) else { return Err(error("bad escape (end of pattern)", repl, Some(source.len() - 1))) };
+            let Some(&c) = source.get(i + 1) else {
+                return Err(error("bad escape (end of pattern)", repl, Some(source.len() - 1)));
+            };
             i += 2;
             let mut group = None;
             match char::from_u32(c).unwrap_or('\0') {
@@ -236,7 +258,11 @@ impl Pattern {
                     }
                     let from = i + 1;
                     let Some(n) = source[from..].iter().position(|c| *c == 62) else {
-                        return Err(if from == source.len() { error("missing group name", repl, Some(from)) } else { error("missing >, unterminated name", repl, Some(from)) });
+                        return Err(if from == source.len() {
+                            error("missing group name", repl, Some(from))
+                        } else {
+                            error("missing >, unterminated name", repl, Some(from))
+                        });
                     };
                     let name: String = source[from..from + n].iter().map(|c| text::chr(*c).unwrap_or('\0')).collect();
                     i = from + n + 1;
@@ -247,11 +273,17 @@ impl Pattern {
                         group = Some((name.parse::<usize>().unwrap_or(usize::MAX), from));
                     } else {
                         if !strs::is_identifier(&name) {
-                            return Err(error(&format!("bad character in group name {}", pyext::str_repr(&name)), repl, Some(from)));
+                            return Err(error(
+                                &format!("bad character in group name {}", pyext::str_repr(&name)),
+                                repl,
+                                Some(from),
+                            ));
                         }
                         match self.regex.names.iter().find(|(n, _)| *n == name) {
                             Some((_, g)) => group = Some((*g, from)),
-                            None => return raise(T::IndexError, format!("unknown group name {}", pyext::str_repr(&name))),
+                            None => {
+                                return raise(T::IndexError, format!("unknown group name {}", pyext::str_repr(&name)));
+                            }
                         }
                     }
                 }
@@ -278,8 +310,13 @@ impl Pattern {
                             octal = true;
                             let c = (n * 8 + d) * 8 + e;
                             if c > 0o377 {
-                                let shown: String = source[start..i].iter().filter_map(|c| char::from_u32(*c)).collect();
-                                return Err(error(&format!("octal escape value {shown} outside of range 0-0o377"), repl, Some(start)));
+                                let shown: String =
+                                    source[start..i].iter().filter_map(|c| char::from_u32(*c)).collect();
+                                return Err(error(
+                                    &format!("octal escape value {shown} outside of range 0-0o377"),
+                                    repl,
+                                    Some(start),
+                                ));
                             }
                             lit.push(c);
                         } else {
@@ -323,7 +360,11 @@ impl Pattern {
         let call_it = callable(repl);
         let pieces = if call_it { vec![] } else { self.template(repl)? };
         if !call_it && matches!(repl.plain(), Val::Str(_)) != self.is_text() && !matches!(&pieces[..], []) {
-            let e = if self.is_text() { "sequence item 1: expected str instance, bytes found" } else { "sequence item 1: expected a bytes-like object, str found" };
+            let e = if self.is_text() {
+                "sequence item 1: expected str instance, bytes found"
+            } else {
+                "sequence item 1: expected a bytes-like object, str found"
+            };
             if self.find(&text, 0, usize::MAX, Mode::Search, false).is_some() {
                 return raise(T::TypeError, e);
             }
@@ -335,7 +376,13 @@ impl Pattern {
                 out.push(text.sub(at, from));
             }
             if call_it {
-                let m = Val::native(Match { pattern: self.clone(), text: whole.clone(), found: m, from: 0, end: text.len() });
+                let m = Val::native(Match {
+                    pattern: self.clone(),
+                    text: whole.clone(),
+                    found: m,
+                    from: 0,
+                    end: text.len(),
+                });
                 let v = call1(repl, m)?;
                 if !v.is_none() {
                     out.push(v);
@@ -563,8 +610,16 @@ impl Native for Match {
             S::re => Val::Native(self.pattern.clone()),
             S::pos => self.from.into(),
             S::endpos => self.end.into(),
-            S::lastindex => if last == usize::MAX { Val::None } else { last.into() },
-            S::lastgroup => self.pattern.regex.names.iter().find(|(_, g)| *g == last).map_or(Val::None, |(n, _)| Val::str(&**n)),
+            S::lastindex => {
+                if last == usize::MAX {
+                    Val::None
+                } else {
+                    last.into()
+                }
+            }
+            S::lastgroup => {
+                self.pattern.regex.names.iter().find(|(_, g)| *g == last).map_or(Val::None, |(n, _)| Val::str(&**n))
+            }
             S::regs => Val::tuple((0..=self.pattern.regex.groups).map(|g| pair(self.span(g))).collect::<Vec<_>>()),
             _ => return Ok(None),
         }))
@@ -645,11 +700,21 @@ fn with(name: Sym, args: Args, names: &[&str], flags_at: usize) -> R {
     let flags = args.take(S::flags).or_else(|| (args.pos.len() > flags_at).then(|| args.pos.remove(flags_at)));
     let pattern = match args.take(S::pattern) {
         Some(p) => p,
-        None if args.pos.is_empty() => return raise(T::TypeError, format!("{}() missing 1 required positional argument: 'pattern'", name.name())),
+        None if args.pos.is_empty() => {
+            return raise(T::TypeError, format!("{}() missing 1 required positional argument: 'pattern'", name.name()));
+        }
         None => args.pos.remove(0),
     };
     if args.pos.len() > names.len() {
-        return raise(T::TypeError, format!("{}() takes from 2 to {} positional arguments but {} were given", name.name(), names.len() + 2, args.pos.len() + 1));
+        return raise(
+            T::TypeError,
+            format!(
+                "{}() takes from 2 to {} positional arguments but {} were given",
+                name.name(),
+                names.len() + 2,
+                args.pos.len() + 1
+            ),
+        );
     }
     let p = compiled(&pattern, flags.as_ref())?;
     let Val::Native(n) = &p else { return raise(T::TypeError, "not a pattern") };

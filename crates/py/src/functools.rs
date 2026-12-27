@@ -57,7 +57,11 @@ impl Native for Wrapped {
         cls(if self.to_class { T::ClassMethod } else { T::StaticMethod })
     }
     fn getattr(&self, _: &Val, name: Sym) -> R<Option<Val>> {
-        if name == S::__func__ || name == S::__wrapped__ { Ok(Some(self.function.clone())) } else { lookup(&self.function, name) }
+        if name == S::__func__ || name == S::__wrapped__ {
+            Ok(Some(self.function.clone()))
+        } else {
+            lookup(&self.function, name)
+        }
     }
     fn call(&self, args: Args) -> R {
         call(&self.function, args)
@@ -86,8 +90,12 @@ impl Native for Property {
     }
     fn call_method(&self, _: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         Ok(match name {
-            S::setter => Some(Val::native(Property { get: self.get.clone(), set: args.pos[0].clone(), doc: self.doc.clone() })),
-            S::getter => Some(Val::native(Property { get: args.pos[0].clone(), set: self.set.clone(), doc: self.doc.clone() })),
+            S::setter => {
+                Some(Val::native(Property { get: self.get.clone(), set: args.pos[0].clone(), doc: self.doc.clone() }))
+            }
+            S::getter => {
+                Some(Val::native(Property { get: args.pos[0].clone(), set: self.set.clone(), doc: self.doc.clone() }))
+            }
             _ => None,
         })
     }
@@ -99,7 +107,10 @@ impl Native for Property {
 impl Property {
     pub fn set(&self, v: &Val, name: Sym, value: Val) -> R<()> {
         if self.set.is_none() {
-            return raise(T::AttributeError, format!("property '{}' of '{}' object has no setter", &*name.name(), type_name(v)));
+            return raise(
+                T::AttributeError,
+                format!("property '{}' of '{}' object has no setter", &*name.name(), type_name(v)),
+            );
         }
         call(&self.set, Args::from([v.clone(), value])).map(drop)
     }
@@ -130,8 +141,19 @@ impl Native for Cached {
             }
             S::cache_info => {
                 let max = self.max.map_or(Val::None, |n| n.into());
-                let class = collections::namedtuple(Args::from([Val::str("CacheInfo"), Val::str("hits misses maxsize currsize")]))?;
-                Some(call(&class, Args::from([self.hits.get().into(), self.misses.get().into(), max, self.kept.borrow().len().into()]))?)
+                let class = collections::namedtuple(Args::from([
+                    Val::str("CacheInfo"),
+                    Val::str("hits misses maxsize currsize"),
+                ]))?;
+                Some(call(
+                    &class,
+                    Args::from([
+                        self.hits.get().into(),
+                        self.misses.get().into(),
+                        max,
+                        self.kept.borrow().len().into(),
+                    ]),
+                )?)
             }
             _ => None,
         })
@@ -208,7 +230,11 @@ pub fn bind(found: &Val, this: Option<&Val>, class: &Rc<Class>) -> R {
         };
     }
     if let Some(w) = found.as_native::<Wrapped>() {
-        return Ok(if w.to_class { Val::Method(Rc::new((Val::Class(class.clone()), w.function.clone()))) } else { w.function.clone() });
+        return Ok(if w.to_class {
+            Val::Method(Rc::new((Val::Class(class.clone()), w.function.clone())))
+        } else {
+            w.function.clone()
+        });
     }
     let Some(this) = this else { return Ok(found.clone()) };
     if let Some(e) = found.as_native::<Element>() {
@@ -429,9 +455,20 @@ pub mod operator {
     }
     two! { add = crate::add; sub = crate::sub; mul = crate::mul; truediv = crate::div; eq = crate::eq_v; lt = crate::lt_v; gt = crate::gt_v; le = crate::le_v; ge = crate::ge_v; ne = crate::ne_v; getitem = crate::getitem; }
 
-    pub fn or_(args: Args) -> R {
-        binary(Op::Or, &args.pos[0], &args.pos[1])
+    macro_rules! ops {
+        ($($name:ident = $op:ident;)*) => { $(pub fn $name(args: Args) -> R { binary(Op::$op, &args.pos[0], &args.pos[1]) })* };
+    }
+    ops! { or_ = Or; and_ = And; xor = Xor; floordiv = FloorDiv; r#mod = Mod; pow = Pow; }
+
+    pub fn neg(args: Args) -> R {
+        crate::neg(&args.pos[0])
+    }
+    pub fn not_(args: Args) -> R {
+        Ok(Val::Bool(!truthy(&args.pos[0])?))
+    }
+    pub fn contains(args: Args) -> R {
+        Ok(Val::Bool(crate::contains(&args.pos[0], &args.pos[1])?))
     }
 
-    native_module!("operator"; itemgetter, attrgetter, methodcaller, index, add, sub, mul, truediv, eq, ne, lt, gt, le, ge, getitem, or_);
+    native_module!("operator"; itemgetter, attrgetter, methodcaller, index, add, sub, mul, truediv, eq, ne, lt, gt, le, ge, getitem, or_, and_, xor, floordiv, r#mod, pow, neg, not_, contains);
 }

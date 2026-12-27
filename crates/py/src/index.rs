@@ -122,7 +122,10 @@ pub fn getitem(v: &Val, key: &Val) -> R {
             Val::Int(i) => at(v, *i),
             _ => {
                 let i = index_of(key).or_else(|_| {
-                    raise(T::TypeError, format!("{} indices must be integers or slices, not {}", type_name(v), type_name(key)))
+                    raise(
+                        T::TypeError,
+                        format!("{} indices must be integers or slices, not {}", type_name(v), type_name(key)),
+                    )
                 })?;
                 at(v, i)
             }
@@ -144,7 +147,13 @@ pub fn slice_bounds(from: &Val, to: &Val, step: &Val, len: usize) -> R<(i64, i64
             return Ok(default);
         }
         let i = match v {
-            Val::Big(b) => if b.sign() == num_bigint::Sign::Minus { i64::MIN } else { i64::MAX },
+            Val::Big(b) => {
+                if b.sign() == num_bigint::Sign::Minus {
+                    i64::MIN
+                } else {
+                    i64::MAX
+                }
+            }
             v => index_of(v)?,
         };
         Ok(if i < 0 { i.saturating_add(len).max(low) } else { i.min(high) })
@@ -212,7 +221,9 @@ pub fn setitem(v: &Val, key: &Val, value: Val) -> R<()> {
                 let b = slice_bounds(&s[0], &s[1], &s[2], l.len())?;
                 return set_slice(&mut l, b, new);
             }
-            let i = index_of(key).or_else(|_| raise(T::TypeError, format!("list indices must be integers or slices, not {}", type_name(key))))?;
+            let i = index_of(key).or_else(|_| {
+                raise(T::TypeError, format!("list indices must be integers or slices, not {}", type_name(key)))
+            })?;
             let len = l.borrow().len();
             match place(i, len) {
                 Some(i) => {
@@ -225,7 +236,9 @@ pub fn setitem(v: &Val, key: &Val, value: Val) -> R<()> {
         }
         Val::ByteArray(b) => {
             if let Val::Slice(s) = key {
-                let Some(new) = buffer(&value).map(|b| b.into_owned()) else { return raise(T::TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)") };
+                let Some(new) = buffer(&value).map(|b| b.into_owned()) else {
+                    return raise(T::TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+                };
                 let mut b = b.borrow_mut();
                 let bounds = slice_bounds(&s[0], &s[1], &s[2], b.len())?;
                 return set_slice(&mut b, bounds, new);
@@ -262,7 +275,10 @@ fn set_slice<X: Clone>(items: &mut Vec<X>, (start, stop, step): (i64, i64, i64),
     }
     let n = range_len(&[start, stop, step]);
     if n != new.len() {
-        return raise(T::ValueError, format!("attempt to assign sequence of size {} to extended slice of size {n}", new.len()));
+        return raise(
+            T::ValueError,
+            format!("attempt to assign sequence of size {} to extended slice of size {n}", new.len()),
+        );
     }
     for (i, v) in new.into_iter().enumerate() {
         items[(start + step * i as i64) as usize] = v;
@@ -278,7 +294,8 @@ pub fn delitem(v: &Val, key: &Val) -> R<()> {
             if step == 1 {
                 items.drain(start as usize..stop.max(start) as usize);
             } else {
-                let mut gone: Vec<usize> = (0..range_len(&[start, stop, step])).map(|i| (start + step * i as i64) as usize).collect();
+                let mut gone: Vec<usize> =
+                    (0..range_len(&[start, stop, step])).map(|i| (start + step * i as i64) as usize).collect();
                 gone.sort_unstable();
                 for i in gone.into_iter().rev() {
                     items.remove(i);
@@ -444,7 +461,10 @@ pub fn unpack<const N: usize>(v: &Val) -> R<[Val; N]> {
 pub fn unpack_rest(v: &Val, before: usize, after: usize) -> R<Vec<Val>> {
     let mut all = to_vec(v)?;
     if all.len() < before + after {
-        return raise(T::ValueError, format!("not enough values to unpack (expected at least {}, got {})", before + after, all.len()));
+        return raise(
+            T::ValueError,
+            format!("not enough values to unpack (expected at least {}, got {})", before + after, all.len()),
+        );
     }
     let tail = all.split_off(all.len() - after);
     let middle = all.split_off(before);

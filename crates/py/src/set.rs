@@ -58,7 +58,8 @@ impl Set {
 
     /// The first entry at or after a position of the table, and its position.
     pub fn at_or_after(&self, from: usize) -> Option<(usize, Val)> {
-        (from..self.table.len()).find_map(|i| if let Slot::Full(_, v) = &self.table[i] { Some((i, v.clone())) } else { None })
+        (from..self.table.len())
+            .find_map(|i| if let Slot::Full(_, v) = &self.table[i] { Some((i, v.clone())) } else { None })
     }
 
     /// The position of a key, or of the empty slot where it would go.

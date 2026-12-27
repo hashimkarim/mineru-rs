@@ -109,7 +109,9 @@ pub fn dataclass(mut args: Args) -> R {
 
 fn is_class_var(text: &str) -> bool {
     let t = text.trim_start_matches(['"', '\'']);
-    ["ClassVar", "typing.ClassVar", "t.ClassVar"].iter().any(|p| t.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with(['[', '\'', '"'])))
+    ["ClassVar", "typing.ClassVar", "t.ClassVar"]
+        .iter()
+        .any(|p| t.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with(['[', '\'', '"'])))
 }
 
 fn is_init_var(text: &str) -> bool {
@@ -118,8 +120,10 @@ fn is_init_var(text: &str) -> bool {
 
 fn decorate(class: Val, options: &Args) -> R {
     let Val::Class(c) = &class else { return raise(T::TypeError, "dataclass() should be called on a class") };
-    let option = |name: Sym, default: bool| options.kw.iter().find(|(n, _)| *n == name).map_or(Ok(default), |(_, v)| truthy(v));
-    let (all_kw, frozen, eq, order) = (option(S::kw_only, false)?, option(S::frozen, false)?, option(S::eq, true)?, option(S::order, false)?);
+    let option =
+        |name: Sym, default: bool| options.kw.iter().find(|(n, _)| *n == name).map_or(Ok(default), |(_, v)| truthy(v));
+    let (all_kw, frozen, eq, order) =
+        (option(S::kw_only, false)?, option(S::frozen, false)?, option(S::eq, true)?, option(S::order, false)?);
     let (repr, init) = (option(S::repr, true)?, option(S::init, true)?);
     let mut all: Vec<Rc<Field>> = vec![];
     let mut put = |f: Rc<Field>| match all.iter_mut().find(|g| g.name == f.name) {
@@ -167,7 +171,14 @@ fn decorate(class: Val, options: &Args) -> R {
             None => f.default = own.unwrap_or(Val::Unbound),
         }
         if matches!(f.default, Val::List(_) | Val::Dict(_) | Val::Set(_)) {
-            return raise(T::ValueError, format!("mutable default <class '{}'> for field {} is not allowed: use default_factory", type_name(&f.default), &*a.name.name()));
+            return raise(
+                T::ValueError,
+                format!(
+                    "mutable default <class '{}'> for field {} is not allowed: use default_factory",
+                    type_name(&f.default),
+                    &*a.name.name()
+                ),
+            );
         }
         put(Rc::new(f));
     }
@@ -188,10 +199,13 @@ fn decorate(class: Val, options: &Args) -> R {
     c.is_dataclass.set(true);
     if init && c.own(S::__init__).is_none() {
         if c.find(S::__init__).is_some() {
-            c.set(S::__init__, Func::method("__init__", |mut args| {
-                let this = args.pos.remove(0);
-                self::init(&this, args).map(Into::into)
-            }));
+            c.set(
+                S::__init__,
+                Func::method("__init__", |mut args| {
+                    let this = args.pos.remove(0);
+                    self::init(&this, args).map(Into::into)
+                }),
+            );
         }
         if !c.custom_new.get() && c.payload.get().is_none() {
             c.make.set(Some(make));
@@ -231,7 +245,8 @@ pub fn init(this: &Val, args: Args) -> R<()> {
 pub fn init_as(this: &Val, class: &Rc<Class>, args: Args) -> R<()> {
     let Val::Obj(o) = this else { return Ok(()) };
     let Some(fields) = class.fields.borrow().clone() else { return base_init(this, args) };
-    let same = Rc::ptr_eq(&o.cls, class) || o.cls.slot(S::__class__).is_none() && fields.all.iter().all(|f| o.cls.slot(f.name) == Some(f.slot));
+    let same = Rc::ptr_eq(&o.cls, class)
+        || o.cls.slot(S::__class__).is_none() && fields.all.iter().all(|f| o.cls.slot(f.name) == Some(f.slot));
     let given = args.pos.len();
     let mut values = args.pos.into_iter();
     let mut kw = args.kw;
@@ -244,7 +259,10 @@ pub fn init_as(this: &Val, class: &Rc<Class>, args: Args) -> R<()> {
             Val::Unbound
         } else if let Some(at) = kw.iter().position(|(n, _)| *n == f.name) {
             if !f.kw_only && values.len() > 0 {
-                return raise(T::TypeError, format!("{}.__init__() got multiple values for argument '{}'", &*class.qualname, &*f.name.name()));
+                return raise(
+                    T::TypeError,
+                    format!("{}.__init__() got multiple values for argument '{}'", &*class.qualname, &*f.name.name()),
+                );
             }
             kw.remove(at).1
         } else if f.kw_only {
@@ -274,16 +292,31 @@ pub fn init_as(this: &Val, class: &Rc<Class>, args: Args) -> R<()> {
         slots[at] = v;
     }
     if let Some((n, _)) = kw.first() {
-        return raise(T::TypeError, format!("{}.__init__() got an unexpected keyword argument '{}'", &*class.qualname, &*n.name()));
+        return raise(
+            T::TypeError,
+            format!("{}.__init__() got an unexpected keyword argument '{}'", &*class.qualname, &*n.name()),
+        );
     }
     if values.next().is_some() {
         let positional = || fields.all.iter().filter(|f| f.init && !f.kw_only);
-        let least = positional().filter(|f| matches!((&f.default, &f.factory), (Val::Unbound, Val::Unbound))).count() + 1;
-        return raise(T::TypeError, func::too_many(&format!("{}.__init__", &*class.qualname), least, positional().count() + 1, given + 1));
+        let least =
+            positional().filter(|f| matches!((&f.default, &f.factory), (Val::Unbound, Val::Unbound))).count() + 1;
+        return raise(
+            T::TypeError,
+            func::too_many(&format!("{}.__init__", &*class.qualname), least, positional().count() + 1, given + 1),
+        );
     }
     if !missing.is_empty() {
         let n = missing.len();
-        return raise(T::TypeError, format!("{}.__init__() missing {n} required positional argument{}: {}", &*class.qualname, if n == 1 { "" } else { "s" }, func::listed(&missing)));
+        return raise(
+            T::TypeError,
+            format!(
+                "{}.__init__() missing {n} required positional argument{}: {}",
+                &*class.qualname,
+                if n == 1 { "" } else { "s" },
+                func::listed(&missing)
+            ),
+        );
     }
     *o.slots.borrow_mut() = slots;
     if let Some(f) = o.cls.find(S::__post_init__) {
@@ -338,7 +371,9 @@ pub fn equal(a: &Val, b: &Val) -> R<Option<bool>> {
 
 pub fn order(op: Cmp, a: &Val, b: &Val) -> R<Option<bool>> {
     let Some(fields) = pairs(a, b).filter(|f| f.order) else { return Ok(None) };
-    let all = |v: &Val| fields.all.iter().filter(|f| f.compare && !f.init_var).map(|f| attr(v, f.name)).collect::<R<Vec<_>>>();
+    let all = |v: &Val| {
+        fields.all.iter().filter(|f| f.compare && !f.init_var).map(|f| attr(v, f.name)).collect::<R<Vec<_>>>()
+    };
     sequence_order(op, &all(a)?, &all(b)?).map(Some)
 }
 
@@ -360,7 +395,9 @@ pub fn fields_dict(c: &Class) -> R<Option<Val>> {
 
 pub fn fields(args: Args) -> R {
     match fields_of(&args.pos[0]) {
-        Some(f) => Ok(Val::tuple(f.all.iter().filter(|f| !f.init_var).map(|f| Val::native(Shown(f.clone()))).collect::<Vec<_>>())),
+        Some(f) => Ok(Val::tuple(
+            f.all.iter().filter(|f| !f.init_var).map(|f| Val::native(Shown(f.clone()))).collect::<Vec<_>>(),
+        )),
         None => raise(T::TypeError, "must be called with a dataclass type or instance"),
     }
 }
@@ -379,7 +416,13 @@ pub fn replace(args: Args) -> R {
         let given = args.kw.iter().any(|(n, _)| *n == f.name);
         if !f.init {
             if given {
-                return raise(T::TypeError, format!("field {} is declared with init=False, it cannot be specified with replace()", &*f.name.name()));
+                return raise(
+                    T::TypeError,
+                    format!(
+                        "field {} is declared with init=False, it cannot be specified with replace()",
+                        &*f.name.name()
+                    ),
+                );
             }
         } else if !given && !f.init_var {
             args.kw.push((f.name, attr(&object, f.name)?));
@@ -429,7 +472,9 @@ pub fn asdict(args: Args) -> R {
 }
 
 pub fn astuple(args: Args) -> R {
-    let Some(fields) = fields_of(&args.pos[0]) else { return raise(T::TypeError, "astuple() should be called on dataclass instances") };
+    let Some(fields) = fields_of(&args.pos[0]) else {
+        return raise(T::TypeError, "astuple() should be called on dataclass instances");
+    };
     fields.all.iter().map(|f| convert(&attr(&args.pos[0], f.name)?, None)).collect::<R<Vec<_>>>().map(Val::tuple)
 }
 

@@ -23,7 +23,13 @@ pub fn big(digits: &[u32], negative: bool) -> i64 {
 
 pub fn float(v: f64) -> i64 {
     if !v.is_finite() {
-        return if v.is_nan() { 0 } else if v > 0.0 { 314159 } else { -314159 };
+        return if v.is_nan() {
+            0
+        } else if v > 0.0 {
+            314159
+        } else {
+            -314159
+        };
     }
     let (mut m, mut e) = frexp(v.abs());
     let mut x = 0u64;

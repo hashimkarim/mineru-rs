@@ -140,7 +140,11 @@ pub fn pow(args: Args) -> R {
     if r.is_nan() && !x.is_nan() && !y.is_nan() || x == 0.0 && y < 0.0 {
         return domain();
     }
-    if r.is_infinite() && x.is_finite() && y.is_finite() { raise(T::OverflowError, "math range error") } else { Ok(Val::Float(r)) }
+    if r.is_infinite() && x.is_finite() && y.is_finite() {
+        raise(T::OverflowError, "math range error")
+    } else {
+        Ok(Val::Float(r))
+    }
 }
 pub fn trunc(args: Args) -> R {
     whole(&args.pos[0], S::__trunc__, f64::trunc)
@@ -273,7 +277,8 @@ pub fn dist(args: Args) -> R {
     if p.len() != q.len() {
         return raise(T::ValueError, "both points must have the same number of dimensions");
     }
-    let mut v = p.iter().zip(&q).map(|(a, b)| Ok(builtins::to_f64(a)? - builtins::to_f64(b)?)).collect::<R<Vec<_>>>()?;
+    let mut v =
+        p.iter().zip(&q).map(|(a, b)| Ok(builtins::to_f64(a)? - builtins::to_f64(b)?)).collect::<R<Vec<_>>>()?;
     Ok(Val::Float(norm(&mut v)))
 }
 

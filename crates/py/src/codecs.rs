@@ -4,9 +4,10 @@ use crate::*;
 
 /// The name an encoding goes by here.
 pub fn normalized(name: &str) -> String {
-    let n: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let n: String =
+        name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     match n.trim_matches('-') {
-        "utf8" | "u8" | "utf" | "cp65001" => "utf-8",
+        "utf8" | "locale" | "u8" | "utf" | "cp65001" => "utf-8",
         "utf8-sig" | "utf-8-bom" => "utf-8-sig",
         "latin1" | "latin-1" | "latin" | "l1" | "iso8859-1" | "iso-8859-1" | "8859" | "cp819" | "iso8859" => "latin-1",
         "us-ascii" | "646" | "ansi-x3-4-1968" => "ascii",
@@ -44,10 +45,18 @@ pub fn encode(s: &Str, encoding: &str, errors: &str) -> R<Vec<u8>> {
             "ignore" => vec![],
             "replace" => vec![b'?'],
             "xmlcharrefreplace" => format!("&#{n};").into_bytes(),
-            "backslashreplace" => if n < 256 { format!("\\x{n:02x}") } else if n < 65536 { format!("\\u{n:04x}") } else { format!("\\U{n:08x}") }.into_bytes(),
+            "backslashreplace" => if n < 256 {
+                format!("\\x{n:02x}")
+            } else if n < 65536 {
+                format!("\\u{n:04x}")
+            } else {
+                format!("\\U{n:08x}")
+            }
+            .into_bytes(),
             "surrogateescape" if (0xdc80..=0xdcff).contains(&n) => vec![(n - 0xdc00) as u8],
             _ => {
-                let end = if whole { chars[i..].iter().position(|c| fits(*c)).map_or(chars.len(), |n| i + n) } else { i + 1 };
+                let end =
+                    if whole { chars[i..].iter().position(|c| fits(*c)).map_or(chars.len(), |n| i + n) } else { i + 1 };
                 let codec = match &*enc {
                     "utf-8-sig" => "utf-8",
                     e if single_byte(e).is_some() && !matches!(e, "ascii" | "latin-1") => "charmap",
@@ -85,7 +94,11 @@ pub fn encode(s: &Str, encoding: &str, errors: &str) -> R<Vec<u8>> {
                 return Ok(s.as_bytes().to_vec());
             }
             for (i, c) in chars.iter().enumerate() {
-                if (*c as u32) < top { out.push(*c as u8) } else { out.extend(replaced(i, &|c| (c as u32) < top, true, &format!("ordinal not in range({top})"))?) }
+                if (*c as u32) < top {
+                    out.push(*c as u8)
+                } else {
+                    out.extend(replaced(i, &|c| (c as u32) < top, true, &format!("ordinal not in range({top})"))?)
+                }
             }
         }
         "utf-16" | "utf-16-le" | "utf-16-be" | "utf-32" | "utf-32-le" | "utf-32-be" => {
@@ -161,7 +174,9 @@ fn legacy_encode(s: &Str, asked: &str, enc: &str, errors: &str) -> R<Vec<u8>> {
             match errors {
                 "ignore" => {}
                 "replace" => out.push(b'?'),
-                _ => return Err(unicode_error(false, enc, Val::Str(s.clone()), i, i + 1, "illegal multibyte sequence")),
+                _ => {
+                    return Err(unicode_error(false, enc, Val::Str(s.clone()), i, i + 1, "illegal multibyte sequence"));
+                }
             }
         }
     }
@@ -176,7 +191,16 @@ pub fn decode(data: &[u8], encoding: &str, errors: &str) -> R<String> {
             "replace" => out.push('\u{fffd}'),
             "backslashreplace" => data[from..to].iter().for_each(|b| out.push_str(&format!("\\x{b:02x}"))),
             "surrogateescape" => data[from..to].iter().for_each(|b| out.extend(text::chr(0xdc00 + *b as u32))),
-            _ => return Err(unicode_error(true, if enc == "utf-8-sig" { "utf-8" } else { &enc }, Val::bytes(data), from, to, reason)),
+            _ => {
+                return Err(unicode_error(
+                    true,
+                    if enc == "utf-8-sig" { "utf-8" } else { &enc },
+                    Val::bytes(data),
+                    from,
+                    to,
+                    reason,
+                ));
+            }
         }
         Ok(())
     };
@@ -195,7 +219,12 @@ pub fn decode(data: &[u8], encoding: &str, errors: &str) -> R<String> {
                         // SAFETY: `from_utf8` checked this part.
                         out.push_str(unsafe { std::str::from_utf8_unchecked(&data[at..ok]) });
                         let b = data[ok];
-                        if errors == "surrogatepass" && b == 0xED && data.len() >= ok + 3 && (0xA0..0xC0).contains(&data[ok + 1]) && data[ok + 2] & 0xC0 == 0x80 {
+                        if errors == "surrogatepass"
+                            && b == 0xED
+                            && data.len() >= ok + 3
+                            && (0xA0..0xC0).contains(&data[ok + 1])
+                            && data[ok + 2] & 0xC0 == 0x80
+                        {
                             let n = 0xD000 | (data[ok + 1] as u32 & 63) << 6 | data[ok + 2] as u32 & 63;
                             out.extend(text::chr(n));
                             at = ok + 3;
@@ -203,7 +232,14 @@ pub fn decode(data: &[u8], encoding: &str, errors: &str) -> R<String> {
                         }
                         let (n, reason) = match e.error_len() {
                             None => (data.len() - ok, "unexpected end of data"),
-                            Some(n) => (n, if n == 1 && !(0xC2..0xF5).contains(&b) { "invalid start byte" } else { "invalid continuation byte" }),
+                            Some(n) => (
+                                n,
+                                if n == 1 && !(0xC2..0xF5).contains(&b) {
+                                    "invalid start byte"
+                                } else {
+                                    "invalid continuation byte"
+                                },
+                            ),
                         };
                         bad(&mut out, ok, ok + n, reason)?;
                         at = ok + n;
@@ -244,12 +280,20 @@ pub fn decode(data: &[u8], encoding: &str, errors: &str) -> R<String> {
                             out.extend(char::from_u32(0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00)));
                             at += 4;
                         } else {
-                            if errors == "surrogatepass" { out.extend(text::chr(u)) } else { bad(&mut out, at, at + 2, "illegal UTF-16 surrogate")? }
+                            if errors == "surrogatepass" {
+                                out.extend(text::chr(u))
+                            } else {
+                                bad(&mut out, at, at + 2, "illegal UTF-16 surrogate")?
+                            }
                             at += 2;
                         }
                     }
                     0xDC00..0xE000 => {
-                        if errors == "surrogatepass" { out.extend(text::chr(u)) } else { bad(&mut out, at, at + 2, "illegal encoding")? }
+                        if errors == "surrogatepass" {
+                            out.extend(text::chr(u))
+                        } else {
+                            bad(&mut out, at, at + 2, "illegal encoding")?
+                        }
                         at += 2;
                     }
                     u => {
@@ -313,7 +357,15 @@ pub fn from_hex(s: &str) -> R<Vec<u8>> {
         let digit = |i: usize| b.get(i).and_then(|c| (*c as char).to_digit(16));
         match (digit(i), digit(i + 1)) {
             (Some(x), Some(y)) => out.push((x * 16 + y) as u8),
-            (x, _) => return raise(T::ValueError, format!("non-hexadecimal number found in fromhex() arg at position {}", if x.is_some() { i + 1 } else { i })),
+            (x, _) => {
+                return raise(
+                    T::ValueError,
+                    format!(
+                        "non-hexadecimal number found in fromhex() arg at position {}",
+                        if x.is_some() { i + 1 } else { i }
+                    ),
+                );
+            }
         }
         i += 2;
     }
@@ -425,7 +477,9 @@ pub fn from_base64(data: &[u8], strict: bool) -> R<Vec<u8>> {
     }
     match quad {
         0 => Ok(out),
-        1 => bad(&format!("Invalid base64-encoded string: number of data characters ({chars}) cannot be 1 more than a multiple of 4")),
+        1 => bad(&format!(
+            "Invalid base64-encoded string: number of data characters ({chars}) cannot be 1 more than a multiple of 4"
+        )),
         _ => bad("Incorrect padding"),
     }
 }
@@ -478,7 +532,9 @@ pub mod base64 {
         let data = data_of(&args.pos[0])?;
         let mut b = &data[..];
         if adobe {
-            let Some(r) = b.strip_suffix(b"~>") else { return raise(T::ValueError, "Ascii85 encoded byte sequences must end with b'~>'") };
+            let Some(r) = b.strip_suffix(b"~>") else {
+                return raise(T::ValueError, "Ascii85 encoded byte sequences must end with b'~>'");
+            };
             b = r.strip_prefix(b"<~").unwrap_or(r);
         }
         let (mut out, mut group) = (vec![], vec![]);
@@ -515,7 +571,9 @@ pub mod binascii {
     }
 
     pub fn unhexlify(args: Args) -> R {
-        from_hex(&String::from_utf8_lossy(&data_of(&args.pos[0])?)).map(Val::bytes).map_err(|_| exc(T::BinasciiError, "Non-hexadecimal digit found"))
+        from_hex(&String::from_utf8_lossy(&data_of(&args.pos[0])?))
+            .map(Val::bytes)
+            .map_err(|_| exc(T::BinasciiError, "Non-hexadecimal digit found"))
     }
 
     pub fn a2b_base64(args: Args) -> R {

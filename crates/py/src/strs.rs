@@ -94,7 +94,11 @@ fn is_cased(c: char) -> bool {
 fn title(s: &str) -> String {
     let (mut out, mut inside) = (String::with_capacity(s.len()), false);
     for c in s.chars() {
-        if inside { out.extend(c.to_lowercase()) } else { out.push_str(&title_char(c)) }
+        if inside {
+            out.extend(c.to_lowercase())
+        } else {
+            out.push_str(&title_char(c))
+        }
         inside = is_cased(c);
     }
     out
@@ -183,7 +187,11 @@ fn split(s: &str, sep: &Val, most: i64) -> R<Vec<Val>> {
     if sep.is_empty() {
         return raise(T::ValueError, "empty separator");
     }
-    Ok(if most < 0 { s.split(&*sep).map(Val::str).collect() } else { s.splitn(most as usize + 1, &*sep).map(Val::str).collect() })
+    Ok(if most < 0 {
+        s.split(&*sep).map(Val::str).collect()
+    } else {
+        s.splitn(most as usize + 1, &*sep).map(Val::str).collect()
+    })
 }
 
 fn rsplit(s: &str, sep: &Val, most: i64) -> R<Vec<Val>> {
@@ -228,7 +236,12 @@ pub fn join(sep: &str, items: &Val) -> R {
             Val::Str(s) => out.push_str(s),
             v => match v.plain() {
                 Val::Str(s) => out.push_str(&s),
-                _ => return raise(T::TypeError, format!("sequence item {i}: expected str instance, {} found", type_name(v))),
+                _ => {
+                    return raise(
+                        T::TypeError,
+                        format!("sequence item {i}: expected str instance, {} found", type_name(v)),
+                    );
+                }
             },
         }
     }
@@ -320,7 +333,10 @@ pub fn call(s: &Str, name: Sym, args: &mut Args) -> R<Option<Val>> {
         };
         for (n, v) in kw {
             let Some(at) = names.iter().position(|x| *x == n) else {
-                return raise(T::TypeError, format!("'{}' is an invalid keyword argument for {}()", &*n.name(), &*name.name()));
+                return raise(
+                    T::TypeError,
+                    format!("'{}' is an invalid keyword argument for {}()", &*n.name(), &*name.name()),
+                );
             };
             while args.pos.len() <= at {
                 args.pos.push(Val::None);
@@ -330,8 +346,23 @@ pub fn call(s: &Str, name: Sym, args: &mut Args) -> R<Option<Val>> {
     }
     let a = &args.pos[..];
     let need = match name {
-        S::join | S::startswith | S::endswith | S::find | S::rfind | S::index | S::rindex | S::count | S::partition | S::rpartition | S::removeprefix
-        | S::removesuffix | S::translate | S::ljust | S::rjust | S::center | S::zfill => 1,
+        S::join
+        | S::startswith
+        | S::endswith
+        | S::find
+        | S::rfind
+        | S::index
+        | S::rindex
+        | S::count
+        | S::partition
+        | S::rpartition
+        | S::removeprefix
+        | S::removesuffix
+        | S::translate
+        | S::ljust
+        | S::rjust
+        | S::center
+        | S::zfill => 1,
         S::replace => 2,
         _ => 0,
     };
@@ -351,7 +382,19 @@ pub fn call(s: &Str, name: Sym, args: &mut Args) -> R<Option<Val>> {
         S::casefold => Val::str(casefold(s)),
         S::title => Val::str(title(s)),
         S::capitalize => Val::str(capitalize(s)),
-        S::swapcase => Val::str(s.chars().map(|c| if is_upper(c) { c.to_lowercase().collect::<String>() } else if is_lower(c) { c.to_uppercase().collect() } else { c.to_string() }).collect::<String>()),
+        S::swapcase => Val::str(
+            s.chars()
+                .map(|c| {
+                    if is_upper(c) {
+                        c.to_lowercase().collect::<String>()
+                    } else if is_lower(c) {
+                        c.to_uppercase().collect()
+                    } else {
+                        c.to_string()
+                    }
+                })
+                .collect::<String>(),
+        ),
         S::replace => {
             let (old, new) = (want(&a[0], "replace() argument 1")?, want(&a[1], "replace() argument 2")?);
             let most = limit(2)?;
@@ -451,7 +494,10 @@ pub fn call(s: &Str, name: Sym, args: &mut Args) -> R<Option<Val>> {
             Val::str(out)
         }
         S::encode => {
-            let (enc, errors) = (a.first().filter(|v| !v.is_none()).map_or(Ok("utf-8".into()), |v| want(v, "encoding"))?, a.get(1).filter(|v| !v.is_none()).map_or(Ok("strict".into()), |v| want(v, "errors"))?);
+            let (enc, errors) = (
+                a.first().filter(|v| !v.is_none()).map_or(Ok("utf-8".into()), |v| want(v, "encoding"))?,
+                a.get(1).filter(|v| !v.is_none()).map_or(Ok("strict".into()), |v| want(v, "errors"))?,
+            );
             Val::bytes(codecs::encode(s, &enc, &errors)?)
         }
         S::format => Val::str(format::format_method(s, a, &args.kw)?),
@@ -539,7 +585,9 @@ pub fn call_bytes(this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
             let all = if let Val::Tuple(t) = &a[0] { t.to_vec() } else { vec![a[0].clone()] };
             let mut found = false;
             for v in &all {
-                let Some(x) = buffer(v) else { return raise(T::TypeError, "startswith first arg must be bytes or a tuple of bytes") };
+                let Some(x) = buffer(v) else {
+                    return raise(T::TypeError, "startswith first arg must be bytes or a tuple of bytes");
+                };
                 found |= if name == S::startswith { part.starts_with(&x) } else { part.ends_with(&x) };
             }
             Val::Bool(found && !beyond)
@@ -547,7 +595,13 @@ pub fn call_bytes(this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         S::find | S::rfind | S::index | S::rindex => {
             let x = arg(0)?;
             let (from, to, beyond) = window(&a[1..], data.len())?;
-            let at = if beyond { None } else if matches!(name, S::find | S::index) { find_bytes(&data[..to], &x, from) } else { rfind_bytes(&data[from..to], &x).map(|i| i + from) };
+            let at = if beyond {
+                None
+            } else if matches!(name, S::find | S::index) {
+                find_bytes(&data[..to], &x, from)
+            } else {
+                rfind_bytes(&data[from..to], &x).map(|i| i + from)
+            };
             match at {
                 Some(i) => i.into(),
                 None if matches!(name, S::find | S::rfind) => Val::Int(-1),
@@ -659,7 +713,12 @@ pub fn call_bytes(this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
                 }
                 match buffer(v) {
                     Some(b) => out.extend_from_slice(&b),
-                    None => return raise(T::TypeError, format!("sequence item {i}: expected a bytes-like object, {} found", type_name(v))),
+                    None => {
+                        return raise(
+                            T::TypeError,
+                            format!("sequence item {i}: expected a bytes-like object, {} found", type_name(v)),
+                        );
+                    }
                 }
             }
             make(&out)
@@ -681,14 +740,34 @@ pub fn call_bytes(this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         }
         S::ljust | S::rjust | S::zfill => {
             let width = index_of(&a[0])?.max(0) as usize;
-            let fill = if name == S::zfill { b'0' } else if a.len() > 1 { arg(1)?[0] } else { b' ' };
+            let fill = if name == S::zfill {
+                b'0'
+            } else if a.len() > 1 {
+                arg(1)?[0]
+            } else {
+                b' '
+            };
             let more = vec![fill; width.saturating_sub(data.len())];
             make(&if name == S::ljust { [&data[..], &more].concat() } else { [&more, &data[..]].concat() })
         }
         S::translate => {
             let table = if a[0].is_none() { None } else { Some(arg(0)?) };
-            let gone = args.kw.iter().find(|(n, _)| *n == S::delete).map(|(_, v)| v).or(a.get(1)).and_then(buffer).map(|b| b.into_owned()).unwrap_or_default();
-            make(&data.iter().filter(|b| !gone.contains(b)).map(|b| table.as_ref().map_or(*b, |t| t[*b as usize])).collect::<Vec<_>>())
+            let gone = args
+                .kw
+                .iter()
+                .find(|(n, _)| *n == S::delete)
+                .map(|(_, v)| v)
+                .or(a.get(1))
+                .and_then(buffer)
+                .map(|b| b.into_owned())
+                .unwrap_or_default();
+            make(
+                &data
+                    .iter()
+                    .filter(|b| !gone.contains(b))
+                    .map(|b| table.as_ref().map_or(*b, |t| t[*b as usize]))
+                    .collect::<Vec<_>>(),
+            )
         }
         S::copy => make(&data),
         S::tobytes => Val::bytes(data.into_owned()),

@@ -44,7 +44,10 @@ pub fn enter(cm: &Val) -> R {
             if let Val::Obj(o) = v
                 && o.cls.find(S::__enter__).is_none()
             {
-                return raise(T::TypeError, format!("'{}' object does not support the context manager protocol", type_name(v)));
+                return raise(
+                    T::TypeError,
+                    format!("'{}' object does not support the context manager protocol", type_name(v)),
+                );
             }
             call_method(v, S::__enter__, Args::default())
         }
@@ -84,7 +87,10 @@ pub fn bound<'a>(v: &'a Val, name: &str) -> R<&'a Val> {
 
 #[cold]
 fn unbound<V>(name: &str) -> R<V> {
-    raise(T::UnboundLocalError, format!("cannot access local variable '{name}' where it is not associated with a value"))
+    raise(
+        T::UnboundLocalError,
+        format!("cannot access local variable '{name}' where it is not associated with a value"),
+    )
 }
 
 pub fn bound_in(ns: &Namespace, name: Sym) -> R {
@@ -235,7 +241,8 @@ impl Native for GlobalsDict {
     }
     fn call_method(&self, _: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         match name {
-            S::get => attr_or(&self.0, Sym::new(&*str(&args.pos[0])?), args.pos.get(1).cloned().unwrap_or(Val::None)).map(Some),
+            S::get => attr_or(&self.0, Sym::new(&*str(&args.pos[0])?), args.pos.get(1).cloned().unwrap_or(Val::None))
+                .map(Some),
             _ => Ok(None),
         }
     }
@@ -319,7 +326,7 @@ pub fn range_iter(args: &[Val]) -> R<It> {
 
 /// `x op= v` for a local variable.
 #[inline]
-pub fn augment(op: Op, x: &mut Val, v: Val) -> R<()> {
+pub fn augment(op: Op, v: Val, x: &mut Val) -> R<()> {
     match (&mut *x, &v, op) {
         (Val::Float(a), Val::Float(b), Op::Add) => {
             *a += b;

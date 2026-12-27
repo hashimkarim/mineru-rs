@@ -30,7 +30,9 @@ impl Native for Alias {
     }
     fn eq(&self, _: &Val, other: &Val) -> R<Option<Val>> {
         let Some(o) = other.as_native::<Alias>() else { return Ok(None) };
-        Ok(Some(Val::Bool(eq(&self.origin, &o.origin)? && eq(&Val::Tuple(self.args.clone()), &Val::Tuple(o.args.clone()))?)))
+        Ok(Some(Val::Bool(
+            eq(&self.origin, &o.origin)? && eq(&Val::Tuple(self.args.clone()), &Val::Tuple(o.args.clone()))?,
+        )))
     }
     fn hash(&self) -> R<Option<i64>> {
         Ok(Some(hash_of(&self.origin)? ^ hash_of(&Val::Tuple(self.args.clone()))?))
@@ -60,7 +62,12 @@ impl Native for Union {
         Ok((name == S::__args__).then(|| Val::tuple(self.0.clone())))
     }
     fn repr(&self) -> R<String> {
-        Ok(self.0.iter().map(|v| if v.is_none() { Ok("None".into()) } else { shown(v) }).collect::<R<Vec<_>>>()?.join(" | "))
+        Ok(self
+            .0
+            .iter()
+            .map(|v| if v.is_none() { Ok("None".into()) } else { shown(v) })
+            .collect::<R<Vec<_>>>()?
+            .join(" | "))
     }
 }
 
@@ -151,9 +158,33 @@ pub fn instance_check(v: &Val, c: &Val) -> R<Option<bool>> {
 }
 
 const ABSTRACT: [&str; 27] = [
-    "Mapping", "MutableMapping", "Sequence", "MutableSequence", "Iterable", "Iterator", "Callable", "Hashable", "Sized", "Container", "Collection",
-    "Set", "MutableSet", "Generator", "Reversible", "ByteString", "Buffer", "KeysView", "ValuesView", "ItemsView", "MappingView", "Awaitable",
-    "Coroutine", "AsyncIterator", "AsyncIterable", "AsyncGenerator", "Number",
+    "Mapping",
+    "MutableMapping",
+    "Sequence",
+    "MutableSequence",
+    "Iterable",
+    "Iterator",
+    "Callable",
+    "Hashable",
+    "Sized",
+    "Container",
+    "Collection",
+    "Set",
+    "MutableSet",
+    "Generator",
+    "Reversible",
+    "ByteString",
+    "Buffer",
+    "KeysView",
+    "ValuesView",
+    "ItemsView",
+    "MappingView",
+    "Awaitable",
+    "Coroutine",
+    "AsyncIterator",
+    "AsyncIterable",
+    "AsyncGenerator",
+    "Number",
 ];
 
 thread_local! {
@@ -175,8 +206,30 @@ fn form(i: usize) -> Val {
     FORMS.with(|f| Val::Class(f[i].clone()))
 }
 
+thread_local! {
+    /// Classes that `register` made count as subclasses of others.
+    static REGISTERED: std::cell::RefCell<Vec<(Rc<Class>, Rc<Class>)>> = const { std::cell::RefCell::new(vec![]) };
+}
+
+/// `cls.register` of an abstract class.
+pub fn register(base: &Rc<Class>) -> Val {
+    let base = base.clone();
+    Func::raw("register", move |args| {
+        if let Some(Val::Class(c)) = args.pos.first() {
+            REGISTERED.with(|r| r.borrow_mut().push((base.clone(), c.clone())));
+        }
+        Ok(args.pos[0].clone())
+    })
+}
+
 /// Whether `v` has what an abstract class or a protocol asks for.
 pub fn structural(v: &Val, c: &Rc<Class>) -> R<bool> {
+    if REGISTERED.with(|r| !r.borrow().is_empty()) {
+        let own = class_of(v);
+        if REGISTERED.with(|r| r.borrow().iter().any(|(b, sub)| b.is_subclass(c) && own.is_subclass(sub))) {
+            return Ok(true);
+        }
+    }
     if &*c.module == "collections.abc" {
         return Ok(has_shape(v, &c.name));
     }
@@ -209,8 +262,14 @@ fn has_shape(v: &Val, name: &str) -> bool {
     let list = is_a(v, T::List) || is_a(v, T::ByteArray) || is_a(v, T::Deque);
     let sequence = list || [T::Tuple, T::Str, T::Bytes, T::Range, T::MemoryView].iter().any(|t| is_a(v, *t));
     let sized = mapping || set || sequence || view.is_some() || own(S::__len__);
-    let iterator = matches!(v, Val::Iter(_)) || own(S::__next__) || matches!(v, Val::Native(n) if n.next().is_some());
-    let iterable = mapping || set || sequence || view.is_some() || iterator || own(S::__iter__) || matches!(v, Val::Class(c) if c.on_enum());
+    let iterator = matches!(v, Val::Iter(_)) || own(S::__next__) || matches!(v, Val::Native(n) if n.iterates());
+    let iterable = mapping
+        || set
+        || sequence
+        || view.is_some()
+        || iterator
+        || own(S::__iter__)
+        || matches!(v, Val::Class(c) if c.on_enum());
     let contains = mapping || set || sequence || own(S::__contains__) || view.is_some_and(|w| w.part != Part::Values);
     match name {
         "Mapping" | "MutableMapping" => mapping,
@@ -246,11 +305,24 @@ pub fn first(args: Args) -> R {
 }
 
 pub fn runtime_checkable(args: Args) -> R {
-    let Val::Class(c) = &args.pos[0] else { return raise(T::TypeError, "@runtime_checkable can be only applied to protocol classes") };
+    let Val::Class(c) = &args.pos[0] else {
+        return raise(T::TypeError, "@runtime_checkable can be only applied to protocol classes");
+    };
     let mut names: Vec<Val> = vec![];
     for k in std::iter::once(c).chain(c.mro.iter()).filter(|k| !matches!(&*k.module, "builtins" | "typing")) {
-        let own = k.order.borrow().iter().copied().chain(k.annotations.borrow().iter().map(|a| a.name)).map(|n| n.name()).collect::<Vec<_>>();
-        names.extend(own.into_iter().filter(|n| !matches!(&**n, "__doc__" | "__module__" | "__slots__" | "__annotations__")).map(Val::Str));
+        let own = k
+            .order
+            .borrow()
+            .iter()
+            .copied()
+            .chain(k.annotations.borrow().iter().map(|a| a.name))
+            .map(|n| n.name())
+            .collect::<Vec<_>>();
+        names.extend(
+            own.into_iter()
+                .filter(|n| !matches!(&**n, "__doc__" | "__module__" | "__slots__" | "__annotations__"))
+                .map(Val::Str),
+        );
     }
     *c.extra.borrow_mut() = Val::tuple(names);
     Ok(args.pos[0].clone())

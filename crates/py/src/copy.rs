@@ -39,7 +39,13 @@ pub fn deep(v: &Val) -> R {
 /// Objects that are met twice stay one object in the copy.
 fn deep_in(v: &Val, seen: &mut HashMap<usize, (Val, Val)>) -> R {
     match v {
-        Val::List(_) | Val::Dict(_) | Val::Set(_) | Val::Tuple(_) | Val::Obj(_) | Val::ByteArray(_) | Val::Native(_) => {}
+        Val::List(_)
+        | Val::Dict(_)
+        | Val::Set(_)
+        | Val::Tuple(_)
+        | Val::Obj(_)
+        | Val::ByteArray(_)
+        | Val::Native(_) => {}
         v => return Ok(v.clone()),
     }
     let key = v.address().unwrap_or(0);

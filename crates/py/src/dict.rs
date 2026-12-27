@@ -165,7 +165,8 @@ impl Dict {
 
     pub fn copy(&self) -> Dict {
         let mut out = Dict::with_capacity(self.len());
-        out.entries = self.iter().map(|e| Some(Entry { hash: e.hash, key: e.key.clone(), value: e.value.clone() })).collect();
+        out.entries =
+            self.iter().map(|e| Some(Entry { hash: e.hash, key: e.key.clone(), value: e.value.clone() })).collect();
         out.compact();
         out
     }

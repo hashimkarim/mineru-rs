@@ -70,7 +70,10 @@ impl Native for View {
         compare(op, &Val::set(a), &Val::set(b)).map(Some)
     }
     fn binary(&self, this: &Val, op: Op, other: &Val, reflected: bool) -> R<Option<Val>> {
-        if !self.is_set() || !matches!(op, Op::And | Op::Or | Op::Sub | Op::Xor) || !matches!(other, Val::List(_) | Val::Tuple(_) | Val::Iter(_) | Val::Dict(_)) {
+        if !self.is_set()
+            || !matches!(op, Op::And | Op::Or | Op::Sub | Op::Xor)
+            || !matches!(other, Val::List(_) | Val::Tuple(_) | Val::Iter(_) | Val::Dict(_))
+        {
             return Ok(None);
         }
         let (a, b) = (Val::set(Set::from_vals(to_vec(this)?)?), Val::set(Set::from_vals(to_vec(other)?)?));
@@ -78,7 +81,9 @@ impl Native for View {
     }
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         Ok(match name {
-            S::isdisjoint => Some(Val::Bool(Set::from_vals(to_vec(this)?)?.is_disjoint(&Set::from_vals(to_vec(&args.pos[0])?)?)?)),
+            S::isdisjoint => {
+                Some(Val::Bool(Set::from_vals(to_vec(this)?)?.is_disjoint(&Set::from_vals(to_vec(&args.pos[0])?)?)?))
+            }
             _ => None,
         })
     }
@@ -151,7 +156,21 @@ impl Native for Deque {
         eq_v(&list(self), &list(o)).map(Some)
     }
     fn methods(&self) -> &'static [&'static str] {
-        &["append", "appendleft", "pop", "popleft", "extend", "extendleft", "clear", "rotate", "remove", "index", "count", "copy", "reverse"]
+        &[
+            "append",
+            "appendleft",
+            "pop",
+            "popleft",
+            "extend",
+            "extendleft",
+            "clear",
+            "rotate",
+            "remove",
+            "index",
+            "count",
+            "copy",
+            "reverse",
+        ]
     }
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         let empty = || exc(T::IndexError, "pop from an empty deque");
@@ -286,8 +305,20 @@ pub fn counter_op(op: Op, a: &DictObj, b: &DictObj) -> R {
         let n = match op {
             Op::Add => add(&e.value, other)?,
             Op::Sub => sub(&e.value, other)?,
-            Op::And => if lt(&e.value, other)? { e.value.clone() } else { other.clone() },
-            _ => if lt(&e.value, other)? { other.clone() } else { e.value.clone() },
+            Op::And => {
+                if lt(&e.value, other)? {
+                    e.value.clone()
+                } else {
+                    other.clone()
+                }
+            }
+            _ => {
+                if lt(&e.value, other)? {
+                    other.clone()
+                } else {
+                    e.value.clone()
+                }
+            }
         };
         if gt(&n, 0)? {
             out.insert(e.key.clone(), n)?;
@@ -325,48 +356,63 @@ fn named_class(class: &Rc<Class>, names: &[Sym], defaults: &Dict) -> R<()> {
     class.set(S::_fields, Val::tuple(names.iter().map(|n| Val::Str(n.name())).collect::<Vec<_>>()));
     class.set(S::_field_defaults, Val::dict(defaults.copy()));
     class.make.set(Some(make_named));
-    class.set(S::_asdict, Func::method("_asdict", |a| {
-        let mut d = Dict::new();
-        let fields = attr(&a.pos[0], S::_fields)?;
-        for (k, v) in to_vec(&fields)?.into_iter().zip(to_vec(&a.pos[0])?) {
-            d.insert(k, v)?;
-        }
-        Ok(Val::dict(d))
-    }));
-    class.set(S::_replace, Func::method("_replace", |a| {
-        let Val::Obj(o) = &a.pos[0] else { return Ok(Val::None) };
-        let mut all = to_vec(&a.pos[0])?;
-        let fields = to_vec(&attr(&a.pos[0], S::_fields)?)?;
-        for (n, v) in a.kw {
-            match fields.iter().position(|f| matches!(f, Val::Str(s) if *s == n.name())) {
-                Some(i) => all[i] = v,
-                None => return raise(T::ValueError, format!("Got unexpected field names: ['{}']", &*n.name())),
+    class.set(
+        S::_asdict,
+        Func::method("_asdict", |a| {
+            let mut d = Dict::new();
+            let fields = attr(&a.pos[0], S::_fields)?;
+            for (k, v) in to_vec(&fields)?.into_iter().zip(to_vec(&a.pos[0])?) {
+                d.insert(k, v)?;
             }
-        }
-        Ok(Val::Obj(blank(&o.cls, Val::tuple(all))))
-    }));
-    class.set(S::_make, Val::native(functools::Wrapped {
-        function: Func::method("_make", |a| match &a.pos[0] {
-            Val::Class(c) => Ok(Val::Obj(blank(c, Val::tuple(to_vec(&a.pos[1])?)))),
-            _ => Ok(Val::None),
+            Ok(Val::dict(d))
         }),
-        to_class: true,
-    }));
-    if class.own(S::__repr__).is_none() {
-        class.set(S::__repr__, Func::method("__repr__", |a| {
-            let mut parts = vec![];
-            for (k, v) in to_vec(&attr(&a.pos[0], S::_fields)?)?.iter().zip(to_vec(&a.pos[0])?) {
-                parts.push(format!("{}={}", &*str(k)?, &*repr(&v)?));
+    );
+    class.set(
+        S::_replace,
+        Func::method("_replace", |a| {
+            let Val::Obj(o) = &a.pos[0] else { return Ok(Val::None) };
+            let mut all = to_vec(&a.pos[0])?;
+            let fields = to_vec(&attr(&a.pos[0], S::_fields)?)?;
+            for (n, v) in a.kw {
+                match fields.iter().position(|f| matches!(f, Val::Str(s) if *s == n.name())) {
+                    Some(i) => all[i] = v,
+                    None => return raise(T::ValueError, format!("Got unexpected field names: ['{}']", &*n.name())),
+                }
             }
-            Ok(Val::str(format!("{}({})", type_name(&a.pos[0]), parts.join(", "))))
-        }));
+            Ok(Val::Obj(blank(&o.cls, Val::tuple(all))))
+        }),
+    );
+    class.set(
+        S::_make,
+        Val::native(functools::Wrapped {
+            function: Func::method("_make", |a| match &a.pos[0] {
+                Val::Class(c) => Ok(Val::Obj(blank(c, Val::tuple(to_vec(&a.pos[1])?)))),
+                _ => Ok(Val::None),
+            }),
+            to_class: true,
+        }),
+    );
+    if class.own(S::__repr__).is_none() {
+        class.set(
+            S::__repr__,
+            Func::method("__repr__", |a| {
+                let mut parts = vec![];
+                for (k, v) in to_vec(&attr(&a.pos[0], S::_fields)?)?.iter().zip(to_vec(&a.pos[0])?) {
+                    parts.push(format!("{}={}", &*str(k)?, &*repr(&v)?));
+                }
+                Ok(Val::str(format!("{}({})", type_name(&a.pos[0]), parts.join(", "))))
+            }),
+        );
     }
     Ok(())
 }
 
 fn make_named(class: &Rc<Class>, args: Args) -> R {
-    let (fields, defaults) = (class.find(S::_fields).unwrap_or_default(), class.find(S::_field_defaults).unwrap_or_default());
-    let (Val::Tuple(fields), Val::Dict(defaults)) = (fields, defaults) else { return raise(T::TypeError, "not a named tuple") };
+    let (fields, defaults) =
+        (class.find(S::_fields).unwrap_or_default(), class.find(S::_field_defaults).unwrap_or_default());
+    let (Val::Tuple(fields), Val::Dict(defaults)) = (fields, defaults) else {
+        return raise(T::TypeError, "not a named tuple");
+    };
     if let Some(new) = class.find(S::__new__).filter(|_| class.custom_new.get()) {
         let mut all = args;
         all.pos.insert(0, Val::Class(class.clone()));
@@ -374,7 +420,15 @@ fn make_named(class: &Rc<Class>, args: Args) -> R {
     }
     let given = args.pos.len();
     if given > fields.len() {
-        return raise(T::TypeError, format!("{}.__new__() takes {} positional arguments but {} were given", &*class.name, fields.len() + 1, given + 1));
+        return raise(
+            T::TypeError,
+            format!(
+                "{}.__new__() takes {} positional arguments but {} were given",
+                &*class.name,
+                fields.len() + 1,
+                given + 1
+            ),
+        );
     }
     let mut kw = args.kw;
     let mut values = args.pos.to_vec();
@@ -390,11 +444,22 @@ fn make_named(class: &Rc<Class>, args: Args) -> R {
         }
     }
     if let Some((n, _)) = kw.first() {
-        return raise(T::TypeError, format!("{}.__new__() got an unexpected keyword argument '{}'", &*class.name, &*n.name()));
+        return raise(
+            T::TypeError,
+            format!("{}.__new__() got an unexpected keyword argument '{}'", &*class.name, &*n.name()),
+        );
     }
     if !missing.is_empty() {
         let n = missing.len();
-        return raise(T::TypeError, format!("{}.__new__() missing {n} required positional argument{}: {}", &*class.name, if n == 1 { "" } else { "s" }, func::listed(&missing)));
+        return raise(
+            T::TypeError,
+            format!(
+                "{}.__new__() missing {n} required positional argument{}: {}",
+                &*class.name,
+                if n == 1 { "" } else { "s" },
+                func::listed(&missing)
+            ),
+        );
     }
     Ok(Val::Obj(blank(class, Val::tuple(values))))
 }
@@ -416,7 +481,8 @@ pub fn prepare_named(class: &Rc<Class>, ns: &mut Namespace) -> R<()> {
 }
 
 pub fn namedtuple(args: Args) -> R {
-    let [name, fields, defaults] = args.bind("namedtuple", ["typename", "field_names", "defaults"], 2)?;
+    let [name, fields, defaults, ..] =
+        args.bind("namedtuple", ["typename", "field_names", "defaults", "rename", "module"], 2)?;
     let names: Vec<Sym> = match &fields {
         Val::Str(s) => s.replace(',', " ").split_whitespace().map(Sym::new).collect(),
         v => to_vec(v)?.iter().map(|v| str(v).map(|s| Sym::new(&s))).collect::<R<_>>()?,

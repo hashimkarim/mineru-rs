@@ -67,7 +67,11 @@ impl Native for MemoryView {
             let (from, to, step) = slice_bounds(&s[0], &s[1], &s[2], self.len)?;
             if step == 1 {
                 let len = (to - from).max(0) as usize;
-                return Ok(Val::native(MemoryView { base: self.base.clone(), from: self.from + from.min(self.len as i64) as usize, len }));
+                return Ok(Val::native(MemoryView {
+                    base: self.base.clone(),
+                    from: self.from + from.min(self.len as i64) as usize,
+                    len,
+                }));
             }
             return memoryview(&slice(&Val::bytes(self.bytes()), &s[0], &s[1], &s[2])?);
         }
@@ -156,6 +160,8 @@ pub struct Stream {
     /// `newline` other than the default keeps line ends as they are.
     keep_newlines: bool,
     append: bool,
+    encoding: String,
+    errors: String,
     /// Text that was read ahead of the lines given so far.
     ahead: RefCell<Option<(Vec<char>, usize)>>,
     remove: Cell<bool>,
@@ -163,11 +169,35 @@ pub struct Stream {
 
 impl Stream {
     fn memory(store: Store, text: bool, kind: &'static str) -> Stream {
-        Stream { store: store.into(), text, kind, name: Val::None, mode: "rb+".into(), keep_newlines: true, append: false, ahead: RefCell::new(None), remove: Cell::new(false) }
+        Stream {
+            store: store.into(),
+            text,
+            kind,
+            name: Val::None,
+            mode: "rb+".into(),
+            keep_newlines: true,
+            append: false,
+            encoding: "utf-8".into(),
+            errors: "strict".into(),
+            ahead: RefCell::new(None),
+            remove: Cell::new(false),
+        }
     }
 
     pub fn file(file: File, name: Val, mode: &str, keep_newlines: bool) -> Stream {
-        Stream { store: Store::Disk(file).into(), text: !mode.contains('b'), kind: "file", name, mode: mode.into(), keep_newlines, append: mode.contains('a'), ahead: RefCell::new(None), remove: Cell::new(false) }
+        Stream {
+            store: Store::Disk(file).into(),
+            text: !mode.contains('b'),
+            kind: "file",
+            name,
+            mode: mode.into(),
+            keep_newlines,
+            append: mode.contains('a'),
+            encoding: "utf-8".into(),
+            errors: "strict".into(),
+            ahead: RefCell::new(None),
+            remove: Cell::new(false),
+        }
     }
 
     pub fn delete_at_close(self) -> Stream {
@@ -230,7 +260,7 @@ impl Stream {
             let Store::Disk(file) = &mut *self.store.borrow_mut() else { return Self::closed() };
             let mut data = vec![];
             file.read_to_end(&mut data).map_err(|e| os_error(&e, None))?;
-            let s = codecs::decode(&data, "utf-8", "strict")?;
+            let s = codecs::decode(&data, &self.encoding, &self.errors)?;
             let s = if self.keep_newlines { s } else { s.replace("\r\n", "\n").replace('\r', "\n") };
             *ahead = Some((s.chars().collect(), 0));
         }
@@ -239,7 +269,9 @@ impl Stream {
     }
 
     fn line(&self) -> R {
-        let end_of = |t: &[char], at: usize| t[at.min(t.len())..].iter().position(|c| *c == '\n').map_or(t.len(), |i| at + i + 1);
+        let end_of = |t: &[char], at: usize| {
+            t[at.min(t.len())..].iter().position(|c| *c == '\n').map_or(t.len(), |i| at + i + 1)
+        };
         if self.text && matches!(&*self.store.borrow(), Store::Disk(_)) {
             return self.with_text(|t, at| {
                 let end = end_of(t, *at);
@@ -279,7 +311,9 @@ impl Stream {
     pub fn write(&self, v: &Val) -> R {
         let mut store = self.store.borrow_mut();
         if self.text {
-            let Val::Str(s) = &v.plain() else { return raise(T::TypeError, format!("write() argument must be str, not {}", type_name(v))) };
+            let Val::Str(s) = &v.plain() else {
+                return raise(T::TypeError, format!("write() argument must be str, not {}", type_name(v)));
+            };
             match &mut *store {
                 Store::Text(t, at) => {
                     if *at > t.len() {
@@ -291,13 +325,17 @@ impl Stream {
                     t.splice(*at..end, new);
                     *at += n;
                 }
-                Store::Disk(f) => f.write_all(&codecs::encode(s, "utf-8", "strict")?).map_err(|e| os_error(&e, None))?,
+                Store::Disk(f) => {
+                    f.write_all(&codecs::encode(s, &self.encoding, &self.errors)?).map_err(|e| os_error(&e, None))?
+                }
                 Store::Out(fd) => write_out(*fd, s.as_bytes())?,
                 _ => return Self::closed(),
             }
             return Ok(s.count().into());
         }
-        let Some(data) = buffer(v) else { return raise(T::TypeError, format!("a bytes-like object is required, not '{}'", type_name(v))) };
+        let Some(data) = buffer(v) else {
+            return raise(T::TypeError, format!("a bytes-like object is required, not '{}'", type_name(v)));
+        };
         match &mut *store {
             Store::Memory(d, at) => {
                 if *at > d.len() {
@@ -323,18 +361,32 @@ impl Stream {
         *self.ahead.borrow_mut() = None;
         Ok(match &mut *self.store.borrow_mut() {
             Store::Memory(d, at) => {
-                *at = (match whence { 1 => *at as i64, 2 => d.len() as i64, _ => 0 } + to).max(0) as usize;
+                *at = (match whence {
+                    1 => *at as i64,
+                    2 => d.len() as i64,
+                    _ => 0,
+                } + to)
+                    .max(0) as usize;
                 if whence == 0 && to < 0 {
                     return raise(T::ValueError, format!("negative seek value {to}"));
                 }
                 (*at).into()
             }
             Store::Text(t, at) => {
-                *at = (match whence { 1 => *at as i64, 2 => t.len() as i64, _ => 0 } + to).max(0) as usize;
+                *at = (match whence {
+                    1 => *at as i64,
+                    2 => t.len() as i64,
+                    _ => 0,
+                } + to)
+                    .max(0) as usize;
                 (*at).into()
             }
             Store::Disk(f) => {
-                let to = match whence { 1 => SeekFrom::Current(to), 2 => SeekFrom::End(to), _ => SeekFrom::Start(to as u64) };
+                let to = match whence {
+                    1 => SeekFrom::Current(to),
+                    2 => SeekFrom::End(to),
+                    _ => SeekFrom::Start(to as u64),
+                };
                 f.seek(to).map_err(|e| os_error(&e, None))?.into()
             }
             _ => return Self::closed(),
@@ -377,7 +429,26 @@ impl Native for Stream {
         })
     }
     fn methods(&self) -> &'static [&'static str] {
-        let all = &["getvalue", "getbuffer", "read", "read1", "readline", "readlines", "write", "writelines", "seek", "tell", "truncate", "flush", "close", "seekable", "readable", "writable", "isatty", "fileno"];
+        let all = &[
+            "getvalue",
+            "getbuffer",
+            "read",
+            "read1",
+            "readline",
+            "readlines",
+            "write",
+            "writelines",
+            "seek",
+            "tell",
+            "truncate",
+            "flush",
+            "close",
+            "seekable",
+            "readable",
+            "writable",
+            "isatty",
+            "fileno",
+        ];
         if self.kind == "file" { &all[2..] } else { all }
     }
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
@@ -464,7 +535,11 @@ impl Native for Stream {
         Ok(false)
     }
     fn repr(&self) -> R<String> {
-        Ok(if self.kind == "file" { format!("<_io.{} name={}>", &*self.class().name, &*repr(&self.name)?) } else { format!("<_io.{} object at 0x7f0000000000>", self.kind) })
+        Ok(if self.kind == "file" {
+            format!("<_io.{} name={}>", &*self.class().name, &*repr(&self.name)?)
+        } else {
+            format!("<_io.{} object at 0x7f0000000000>", self.kind)
+        })
     }
 }
 
@@ -508,15 +583,23 @@ pub fn fspath(v: &Val) -> R<Str> {
 }
 
 pub fn open(args: Args) -> R {
-    let [file, mode, _buffering, encoding, _errors, newline, _closefd, _opener] =
+    let [file, mode, _buffering, encoding, errors, newline, _closefd, _opener] =
         args.bind("open", ["file", "mode", "buffering", "encoding", "errors", "newline", "closefd", "opener"], 1)?;
     let mode = if matches!(mode, Val::Unbound) { Str::new("r") } else { str(&mode)? };
-    let _ = encoding;
+    let given = |v: &Val, default: &str| -> R<String> {
+        if matches!(v, Val::Unbound | Val::None) { Ok(default.into()) } else { str(v).map(|s| s.to_string()) }
+    };
+    let (encoding, errors) = (given(&encoding, "utf-8")?, given(&errors, "strict")?);
+    let made = |f: File, name: Val, keep: bool| {
+        let mut s = Stream::file(f, name, &mode, keep);
+        (s.encoding, s.errors) = (encoding.clone(), errors.clone());
+        Val::native(s)
+    };
     if let Val::Int(fd) = &file {
         use std::os::fd::FromRawFd;
         // SAFETY: the caller passes a descriptor that it opened and gives up.
         let f = unsafe { File::from_raw_fd(*fd as i32) };
-        return Ok(Val::native(Stream::file(f, file, &mode, true)));
+        return Ok(made(f, file.clone(), true));
     }
     let path = fspath(&file)?;
     let mut o = std::fs::OpenOptions::new();
@@ -534,7 +617,15 @@ pub fn open(args: Args) -> R {
     if f.metadata().is_ok_and(|m| m.is_dir()) {
         return Err(os_error(&std::io::Error::from_raw_os_error(21), Some(&path)));
     }
-    Ok(Val::native(Stream::file(f, Val::Str(path), &mode, matches!(&newline, Val::Str(_)))))
+    Ok(made(f, Val::Str(path), matches!(&newline, Val::Str(_))))
 }
 
-native_module!("io"; BytesIO, StringIO, open; SEEK_SET = Val::Int(0), SEEK_CUR = Val::Int(1), SEEK_END = Val::Int(2), UnsupportedOperation = tval(T::OSError));
+/// `text_encoding(encoding)`: the default is what `locale` says.
+pub fn text_encoding(args: Args) -> R {
+    Ok(match args.pos.first() {
+        Some(v) if !v.is_none() => v.clone(),
+        _ => Val::str("locale"),
+    })
+}
+
+native_module!("io"; text_encoding, BytesIO, StringIO, open; SEEK_SET = Val::Int(0), SEEK_CUR = Val::Int(1), SEEK_END = Val::Int(2), UnsupportedOperation = tval(T::OSError));

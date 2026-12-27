@@ -517,7 +517,7 @@ pub fn flow(mut n: Val) -> R {
     }
     'e11_: {
         'l10_: while p::gt(&n, 0i64)? {
-            p::augment(p::Op::Sub, &mut n, Val::Int(1i64))?;
+            p::augment(p::Op::Sub, Val::Int(1i64), &mut n)?;
             if p::eq(&n, 2i64)? {
                 break 'e11_;
             }
@@ -907,7 +907,7 @@ pub fn numbers(mut n: Val) -> R {
         let mut got = Val::Unbound;
         got = y__.give(__k(14)).await?;
         'l47_: while p::truthy(&n)? {
-            p::augment(p::Op::Sub, &mut n, Val::Int(1i64))?;
+            p::augment(p::Op::Sub, Val::Int(1i64), &mut n)?;
             got = y__.give(Val::tuple([n.clone(), got.clone()])).await?;
         }
         return Ok(__k(15));
@@ -2297,9 +2297,9 @@ pub fn run() -> R {
     let t221_ = Val::list(vec![Val::Int(9i64)]);
     p::setitem(&x, &p::construct(T::Slice, Args::from([Val::Int(1i64), Val::Int(3i64), Val::None]))?, t221_)?;
     p::delitem(&x, &Val::Int(0i64))?;
-    p::augment(p::Op::Add, &mut x, __k(72))?;
+    p::augment(p::Op::Add, __k(72), &mut x)?;
     y = x.clone();
-    p::augment(p::Op::Mul, &mut y, Val::Int(2i64))?;
+    p::augment(p::Op::Mul, Val::Int(2i64), &mut y)?;
     show(
         Val::tuple(vec![
             x.clone(),

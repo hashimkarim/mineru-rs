@@ -10,9 +10,36 @@ pub struct Exc(pub Rc<Obj>);
 
 pub type R<V = Val> = Result<V, Exc>;
 
+/// With `PY_TRACE` set, shows from where an exception comes, as there are no
+/// tracebacks.
+#[cold]
+fn trace(message: &str) {
+    static WANTED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("PY_TRACE").is_some());
+    if !*WANTED {
+        return;
+    }
+    let all = std::backtrace::Backtrace::force_capture().to_string();
+    let mut lines = all.lines().peekable();
+    eprintln!("raised: {message}");
+    let mut shown = 0;
+    while let Some(l) = lines.next() {
+        if let Some(at) =
+            lines.peek().filter(|a| a.trim_start().starts_with("at ./crates/") && !a.contains("crates/py/src/"))
+        {
+            eprintln!("    {} {}", l.trim(), at.trim());
+            shown += 1;
+            if shown > 25 {
+                break;
+            }
+        }
+    }
+}
+
 /// A new exception with a message as its only argument.
 #[cold]
 pub fn exc(kind: T, message: impl Into<Box<str>>) -> Exc {
+    let message = message.into();
+    trace(&message);
     Exc(blank(&cls(kind), Val::tuple([Val::str(message)])))
 }
 
@@ -23,12 +50,18 @@ pub fn raise<V>(kind: T, message: impl Into<Box<str>>) -> R<V> {
 
 #[cold]
 pub fn key_error<V>(key: &Val) -> R<V> {
+    if let Ok(k) = repr(key) {
+        trace(&format!("KeyError {k}"));
+    }
     Err(Exc(blank(&cls(T::KeyError), Val::tuple([key.clone()]))))
 }
 
 /// `raise value`, with a class or an instance.
 #[cold]
 pub fn raised(value: Val) -> Exc {
+    if let Val::Obj(o) = &value {
+        trace(&o.cls.name);
+    }
     let value = match value {
         Val::Class(_) => match call(&value, Args::default()) {
             Ok(v) => v,

@@ -18,15 +18,17 @@ pub fn from_iterable(args: Args) -> R {
 
 fn chained(mut sources: It) -> R {
     let mut now: Option<It> = None;
-    made(move || loop {
-        if let Some(it) = &mut now
-            && let Some(v) = it.next()?
-        {
-            return Ok(Some(v));
-        }
-        match sources.next()? {
-            Some(s) => now = Some(iter(&s)?),
-            None => return Ok(None),
+    made(move || {
+        loop {
+            if let Some(it) = &mut now
+                && let Some(v) = it.next()?
+            {
+                return Ok(Some(v));
+            }
+            match sources.next()? {
+                Some(s) => now = Some(iter(&s)?),
+                None => return Ok(None),
+            }
         }
     })
 }
@@ -34,7 +36,8 @@ fn chained(mut sources: It) -> R {
 pub fn islice(args: Args) -> R {
     let mut it = iter(&args.pos[0])?;
     let get = |i: usize, d: i64| args.pos.get(i).filter(|v| !v.is_none()).map_or(Ok(d), index_of);
-    let (start, stop, step) = if args.pos.len() == 2 { (0, get(1, i64::MAX)?, 1) } else { (get(1, 0)?, get(2, i64::MAX)?, get(3, 1)?) };
+    let (start, stop, step) =
+        if args.pos.len() == 2 { (0, get(1, i64::MAX)?, 1) } else { (get(1, 0)?, get(2, i64::MAX)?, get(3, 1)?) };
     if start < 0 || stop < 0 || step < 1 {
         return raise(T::ValueError, "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.");
     }
@@ -268,7 +271,8 @@ pub fn filterfalse(args: Args) -> R {
 /// half read.
 pub fn groupby(args: Args) -> R {
     let [items, key] = args.bind("groupby", ["iterable", "key"], 1)?;
-    let key_of = move |v: &Val| if matches!(key, Val::Unbound | Val::None) { Ok(v.clone()) } else { call1(&key, v.clone()) };
+    let key_of =
+        move |v: &Val| if matches!(key, Val::Unbound | Val::None) { Ok(v.clone()) } else { call1(&key, v.clone()) };
     let mut it = iter(&items)?;
     let mut ahead: Option<(Val, Val)> = None;
     made(move || {
@@ -493,7 +497,8 @@ pub mod contextlib {
                 }
                 S::push => {
                     let v = args.pos[0].clone();
-                    let is_context = matches!(&v, Val::Obj(o) if o.cls.find(S::__exit__).is_some()) || matches!(v, Val::Native(_));
+                    let is_context =
+                        matches!(&v, Val::Obj(o) if o.cls.find(S::__exit__).is_some()) || matches!(v, Val::Native(_));
                     self.0.borrow_mut().push(if is_context { Undo::Context(v.clone()) } else { Undo::Exit(v.clone()) });
                     v
                 }
@@ -544,7 +549,9 @@ pub mod contextvars {
                     let v = self.value.borrow().clone();
                     match (v, args.pos.first()) {
                         (Val::Unbound, Some(d)) => d.clone(),
-                        (Val::Unbound, None) if matches!(self.default, Val::Unbound) => return raise(T::LookupError, format!("<ContextVar name='{}'>", &*self.name)),
+                        (Val::Unbound, None) if matches!(self.default, Val::Unbound) => {
+                            return raise(T::LookupError, format!("<ContextVar name='{}'>", &*self.name));
+                        }
                         (Val::Unbound, None) => self.default.clone(),
                         (v, _) => v,
                     }
@@ -554,7 +561,9 @@ pub mod contextvars {
                     Val::native(Token(this.clone(), old))
                 }
                 S::reset => {
-                    let Some(t) = args.pos[0].as_native::<Token>() else { return raise(T::TypeError, "expected an instance of Token") };
+                    let Some(t) = args.pos[0].as_native::<Token>() else {
+                        return raise(T::TypeError, "expected an instance of Token");
+                    };
                     if !t.0.is(this) {
                         return raise(T::ValueError, "Token was created by a different ContextVar");
                     }

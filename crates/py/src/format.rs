@@ -49,7 +49,11 @@ fn surrogates_shown(shown: String, s: &str) -> String {
     while let Some(at) = rest.find('\\') {
         out.push_str(&rest[..at]);
         rest = &rest[at..];
-        let code = rest.strip_prefix("\\U").and_then(|r| r.get(..8)).and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32);
+        let code = rest
+            .strip_prefix("\\U")
+            .and_then(|r| r.get(..8))
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .and_then(char::from_u32);
         match code.filter(|c| text::is_surrogate(*c)) {
             Some(c) => {
                 out.push_str(&format!("\\u{:04x}", text::code(c)));
@@ -163,7 +167,11 @@ fn write_repr(out: &mut String, v: &Val, depth: usize) -> R<()> {
             out.push(')');
         }
         Val::Class(c) => out.push_str(&format!("<{} '{}'>", if c.on_enum() { "enum" } else { "class" }, c.full_name())),
-        Val::Func(f) => out.push_str(&if f.is_builtin() { format!("<built-in function {}>", &*f.name()) } else { format!("<function {} at 0x7f0000000000>", f.def.qualname) }),
+        Val::Func(f) => out.push_str(&if f.is_builtin() {
+            format!("<built-in function {}>", &*f.name())
+        } else {
+            format!("<function {} at 0x7f0000000000>", f.def.qualname)
+        }),
         Val::Method(m) => {
             out.push_str("<bound method ");
             write_repr(out, &m.1, depth)?;
@@ -310,7 +318,8 @@ fn number(s: &Spec, negative: bool, prefix: &str, digits: &str, tail: &str) -> S
         (false, Some(' ')) => " ",
         _ => "",
     };
-    let (fill, align) = (s.fill.unwrap_or(if s.zero { '0' } else { ' ' }), s.align.unwrap_or(if s.zero { '=' } else { '>' }));
+    let (fill, align) =
+        (s.fill.unwrap_or(if s.zero { '0' } else { ' ' }), s.align.unwrap_or(if s.zero { '=' } else { '>' }));
     let size = if matches!(s.kind, Some('b' | 'o' | 'x' | 'X')) { 4 } else { 3 };
     let grouped = |digits: &str| match s.group {
         None => digits.to_string(),
@@ -356,8 +365,14 @@ fn shown_exponent(e: i32) -> String {
 pub fn general(x: f64, precision: usize, keep_zeros: bool) -> String {
     let p = precision.max(1);
     let (mantissa, e) = exponent(x, p - 1);
-    let trim = |s: String| if s.contains('.') && !keep_zeros { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
-    if (-4..p as i32).contains(&e) { trim(format!("{x:.*}", (p as i32 - 1 - e) as usize)) } else { trim(mantissa) + &shown_exponent(e) }
+    let trim = |s: String| {
+        if s.contains('.') && !keep_zeros { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+    };
+    if (-4..p as i32).contains(&e) {
+        trim(format!("{x:.*}", (p as i32 - 1 - e) as usize))
+    } else {
+        trim(mantissa) + &shown_exponent(e)
+    }
 }
 
 fn float_format(x: f64, s: &Spec) -> R<String> {
@@ -387,7 +402,9 @@ fn float_format(x: f64, s: &Spec) -> R<String> {
                     // Like `g`, but with a digit after the point, and the
                     // exponent begins one digit earlier.
                     let (m, e) = exponent(a, p - 1);
-                    let trim = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+                    let trim = |s: String| {
+                        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+                    };
                     if a == 0.0 || (-4..p as i32 - 1).contains(&e) {
                         let t = trim(format!("{a:.*}", (p as i32 - 1 - e).max(0) as usize));
                         if t.contains('.') { t } else { t + ".0" }
@@ -411,7 +428,9 @@ fn float_format(x: f64, s: &Spec) -> R<String> {
 fn code_char(v: &Val) -> R<char> {
     match v {
         Val::Big(_) => raise(T::OverflowError, "Python int too large to convert to C long"),
-        Val::Int(_) | Val::Bool(_) => builtins::to_char(index_of(v)?).map_err(|_| exc(T::OverflowError, "%c arg not in range(0x110000)")),
+        Val::Int(_) | Val::Bool(_) => {
+            builtins::to_char(index_of(v)?).map_err(|_| exc(T::OverflowError, "%c arg not in range(0x110000)"))
+        }
         _ => raise(T::TypeError, "%c requires int or char"),
     }
 }
@@ -432,9 +451,13 @@ fn int_format(v: &Val, s: &Spec) -> R<String> {
         Some('o') => ("0o", a.to_str_radix(8)),
         Some('x') => ("0x", a.to_str_radix(16)),
         Some('X') => ("0X", a.to_str_radix(16).to_uppercase()),
-        Some('c') => return Ok(padded(&code_char(v)?.to_string(), s.width, s.fill.unwrap_or(' '), s.align.unwrap_or('<'))),
+        Some('c') => {
+            return Ok(padded(&code_char(v)?.to_string(), s.width, s.fill.unwrap_or(' '), s.align.unwrap_or('<')));
+        }
         Some('e' | 'E' | 'f' | 'F' | 'g' | 'G' | '%') => return float_format(builtins::to_f64(v)?, s),
-        Some(k) => return raise(T::ValueError, format!("Unknown format code '{k}' for object of type '{}'", type_name(v))),
+        Some(k) => {
+            return raise(T::ValueError, format!("Unknown format code '{k}' for object of type '{}'", type_name(v)));
+        }
     };
     Ok(number(s, negative, if s.alternate { prefix } else { "" }, &digits, ""))
 }
@@ -448,7 +471,11 @@ pub fn format(v: &Val, spec: &str) -> R<String> {
             }
             if o.cls.payload.get().is_some() && !o.cls.derives(T::BaseException) {
                 // Enums that derive from `str` show their name and value as `str` does.
-                return if o.cls.find(S::__str__).is_some() || o.cls.on_enum() { format(&Val::Str(str(v)?), spec) } else { format(&v.plain(), spec) };
+                return if o.cls.find(S::__str__).is_some() || o.cls.on_enum() {
+                    format(&Val::Str(str(v)?), spec)
+                } else {
+                    format(&v.plain(), spec)
+                };
             }
         }
         Val::Native(n) => {
@@ -470,7 +497,14 @@ pub fn format(v: &Val, spec: &str) -> R<String> {
                 return raise(T::ValueError, format!("Unknown format code '{k}' for object of type 'str'"));
             }
             if s.sign.is_some() {
-                return raise(T::ValueError, if s.sign == Some(' ') { "Space not allowed in string format specifier" } else { "Sign not allowed in string format specifier" });
+                return raise(
+                    T::ValueError,
+                    if s.sign == Some(' ') {
+                        "Space not allowed in string format specifier"
+                    } else {
+                        "Sign not allowed in string format specifier"
+                    },
+                );
             }
             if s.alternate {
                 return raise(T::ValueError, "Alternate form (#) not allowed in string format specifier");
@@ -540,21 +574,26 @@ fn format_part(template: &str, args: &[Val], kw: &[(Sym, Val)], auto: &mut usize
                     return raise(T::ValueError, "expected '}' before end of string");
                 }
                 let field: String = chars[from..i - 1].iter().collect();
-                let at = field.char_indices().scan(0, |square, (i, c)| {
-                    match c {
-                        '[' => *square += 1,
-                        ']' => *square -= 1,
-                        _ => {}
-                    }
-                    Some((i, c, *square))
-                }).find(|(_, c, square)| *square == 0 && matches!(c, ':' | '!')).map(|(i, ..)| i);
+                let at = field
+                    .char_indices()
+                    .scan(0, |square, (i, c)| {
+                        match c {
+                            '[' => *square += 1,
+                            ']' => *square -= 1,
+                            _ => {}
+                        }
+                        Some((i, c, *square))
+                    })
+                    .find(|(_, c, square)| *square == 0 && matches!(c, ':' | '!'))
+                    .map(|(i, ..)| i);
                 let (name, rest) = field.split_at(at.unwrap_or(field.len()));
                 let (conversion, spec) = match rest.strip_prefix('!') {
                     Some(r) => (r.chars().next().unwrap_or('s'), r.get(1..).unwrap_or("").trim_start_matches(':')),
                     None => (' ', rest.strip_prefix(':').unwrap_or("")),
                 };
                 let value = field_value(name, args, kw, auto)?;
-                let spec = if spec.contains('{') { format_part(spec, args, kw, auto, depth + 1)? } else { spec.to_string() };
+                let spec =
+                    if spec.contains('{') { format_part(spec, args, kw, auto, depth + 1)? } else { spec.to_string() };
                 piece(&mut out, &value, conversion, &spec)?;
             }
             (c, _) => {
@@ -618,7 +657,9 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
         i += 1;
         let mut key = None;
         if chars.get(i) == Some(&'(') {
-            let Some(end) = chars[i..].iter().position(|c| *c == ')') else { return raise(T::ValueError, "incomplete format key") };
+            let Some(end) = chars[i..].iter().position(|c| *c == ')') else {
+                return raise(T::ValueError, "incomplete format key");
+            };
             key = Some(chars[i + 1..i + end].iter().collect::<String>());
             named = true;
             i += end + 1;
@@ -671,7 +712,9 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
             padded(&t, s.width, ' ', s.align.unwrap_or('>'))
         };
         out.push_str(&match kind {
-            's' if matches!(v, Val::Bytes(_)) => text(String::from_utf8_lossy(&buffer(&v).unwrap_or_default()).into_owned(), &s),
+            's' if matches!(v, Val::Bytes(_)) => {
+                text(String::from_utf8_lossy(&buffer(&v).unwrap_or_default()).into_owned(), &s)
+            }
             's' => text(str(&v)?.to_string(), &s),
             'r' => text(repr(&v)?.to_string(), &s),
             'a' => text(builtins::ascii(&v)?, &s),
@@ -686,7 +729,10 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
                     Val::Obj(_) | Val::Native(_) => builtins::to_int(&v)?,
                     v => {
                         let wanted = if matches!(kind, 'd' | 'i' | 'u') { "a real number" } else { "an integer" };
-                        return raise(T::TypeError, format!("%{kind} format: {wanted} is required, not {}", type_name(v)));
+                        return raise(
+                            T::TypeError,
+                            format!("%{kind} format: {wanted} is required, not {}", type_name(v)),
+                        );
                     }
                 };
                 s.kind = Some(if matches!(kind, 'i' | 'u') { 'd' } else { kind });
@@ -696,7 +742,12 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
                     Some(p) => {
                         let plain = int_format(&n, &Spec { kind: s.kind, ..Default::default() })?;
                         let (sign, digits) = plain.strip_prefix('-').map_or(("", &*plain), |d| ("-", d));
-                        padded(&format!("{sign}{}{digits}", "0".repeat(p.saturating_sub(digits.len()))), s.width, ' ', s.align.unwrap_or('>'))
+                        padded(
+                            &format!("{sign}{}{digits}", "0".repeat(p.saturating_sub(digits.len()))),
+                            s.width,
+                            ' ',
+                            s.align.unwrap_or('>'),
+                        )
                     }
                 }
             }
@@ -704,7 +755,12 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
                 s.kind = Some(kind);
                 float_format(builtins::to_f64(&v)?, &s)?
             }
-            c => return raise(T::ValueError, format!("unsupported format character '{c}' (0x{:x}) at index {}", c as u32, i - 1)),
+            c => {
+                return raise(
+                    T::ValueError,
+                    format!("unsupported format character '{c}' (0x{:x}) at index {}", c as u32, i - 1),
+                );
+            }
         });
     }
     if !named && next.next().is_some() && !matches!(values, Val::Dict(_)) {

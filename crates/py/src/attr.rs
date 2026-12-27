@@ -39,7 +39,13 @@ pub fn lookup(v: &Val, name: Sym) -> R<Option<Val>> {
                 if name == S::args {
                     return Ok(Some(o.base.borrow().clone()));
                 }
-                if name == S::__cause__ || name == S::__context__ || name == S::__traceback__ || name == S::errno || name == S::strerror || name == S::filename {
+                if name == S::__cause__
+                    || name == S::__context__
+                    || name == S::__traceback__
+                    || name == S::errno
+                    || name == S::strerror
+                    || name == S::filename
+                {
                     return Ok(Some(Val::None));
                 }
                 if name == S::with_traceback {
@@ -52,8 +58,18 @@ pub fn lookup(v: &Val, name: Sym) -> R<Option<Val>> {
             {
                 return call(&f, Args::from([v.clone(), Val::Str(name.name())])).map(Some);
             }
-            if name == S::__init__ || name == S::__setattr__ || name == S::__eq__ || name == S::__hash__ || name == S::__repr__ || name == S::__str__ {
+            if name == S::__init__
+                || name == S::__setattr__
+                || name == S::__eq__
+                || name == S::__hash__
+                || name == S::__repr__
+                || name == S::__str__
+            {
                 return Ok(Some(functools::default_method(v, name)));
+            }
+            if name == S::__getitem__ && o.cls.payload.get() == Some(T::Dict) {
+                let this = v.clone();
+                return Ok(Some(Func::raw("__getitem__", move |a| getitem(&this, &a.pos[0]))));
             }
             if o.cls.payload.get().is_some() {
                 return lookup(&o.base.borrow().clone(), name);
@@ -79,7 +95,9 @@ pub fn lookup(v: &Val, name: Sym) -> R<Option<Val>> {
             if let Some(v) = f.attrs.borrow().get(&name) {
                 return Ok(Some(v.clone()));
             }
-            Ok(if name == S::__name__ {
+            Ok(if name == S::__doc__ {
+                Some(Val::None)
+            } else if name == S::__name__ {
                 Some(Val::str(f.def.name))
             } else if name == S::__qualname__ {
                 Some(Val::str(f.def.qualname))
@@ -119,6 +137,7 @@ pub fn lookup(v: &Val, name: Sym) -> R<Option<Val>> {
             _ => None,
         }),
         v if name == S::__class__ => Ok(Some(Val::Class(class_of(v)))),
+        _ if name == S::__doc__ => Ok(Some(Val::None)),
         v => Ok(methods::has(v, name).then(|| methods::bound(v, name))),
     }
 }
@@ -160,6 +179,7 @@ fn class_attr(c: &Rc<Class>, name: Sym) -> R<Option<Val>> {
         }
         S::__dataclass_fields__ => return dataclass::fields_dict(c),
         S::__members__ if c.on_enum() => enums::members_dict(c)?,
+        S::register if c.payload.get().is_none() => typing::register(c),
         _ => match methods::of_class(c, name) {
             Some(v) => v,
             None => return Ok(None),
@@ -170,16 +190,22 @@ fn class_attr(c: &Rc<Class>, name: Sym) -> R<Option<Val>> {
 #[cold]
 fn no_attribute<V>(v: &Val, name: Sym) -> R<V> {
     let name = name.name();
-    raise(T::AttributeError, match v {
-        Val::Class(c) => format!("type object '{}' has no attribute '{}'", &*c.name, &*name),
-        Val::Module(m) => format!("module '{}' has no attribute '{}'", &*m.name, &*name),
-        v => format!("'{}' object has no attribute '{}'", type_name(v), &*name),
-    })
+    raise(
+        T::AttributeError,
+        match v {
+            Val::Class(c) => format!("type object '{}' has no attribute '{}'", &*c.name, &*name),
+            Val::Module(m) => format!("module '{}' has no attribute '{}'", &*m.name, &*name),
+            v => format!("'{}' object has no attribute '{}'", type_name(v), &*name),
+        },
+    )
 }
 
 /// `v.name`
 #[inline]
 pub fn attr(v: &Val, name: Sym) -> R {
+    if name == S::__doc__ {
+        return Ok(lookup(v, name)?.unwrap_or(Val::None));
+    }
     if let Val::Obj(o) = v
         && let Some(v) = o.get(name)
     {
@@ -212,6 +238,9 @@ pub fn has_attr(v: &Val, name: Sym) -> R<bool> {
 
 /// `v.name = value`
 pub fn set_attr(v: &Val, name: Sym, value: Val) -> R<()> {
+    if name == S::__doc__ {
+        return Ok(());
+    }
     match v {
         Val::Obj(o) => {
             if o.cls.custom_setattr.get()

@@ -75,12 +75,25 @@ impl Args {
             let shown = name.name();
             match names.iter().position(|n| *n == &*shown) {
                 Some(i) if matches!(out[i], Val::Unbound) => out[i] = v,
-                Some(_) => return raise(T::TypeError, format!("argument for {function}() given by name ('{}') and position", &*shown)),
-                None => return raise(T::TypeError, format!("{function}() got an unexpected keyword argument '{}'", &*shown)),
+                Some(_) => {
+                    return raise(
+                        T::TypeError,
+                        format!("argument for {function}() given by name ('{}') and position", &*shown),
+                    );
+                }
+                None => {
+                    return raise(
+                        T::TypeError,
+                        format!("{function}() got an unexpected keyword argument '{}'", &*shown),
+                    );
+                }
             }
         }
         if let Some(i) = out[..required].iter().position(|v| matches!(v, Val::Unbound)) {
-            return raise(T::TypeError, format!("{function}() missing required argument '{}' (pos {})", names[i], i + 1));
+            return raise(
+                T::TypeError,
+                format!("{function}() missing required argument '{}' (pos {})", names[i], i + 1),
+            );
         }
         Ok(out)
     }
@@ -154,7 +167,8 @@ impl Func {
     }
 
     pub fn same_code(&self, other: &Func) -> bool {
-        matches!((&self.body, &other.body), (Body::Plain(a), Body::Plain(b)) if std::ptr::fn_addr_eq(*a, *b)) && std::ptr::eq(self.def, other.def)
+        matches!((&self.body, &other.body), (Body::Plain(a), Body::Plain(b)) if std::ptr::fn_addr_eq(*a, *b))
+            && std::ptr::eq(self.def, other.def)
     }
 
     pub fn call(self: &Rc<Func>, args: Args) -> R {
@@ -168,7 +182,10 @@ impl Func {
     pub fn bind(&self, args: Args) -> R<SmallVec<[Val; 6]>> {
         let params = self.def.params;
         let mut slots: SmallVec<[Val; 6]> = SmallVec::new();
-        if args.kw.is_empty() && args.pos.len() == params.len() && params.iter().all(|p| matches!(p.1, Kind::Normal | Kind::PositionalOnly)) {
+        if args.kw.is_empty()
+            && args.pos.len() == params.len()
+            && params.iter().all(|p| matches!(p.1, Kind::Normal | Kind::PositionalOnly))
+        {
             slots.extend(args.pos);
             return Ok(slots);
         }
@@ -187,7 +204,14 @@ impl Func {
         }
         if values.next().is_some() {
             let most = params.iter().filter(|p| matches!(p.1, Kind::Normal | Kind::PositionalOnly)).count();
-            let least = params.iter().enumerate().filter(|(i, p)| matches!(p.1, Kind::Normal | Kind::PositionalOnly) && matches!(self.defaults.get(*i), None | Some(Val::Unbound))).count();
+            let least = params
+                .iter()
+                .enumerate()
+                .filter(|(i, p)| {
+                    matches!(p.1, Kind::Normal | Kind::PositionalOnly)
+                        && matches!(self.defaults.get(*i), None | Some(Val::Unbound))
+                })
+                .count();
             return raise(T::TypeError, too_many(self.def.qualname, least, most, given));
         }
         let mut extra = Dict::new();
@@ -196,11 +220,21 @@ impl Func {
             let at = params.iter().position(|p| p.0 == name && matches!(p.1, Kind::Normal | Kind::KeywordOnly));
             match at {
                 Some(i) if matches!(slots[i], Val::Unbound) => slots[i] = value,
-                Some(_) => return raise(T::TypeError, format!("{}() got multiple values for argument '{}'", self.def.qualname, &*name.name())),
+                Some(_) => {
+                    return raise(
+                        T::TypeError,
+                        format!("{}() got multiple values for argument '{}'", self.def.qualname, &*name.name()),
+                    );
+                }
                 None if rest.is_some() => {
                     extra.insert(Val::Str(name.name()), value)?;
                 }
-                None => return raise(T::TypeError, format!("{}() got an unexpected keyword argument '{}'", self.def.qualname, &*name.name())),
+                None => {
+                    return raise(
+                        T::TypeError,
+                        format!("{}() got an unexpected keyword argument '{}'", self.def.qualname, &*name.name()),
+                    );
+                }
             }
         }
         if let Some(i) = rest {
@@ -218,11 +252,21 @@ impl Func {
         }
         if !missing.is_empty() {
             let positional: Vec<_> = missing.iter().filter(|m| m.1 != Kind::KeywordOnly).map(|m| m.0.clone()).collect();
-            let (kind, names) = if positional.is_empty() { ("keyword-only", missing.into_iter().map(|m| m.0).collect()) } else { ("positional", positional) };
-            return raise(T::TypeError, format!(
-                "{}() missing {} required {kind} argument{}: {}",
-                self.def.qualname, names.len(), if names.len() == 1 { "" } else { "s" }, listed(&names)
-            ));
+            let (kind, names) = if positional.is_empty() {
+                ("keyword-only", missing.into_iter().map(|m| m.0).collect())
+            } else {
+                ("positional", positional)
+            };
+            return raise(
+                T::TypeError,
+                format!(
+                    "{}() missing {} required {kind} argument{}: {}",
+                    self.def.qualname,
+                    names.len(),
+                    if names.len() == 1 { "" } else { "s" },
+                    listed(&names)
+                ),
+            );
         }
         Ok(slots)
     }
@@ -276,7 +320,11 @@ pub fn callable(f: &Val) -> bool {
     match f {
         Val::Func(_) | Val::Method(_) | Val::Class(_) => true,
         Val::Obj(o) => o.cls.find(S::__call__).is_some(),
-        Val::Native(n) => n.class().find(S::__call__).is_some() || f.as_native::<functools::Wrapped>().is_some() || f.as_native::<functools::Cached>().is_some(),
+        Val::Native(n) => {
+            n.class().find(S::__call__).is_some()
+                || f.as_native::<functools::Wrapped>().is_some()
+                || f.as_native::<functools::Cached>().is_some()
+        }
         _ => false,
     }
 }

@@ -2,6 +2,7 @@
 #![allow(warnings, clippy::all)]
 #![recursion_limit = "512"]
 pub mod language;
+pub mod library;
 pub mod regex;
 pub mod values;
 
@@ -45,3 +46,12 @@ fn __k(i: usize) -> Val {
     p::constant(&__K, i, __CONSTS)
 }
 static __SLOTS: &[&str] = &[];
+
+/// Makes the modules known by name.
+pub fn register() {
+    py::os::register("checks", module);
+    py::os::register("checks.language", language::module);
+    py::os::register("checks.library", library::module);
+    py::os::register("checks.regex", regex::module);
+    py::os::register("checks.values", values::module);
+}

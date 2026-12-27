@@ -206,7 +206,11 @@ impl Class {
     }
 
     pub fn full_name(&self) -> String {
-        if matches!(&*self.module, "builtins" | "") { self.qualname.to_string() } else { format!("{}.{}", &*self.module, &*self.qualname) }
+        if matches!(&*self.module, "builtins" | "") {
+            self.qualname.to_string()
+        } else {
+            format!("{}.{}", &*self.module, &*self.qualname)
+        }
     }
 }
 
@@ -224,9 +228,10 @@ fn linearize(name: &str, bases: &[Rc<Class>]) -> R<Vec<Rc<Class>>> {
         if lists.is_empty() {
             return Ok(out);
         }
-        let next = lists.iter().filter_map(|l| l.last()).find(|c| {
-            !lists.iter().any(|l| l[..l.len() - 1].iter().any(|x| Rc::ptr_eq(x, c)))
-        });
+        let next = lists
+            .iter()
+            .filter_map(|l| l.last())
+            .find(|c| !lists.iter().any(|l| l[..l.len() - 1].iter().any(|x| Rc::ptr_eq(x, c))));
         let Some(next) = next.cloned() else {
             return raise(T::TypeError, format!("Cannot create a consistent method resolution order (MRO) for {name}"));
         };
@@ -240,7 +245,13 @@ fn linearize(name: &str, bases: &[Rc<Class>]) -> R<Vec<Rc<Class>>> {
 }
 
 /// The `class` statement.
-pub fn build_class(name: &'static str, qualname: &'static str, module: &'static str, bases: Vec<Val>, mut ns: Namespace) -> R {
+pub fn build_class(
+    name: &'static str,
+    qualname: &'static str,
+    module: &'static str,
+    bases: Vec<Val>,
+    mut ns: Namespace,
+) -> R {
     let mut parents = vec![];
     for b in bases {
         match b {
@@ -270,7 +281,8 @@ pub fn build_class(name: &'static str, qualname: &'static str, module: &'static 
         class.make.set(class.make.get().filter(|_| class.on_enum()));
     }
     let has_eq = ns.get(S::__eq__).is_some() && ns.get(S::__hash__).is_none();
-    let set_name: Vec<_> = ns.attrs.iter().filter(|(_, v)| matches!(v, Val::Obj(_) | Val::Native(_))).cloned().collect();
+    let set_name: Vec<_> =
+        ns.attrs.iter().filter(|(_, v)| matches!(v, Val::Obj(_) | Val::Native(_))).cloned().collect();
     for (n, v) in ns.attrs {
         class.set(n, v);
     }
@@ -358,6 +370,7 @@ types! {
     Set = "set": Object,
     FrozenSet = "frozenset": Object,
     Range = "range": Object,
+    Complex = "complex": Object,
     Slice = "slice": Object,
     Function = "function": Object,
     BuiltinFunction = "builtin_function_or_method": Object,
@@ -414,15 +427,14 @@ types! {
     SyntaxError: Exception,
     ParseError in "xml.etree.ElementTree": SyntaxError,
     SystemError: Exception,
-    PatternError = "error" in "re": Exception,
     StructError = "error" in "struct": Exception,
-    ZlibError = "error" in "zlib": Exception,
     CsvError = "Error" in "_csv": Exception,
-    BadZipFile in "zipfile": Exception,
+    ZlibError = "error" in "zlib": Exception,
     TypeError: Exception,
     ValueError: Exception,
     BinasciiError = "Error" in "binascii": ValueError,
     JsonDecodeError = "JSONDecodeError" in "json.decoder": ValueError,
+    BrokenProcessPool in "concurrent.futures.process": RuntimeError,
     ReError = "error" in "re": Exception,
     StatisticsError in "statistics": ValueError,
     UnicodeError: ValueError,
@@ -470,9 +482,21 @@ pub fn type_id(v: &Val) -> Option<T> {
         Val::Range(_) => T::Range,
         Val::Slice(_) => T::Slice,
         Val::Class(_) => T::Type,
-        Val::Func(f) => if f.is_builtin() { T::BuiltinFunction } else { T::Function },
+        Val::Func(f) => {
+            if f.is_builtin() {
+                T::BuiltinFunction
+            } else {
+                T::Function
+            }
+        }
         Val::Method(_) => T::MethodType,
-        Val::Iter(i) => if i.try_borrow().is_ok_and(|i| !matches!(*i, It::Gen(_))) { T::Iterator } else { T::Generator },
+        Val::Iter(i) => {
+            if i.try_borrow().is_ok_and(|i| !matches!(*i, It::Gen(_))) {
+                T::Iterator
+            } else {
+                T::Generator
+            }
+        }
         Val::Module(_) => T::Module,
         Val::Ellipsis => T::EllipsisType,
         Val::NotImplemented => T::NotImplementedType,
@@ -553,7 +577,12 @@ pub fn issubclass(a: &Val, b: &Val) -> R<bool> {
 
 /// An instance without any attribute.
 pub fn blank(class: &Rc<Class>, base: Val) -> Rc<Obj> {
-    Rc::new(Obj { cls: class.clone(), slots: RefCell::new(Vec::with_capacity(class.names.borrow().len())), base: RefCell::new(base), id: next_id() })
+    Rc::new(Obj {
+        cls: class.clone(),
+        slots: RefCell::new(Vec::with_capacity(class.names.borrow().len())),
+        base: RefCell::new(base),
+        id: next_id(),
+    })
 }
 
 impl Obj {
@@ -580,7 +609,12 @@ impl Obj {
     /// The attributes that are set, in the order of the class.
     pub fn items(&self) -> Vec<(Sym, Val)> {
         let (names, slots) = (self.cls.names.borrow(), self.slots.borrow());
-        names.iter().zip(slots.iter()).filter(|(_, v)| !matches!(v, Val::Unbound)).map(|(n, v)| (*n, v.clone())).collect()
+        names
+            .iter()
+            .zip(slots.iter())
+            .filter(|(_, v)| !matches!(v, Val::Unbound))
+            .map(|(n, v)| (*n, v.clone()))
+            .collect()
     }
 }
 
@@ -633,7 +667,11 @@ fn new_payload(class: &Rc<Class>, args: &Args) -> R {
         // Immutable values are complete once `__new__` returns.
         Some(t @ (T::Int | T::Float | T::Str | T::Bytes | T::Tuple | T::FrozenSet)) => {
             let own_init = class.find(S::__init__).is_some();
-            let args = if own_init { Args { pos: args.pos.iter().take(1).cloned().collect(), kw: Default::default() } } else { args.clone() };
+            let args = if own_init {
+                Args { pos: args.pos.iter().take(1).cloned().collect(), kw: Default::default() }
+            } else {
+                args.clone()
+            };
             construct(t, args)?
         }
         Some(t) if cls(t).derives(T::BaseException) => Val::tuple(args.pos.to_vec()),

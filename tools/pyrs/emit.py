@@ -1,6 +1,8 @@
 """Writes one Rust module for one Python module."""
 
 import ast
+import importlib
+import importlib.util
 
 import scopes
 from program import ident
@@ -18,7 +20,7 @@ COMPARE = {ast.Eq: "eq", ast.NotEq: "ne", ast.Lt: "lt", ast.LtE: "le", ast.Gt: "
 # Builtin types and exceptions, by their Python name.
 TYPES = {
     "object": "Object", "type": "Type", "int": "Int", "bool": "Bool", "float": "Float", "str": "Str", "bytes": "Bytes", "bytearray": "ByteArray",
-    "memoryview": "MemoryView", "tuple": "Tuple", "list": "List", "dict": "Dict", "set": "Set", "frozenset": "FrozenSet", "range": "Range",
+    "memoryview": "MemoryView", "tuple": "Tuple", "list": "List", "dict": "Dict", "set": "Set", "frozenset": "FrozenSet", "range": "Range", "complex": "Complex",
     "slice": "Slice", "property": "Property", "staticmethod": "StaticMethod", "classmethod": "ClassMethod", "IOError": "OSError", "EnvironmentError": "OSError",
 }
 for _n in """BaseException Exception GeneratorExit KeyboardInterrupt SystemExit ArithmeticError OverflowError ZeroDivisionError
@@ -229,8 +231,8 @@ class Module:
         finally:
             self.scope = saved
         if outer is None:
-            return self.fall(f"p::bound_in(&ns, S::{ident(name)})")
-        return E(f"(match ns.get(S::{ident(name)}) {{ Some(v) => v, None => {self.own(outer)} }})")
+            return self.fall(f"p::bound_in(&ns, {self.sym(name)})")
+        return E(f"(match ns.get({self.sym(name)}) {{ Some(v) => v, None => {self.own(outer)} }})")
 
     def builtin(self, name):
         if name in TYPES:
@@ -329,7 +331,7 @@ class Module:
         if s is None:
             self.out(f"__set({self.slot(name)}, {value});")
         elif s.kind == "class":
-            self.out(f"ns.set(S::{ident(name)}, {value});")
+            self.out(f"ns.set({self.sym(name)}, {value});")
             s.sure.add(name)
         else:
             rust, how = s.names[name]
@@ -478,10 +480,12 @@ class Module:
             return self.binding(b, n.attr)
         v = self.expr(n.value)
         if v.kind == "super":
-            return self.fall(f"p::super_attr({self.super_parts()}, {self.sym(n.attr)})")
+            return self.fall(f"p::super_attr({self.super_parts(v)}, {self.sym(n.attr)})")
         return self.fall(f"p::attr({self.ref(v)}, {self.sym(n.attr)})")
 
-    def super_parts(self):
+    def super_parts(self, v):
+        if v.code != "super":
+            return v.code
         s = self.scope
         while s.kind != "function" or s.first is None:
             s = s.parent
@@ -807,7 +811,7 @@ class Module:
         if isinstance(f, ast.Attribute):
             v = self.expr(f.value)
             if v.kind == "super":
-                return self.fall(f"p::super_call({self.super_parts()}, {self.sym(f.attr)}, {self.call_args(n)})")
+                return self.fall(f"p::super_call({self.super_parts(v)}, {self.sym(f.attr)}, {self.call_args(n)})")
             if f.attr == "join" and len(n.args) == 1 and isinstance(n.args[0], ast.GeneratorExp):
                 return self.fall(f"p::call_method({self.ref(v)}, S::join, Args::from([Val::list({self.collected(n.args[0])})]))")
             if v.kind == "str" and f.attr == "join" and len(n.args) == 1 and not isinstance(n.args[0], ast.Starred):
@@ -903,9 +907,7 @@ class Module:
         one = len(a) == 1 and not kw and not starred
         gen = one and isinstance(a[0], ast.GeneratorExp)
         if name == "super":
-            if not a:
-                return E("super", "super")
-            return None
+            return E("super" if not a else f"{self.ref(self.expr(a[0]))}, {self.ref(self.expr(a[1]))}", "super")
         if starred:
             if name in TYPES:
                 return self.fall(f"p::construct(T::{TYPES[name]}, {self.call_args(n)})")
@@ -1181,7 +1183,7 @@ class Module:
             v = self.expr(n.value)
             if s is not None and s.kind != "class" and s.names[t.id][1] == "plain" and t.id in s.sure:
                 rust = s.names[t.id][0]
-                self.out(self.q(f"p::augment(p::Op::{op}, &mut {rust}, {self.own(v)})") + ";")
+                self.out(self.q(f"p::augment(p::Op::{op}, {self.own(v)}, &mut {rust})") + ";")
                 return
             self.store(t.id, self.q(f"p::inplace(p::Op::{op}, {self.ref(self.e_Name(t))}, {self.opnd(v)})"))
         elif isinstance(t, ast.Attribute):
@@ -1395,10 +1397,29 @@ class Module:
     def s_Import(self, n):
         for a in n.names:
             name = a.asname or a.name.split(".")[0]
+            if self.absent(a.name):
+                return
             for full in self.prefixes(a.name):
                 if full in self.program.modules:
                     self.out(self.q(f"{self.member(self.program.modules[full], '__init')}()") + ";")
             self.bind_import(name, ("mod", a.name if a.asname else name))
+
+    def absent(self, module, name=None):
+        """Raises `ImportError` for what the reference environment does not have."""
+        if module in self.program.modules or module in self.program.natives or name and f"{module}.{name}" in self.program.modules:
+            return False
+        if name == "*":
+            name = None
+        try:
+            found = importlib.import_module(module)
+            if name is None or hasattr(found, name) or importlib.util.find_spec(f"{module}.{name}"):
+                return False
+        except ImportError:
+            pass
+        except Exception:
+            return False
+        self.out(self.raise_(f'p::exc(T::ModuleNotFoundError, {rust_str(f"No module named {module!r}")})') + ";")
+        return True
 
     def prefixes(self, name):
         parts = name.split(".")
@@ -1423,6 +1444,8 @@ class Module:
             if full in self.program.modules and full != self.m.name:
                 self.out(self.q(f"{self.member(self.program.modules[full], '__init')}()") + ";")
         for a in n.names:
+            if self.absent(source, a.name) or a.name == "*":
+                return
             full = f"{source}.{a.name}"
             if full in self.program.modules and source in self.program.modules and a.name not in self.program.modules[source].bindings:
                 self.out(self.q(f"{self.member(self.program.modules[full], '__init')}()") + ";")
@@ -1715,7 +1738,9 @@ class Module:
         needs_cell = not at_top and "__class__" in scopes.names([n])
         saved = self.lines, self.scope
         self.lines = []
-        scope.cls = ("global", n.name) if at_top else ("local", n.name)
+        # Where methods find the class; its name can go to something else later.
+        kept = n.name if len(self.m.all_sites.get(n.name, ())) < 2 else "__class__." + n.name
+        scope.cls = ("global", kept) if at_top else ("local", n.name)
         if needs_cell:
             self.out("let __class__ = p::Cell::empty();")
             holder = Scope(self.scope, "function")
@@ -1736,6 +1761,8 @@ class Module:
         self.out(f"let made = {self.q(f'p::build_class({rust_str(n.name)}, {rust_str(qualname)}, __NAME, vec![{chr(44).join(bases)}], ns)')};")
         if needs_cell:
             self.out("__class__.set(made.clone());")
+        if at_top and kept != n.name:
+            self.out(f"__set({self.slot(kept)}, made.clone());")
         self.out("made")
         lines = self.lines
         self.lines, self.scope = saved
@@ -1756,6 +1783,8 @@ class Module:
                 self.slot(name)
         # Long bodies are cut into parts that the compiler digests quickly.
         parts, size = [[]], 0
+        if self.m.bindings.get("__name__", ("",))[0] == "var":
+            parts[0].append(f"__set({self.slot('__name__')}, Val::str(__NAME));")
         for s in self.m.tree.body:
             before = len(self.lines)
             self.stmt(s)

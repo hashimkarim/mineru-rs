@@ -31,26 +31,33 @@ class Native:
 
 
 class Module:
-    def __init__(self, program, name, path, crate):
+    def __init__(self, program, name, path, crate, edits=()):
         self.program = program
         self.name = name
         self.file = path
         self.is_package = path.name == "__init__.py"
         self.source = path.read_text()
+        for old, new in edits:
+            if old not in self.source:
+                raise ValueError(f"{name}: not in the source: {old}")
+            self.source = self.source.replace(old, new)
         self.tree = ast.parse(self.source)
         self.crate = crate
-        parts = name.split(".")[1:]
-        self.parts = parts
+        # A crate holds one package, or it holds a library of several.
+        self.parts = name.split(".")[0 if crate in program.libraries else 1 :]
         self.bindings = None
         self.sets = None
         for n in ast.walk(self.tree):
             if isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.iter, ast.Set):
                 n.iter.frozen = True
+            # A faster way to write `class C(Enum)` in the standard library.
+            if isinstance(n, ast.ClassDef) and n.decorator_list and ast.unparse(n.decorator_list[0]).startswith("_simple_enum("):
+                n.bases = n.decorator_list.pop(0).args
 
     def constant_set(self, values):
         """An order of adding the values that gives the frozenset of the `.pyc`."""
         if self.sets is None:
-            self.sets = {}
+            self.sets, self.constants = {}, set()
             stack = [marshal.loads(marshal.dumps(compile(self.source, str(self.file), "exec")))]
             while stack:
                 c = stack.pop()
@@ -60,10 +67,25 @@ class Module:
                     stack += c
                 elif isinstance(c, frozenset):
                     self.sets[frozenset(map(repr, c))] = c
+                else:
+                    self.constants.add(repr(c))
         wanted = self.sets.get(frozenset(map(repr, values)))
         if wanted is None:
             raise ValueError(f"{self.name}: no constant set {values}")
-        order = sorted(wanted, key=marshal.dumps)
+        # `marshal` sorts the items by how it writes them. A flag marks values that
+        # are used elsewhere too, such as the small numbers.
+        def written(flagged):
+            def key(v):
+                d = marshal.dumps(v)
+                return bytes([d[0] & 0x7F | (0x80 if flagged(v) else 0)]) + d[1:]
+
+            return key
+
+        small = lambda v: isinstance(v, int) and -5 <= v <= 256
+        for flagged in (lambda v: False, small, lambda v: small(v) or repr(v) in self.constants):
+            order = sorted(wanted, key=written(flagged))
+            if list(frozenset(order)) == list(wanted):
+                return order
         shuffle = random.Random(0)
         for _ in range(10000):
             if list(frozenset(order)) == list(wanted):
@@ -134,7 +156,9 @@ class Module:
 class Program:
     def __init__(self):
         self.modules = {}
+        self.edits = {}
         self.natives = {}
+        self.libraries = set()
         self.unknown = {}
 
     def add_package(self, name, root, crate, only=None):
@@ -149,7 +173,7 @@ class Program:
                 full = ".".join([name, *parts])
             if only and not only(full):
                 continue
-            self.modules[full] = Module(self, full, f, crate)
+            self.modules[full] = Module(self, full, f, crate, self.edits.get(full, ()))
 
     def add_natives(self, crate_path, directory):
         """Reads `native_module!` in Rust sources to learn what is there."""
@@ -172,11 +196,44 @@ class Program:
                     self.natives[m[4]] = Native("::".join([crate_path, *base, *(s for _, s in stack)]), fns)
 
     def collect(self):
+        for alias, name in (("_collections_abc", "collections.abc"), ("_io", "io"), ("_weakref", "weakref"), ("_struct", "struct"), ("_warnings", "warnings"), ("posix", "os")):
+            if name in self.natives:
+                self.natives.setdefault(alias, self.natives[name])
         for m in self.modules.values():
             m.collect()
         for m in self.modules.values():
+            self.stars(m, set())
+        for m in self.modules.values():
             for name, b in list(m.bindings.items()):
                 m.bindings[name] = self.resolve(m, b)
+
+    def stars(self, m, done):
+        """Binds what `from module import *` brings."""
+        if m.name in done:
+            return
+        done.add(m.name)
+        for n in ast.walk(m.tree):
+            if not (isinstance(n, ast.ImportFrom) and n.names[0].name == "*"):
+                continue
+            source = m.absolute(n)
+            if source in self.modules:
+                other = self.modules[source]
+                self.stars(other, done)
+                names = [x for x in other.bindings if not x.startswith("_")]
+                for s in other.tree.body:
+                    if isinstance(s, ast.Assign) and ast.unparse(s.targets[0]) == "__all__":
+                        try:
+                            names = ast.literal_eval(s.value)
+                        except ValueError:
+                            pass
+            elif source in self.natives:
+                names = list(self.natives[source].functions)
+            else:
+                names = []
+                self.unknown.setdefault(source, set()).add("*")
+            for name in names:
+                m.bindings.setdefault(name, ("from", source, name))
+            m.bindings.pop("*", None)
 
     def resolve(self, module, b, seen=()):
         """Follows imports to where a name is really bound."""

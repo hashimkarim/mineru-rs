@@ -7,7 +7,10 @@ fn one(args: &Args) -> R<char> {
     match args.pos.first() {
         Some(Val::Str(s)) if s.count() == 1 => Ok(s.char_at(0).unwrap_or('\0')),
         Some(Val::Str(_)) => raise(T::TypeError, "need a single Unicode character as parameter"),
-        v => raise(T::TypeError, format!("argument must be a unicode character, not {}", v.map_or("None".into(), type_name))),
+        v => raise(
+            T::TypeError,
+            format!("argument must be a unicode character, not {}", v.map_or("None".into(), type_name)),
+        ),
     }
 }
 

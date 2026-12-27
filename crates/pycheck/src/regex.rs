@@ -768,7 +768,6 @@ pub fn random_pattern(mut next_int: Val, mut depth: Val) -> R {
         if p::eq(&p::call(&next_int, Args::from([Val::Int(3i64)]))?, 0i64)? {
             p::augment(
                 p::Op::Add,
-                &mut piece,
                 p::getitem(
                     &Val::list(vec![
                         __k(214),
@@ -786,9 +785,10 @@ pub fn random_pattern(mut next_int: Val, mut depth: Val) -> R {
                     ]),
                     &p::call(&next_int, Args::from([Val::Int(12i64)]))?,
                 )?,
+                &mut piece,
             )?;
         }
-        p::augment(p::Op::Add, &mut out, piece.clone())?;
+        p::augment(p::Op::Add, piece.clone(), &mut out)?;
     }
     return Ok(out.clone());
     #[allow(unreachable_code)]

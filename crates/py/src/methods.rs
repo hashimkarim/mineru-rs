@@ -5,21 +5,109 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const STR: &[&str] = &[
-    "lower", "upper", "title", "capitalize", "casefold", "swapcase", "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "join", "replace",
-    "find", "rfind", "index", "rindex", "count", "startswith", "endswith", "removeprefix", "removesuffix", "partition", "rpartition", "isalpha",
-    "isdigit", "isdecimal", "isnumeric", "isalnum", "isspace", "isupper", "islower", "istitle", "isascii", "isprintable", "isidentifier", "ljust",
-    "rjust", "center", "zfill", "translate", "encode", "format", "format_map", "expandtabs",
+    "lower",
+    "upper",
+    "title",
+    "capitalize",
+    "casefold",
+    "swapcase",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "split",
+    "rsplit",
+    "splitlines",
+    "join",
+    "replace",
+    "find",
+    "rfind",
+    "index",
+    "rindex",
+    "count",
+    "startswith",
+    "endswith",
+    "removeprefix",
+    "removesuffix",
+    "partition",
+    "rpartition",
+    "isalpha",
+    "isdigit",
+    "isdecimal",
+    "isnumeric",
+    "isalnum",
+    "isspace",
+    "isupper",
+    "islower",
+    "istitle",
+    "isascii",
+    "isprintable",
+    "isidentifier",
+    "ljust",
+    "rjust",
+    "center",
+    "zfill",
+    "translate",
+    "encode",
+    "format",
+    "format_map",
+    "expandtabs",
 ];
 const BYTES: &[&str] = &[
-    "lower", "upper", "strip", "lstrip", "rstrip", "split", "rsplit", "splitlines", "join", "replace", "find", "rfind", "index", "rindex", "count",
-    "startswith", "endswith", "removeprefix", "removesuffix", "partition", "rpartition", "isalpha", "isdigit", "isalnum", "isspace", "isascii",
-    "ljust", "rjust", "center", "zfill", "translate", "decode", "hex",
+    "lower",
+    "upper",
+    "strip",
+    "lstrip",
+    "rstrip",
+    "split",
+    "rsplit",
+    "splitlines",
+    "join",
+    "replace",
+    "find",
+    "rfind",
+    "index",
+    "rindex",
+    "count",
+    "startswith",
+    "endswith",
+    "removeprefix",
+    "removesuffix",
+    "partition",
+    "rpartition",
+    "isalpha",
+    "isdigit",
+    "isalnum",
+    "isspace",
+    "isascii",
+    "ljust",
+    "rjust",
+    "center",
+    "zfill",
+    "translate",
+    "decode",
+    "hex",
 ];
-const LIST: &[&str] = &["append", "extend", "insert", "pop", "remove", "clear", "index", "count", "sort", "reverse", "copy"];
+const LIST: &[&str] =
+    &["append", "extend", "insert", "pop", "remove", "clear", "index", "count", "sort", "reverse", "copy"];
 const DICT: &[&str] = &["get", "keys", "values", "items", "pop", "popitem", "setdefault", "update", "clear", "copy"];
 const SET: &[&str] = &[
-    "add", "remove", "discard", "pop", "clear", "copy", "union", "intersection", "difference", "symmetric_difference", "update", "intersection_update",
-    "difference_update", "symmetric_difference_update", "issubset", "issuperset", "isdisjoint",
+    "add",
+    "remove",
+    "discard",
+    "pop",
+    "clear",
+    "copy",
+    "union",
+    "intersection",
+    "difference",
+    "symmetric_difference",
+    "update",
+    "intersection_update",
+    "difference_update",
+    "symmetric_difference_update",
+    "issubset",
+    "issuperset",
+    "isdisjoint",
 ];
 const INT: &[&str] = &["bit_length", "to_bytes", "bit_count", "conjugate", "is_integer", "as_integer_ratio"];
 const FLOAT: &[&str] = &["is_integer", "hex", "as_integer_ratio", "conjugate"];
@@ -31,7 +119,16 @@ fn names(v: &Val) -> &'static [&'static str] {
         Val::List(_) => LIST,
         Val::Dict(_) => DICT,
         Val::Set(_) => SET,
-        Val::FrozenSet(_) => &["copy", "union", "intersection", "difference", "symmetric_difference", "issubset", "issuperset", "isdisjoint"],
+        Val::FrozenSet(_) => &[
+            "copy",
+            "union",
+            "intersection",
+            "difference",
+            "symmetric_difference",
+            "issubset",
+            "issuperset",
+            "isdisjoint",
+        ],
         Val::Tuple(_) | Val::Range(_) => &["index", "count"],
         Val::Int(_) | Val::Bool(_) | Val::Big(_) => INT,
         Val::Float(_) => FLOAT,
@@ -40,9 +137,32 @@ fn names(v: &Val) -> &'static [&'static str] {
 }
 
 const SPECIAL: &[Sym] = &[
-    S::__len__, S::__iter__, S::__next__, S::__getitem__, S::__setitem__, S::__delitem__, S::__contains__, S::__eq__, S::__ne__, S::__lt__, S::__le__,
-    S::__gt__, S::__ge__, S::__hash__, S::__repr__, S::__str__, S::__add__, S::__sub__, S::__mul__, S::__or__, S::__and__, S::__format__, S::__bool__,
-    S::__int__, S::__float__, S::__index__,
+    S::__len__,
+    S::__iter__,
+    S::__next__,
+    S::__getitem__,
+    S::__setitem__,
+    S::__delitem__,
+    S::__contains__,
+    S::__eq__,
+    S::__ne__,
+    S::__lt__,
+    S::__le__,
+    S::__gt__,
+    S::__ge__,
+    S::__hash__,
+    S::__repr__,
+    S::__str__,
+    S::__add__,
+    S::__sub__,
+    S::__mul__,
+    S::__or__,
+    S::__and__,
+    S::__format__,
+    S::__bool__,
+    S::__int__,
+    S::__float__,
+    S::__index__,
 ];
 
 pub fn has(v: &Val, name: Sym) -> bool {
@@ -60,7 +180,11 @@ pub fn has(v: &Val, name: Sym) -> bool {
             };
             own || special(v, name)
         }
-        Val::Iter(i) => matches!(name, S::__next__ | S::__iter__) || matches!(name, S::send | S::close | S::throw) && i.try_borrow().map_or(true, |i| matches!(*i, It::Gen(_))),
+        Val::Iter(i) => {
+            matches!(name, S::__next__ | S::__iter__)
+                || matches!(name, S::send | S::close | S::throw)
+                    && i.try_borrow().map_or(true, |i| matches!(*i, It::Gen(_)))
+        }
         v => special(v, name),
     }
 }
@@ -71,16 +195,34 @@ fn special(v: &Val, name: Sym) -> bool {
         return false;
     }
     let number = matches!(v, Val::Int(_) | Val::Big(_) | Val::Bool(_) | Val::Float(_));
-    let holds = matches!(v, Val::Str(_) | Val::Bytes(_) | Val::ByteArray(_) | Val::List(_) | Val::Tuple(_) | Val::Dict(_) | Val::Set(_) | Val::FrozenSet(_) | Val::Range(_));
+    let holds = matches!(
+        v,
+        Val::Str(_)
+            | Val::Bytes(_)
+            | Val::ByteArray(_)
+            | Val::List(_)
+            | Val::Tuple(_)
+            | Val::Dict(_)
+            | Val::Set(_)
+            | Val::FrozenSet(_)
+            | Val::Range(_)
+    );
     match name {
         S::__len__ | S::__iter__ | S::__contains__ => holds,
         S::__getitem__ => holds && !matches!(v, Val::Set(_) | Val::FrozenSet(_)),
         S::__setitem__ | S::__delitem__ => matches!(v, Val::List(_) | Val::Dict(_) | Val::ByteArray(_)),
         S::__next__ => false,
-        S::__int__ | S::__float__ | S::__bool__ | S::__sub__ => number || name == S::__sub__ && matches!(v, Val::Set(_) | Val::FrozenSet(_)),
+        S::__int__ | S::__float__ | S::__bool__ | S::__sub__ => {
+            number || name == S::__sub__ && matches!(v, Val::Set(_) | Val::FrozenSet(_))
+        }
         S::__index__ => number && !matches!(v, Val::Float(_)),
-        S::__add__ | S::__mul__ => number || matches!(v, Val::Str(_) | Val::Bytes(_) | Val::ByteArray(_) | Val::List(_) | Val::Tuple(_)),
-        S::__or__ | S::__and__ => matches!(v, Val::Int(_) | Val::Big(_) | Val::Bool(_) | Val::Set(_) | Val::FrozenSet(_)) || name == S::__or__ && matches!(v, Val::Dict(_)),
+        S::__add__ | S::__mul__ => {
+            number || matches!(v, Val::Str(_) | Val::Bytes(_) | Val::ByteArray(_) | Val::List(_) | Val::Tuple(_))
+        }
+        S::__or__ | S::__and__ => {
+            matches!(v, Val::Int(_) | Val::Big(_) | Val::Bool(_) | Val::Set(_) | Val::FrozenSet(_))
+                || name == S::__or__ && matches!(v, Val::Dict(_))
+        }
         S::__hash__ => hash_of(v).is_ok(),
         _ => true,
     }
@@ -91,7 +233,7 @@ pub fn has_native(v: &Val, name: Sym) -> bool {
     match name {
         S::__len__ => n.len().is_some(),
         S::__iter__ => iter(v).is_ok(),
-        S::__next__ => n.next().is_some(),
+        S::__next__ => n.iterates(),
         S::__enter__ | S::__exit__ => true,
         _ => n.methods().contains(&&*name.name()),
     }
@@ -105,9 +247,11 @@ pub fn bound(v: &Val, name: Sym) -> Val {
             if let Some(r) = n.call_method(&this, name, &mut args)? {
                 return Ok(r);
             }
-            by_operator(&this, name, &args)?.map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok)
+            by_operator(&this, name, &args)?
+                .map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok)
         }
-        v => call(v, name, &mut args)?.map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok),
+        v => call(v, name, &mut args)?
+            .map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok),
     })
 }
 
@@ -165,7 +309,9 @@ pub fn of_class(c: &Class, name: Sym) -> Option<Val> {
         }));
     }
     if name == S::__setattr__ {
-        return Some(Func::method("__setattr__", |a| set_attr_plain(&a.pos[0], Sym::new(&*str(&a.pos[1])?), a.pos[2].clone()).map(Into::into)));
+        return Some(Func::method("__setattr__", |a| {
+            set_attr_plain(&a.pos[0], Sym::new(&*str(&a.pos[1])?), a.pos[2].clone()).map(Into::into)
+        }));
     }
     if name == S::__getattribute__ {
         return Some(Func::method("__getattribute__", |a| match (&a.pos[0], &a.pos[1]) {
@@ -183,7 +329,10 @@ pub fn of_class(c: &Class, name: Sym) -> Option<Val> {
     if !known.contains(&&*n) && !special {
         return None;
     }
-    if special && matches!(name, S::__len__ | S::__iter__ | S::__contains__ | S::__getitem__ | S::__next__) && matches!(t, T::Object | T::Int | T::Float | T::Bool) {
+    if special
+        && matches!(name, S::__len__ | S::__iter__ | S::__contains__ | S::__getitem__ | S::__next__)
+        && matches!(t, T::Object | T::Int | T::Float | T::Bool)
+    {
         return None;
     }
     Some(Func::method(&n, move |mut args| {
@@ -198,9 +347,18 @@ pub fn of_class(c: &Class, name: Sym) -> Option<Val> {
             };
         }
         if !is_a(&plain, t) {
-            return raise(T::TypeError, format!("descriptor '{}' for '{}' objects doesn't apply to a '{}' object", &*name.name(), &*cls(t).name, type_name(&this)));
+            return raise(
+                T::TypeError,
+                format!(
+                    "descriptor '{}' for '{}' objects doesn't apply to a '{}' object",
+                    &*name.name(),
+                    &*cls(t).name,
+                    type_name(&this)
+                ),
+            );
         }
-        call(&plain, name, &mut args)?.map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok)
+        call(&plain, name, &mut args)?
+            .map_or_else(|| raise(T::AttributeError, format!("no method {}", &*name.name())), Ok)
     }))
 }
 
@@ -209,7 +367,9 @@ fn maketrans(a: &[Val]) -> R {
     let mut d = Dict::new();
     match a {
         [table] => {
-            let Val::Dict(t) = table else { return raise(T::TypeError, "if you give only one argument to maketrans it must be a dict") };
+            let Val::Dict(t) = table else {
+                return raise(T::TypeError, "if you give only one argument to maketrans it must be a dict");
+            };
             for e in t.map.borrow().iter() {
                 let k = if let Val::Str(_) = &e.key { builtins::ord(&e.key)? } else { e.key.clone() };
                 d.insert(k, e.value.clone())?;
@@ -326,7 +486,15 @@ pub fn call(v: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
 
 fn need(args: &Args, n: usize, name: Sym) -> R<()> {
     if args.pos.len() < n {
-        return raise(T::TypeError, format!("{}() takes at least {n} argument{} ({} given)", &*name.name(), if n == 1 { "" } else { "s" }, args.pos.len()));
+        return raise(
+            T::TypeError,
+            format!(
+                "{}() takes at least {n} argument{} ({} given)",
+                &*name.name(),
+                if n == 1 { "" } else { "s" },
+                args.pos.len()
+            ),
+        );
     }
     Ok(())
 }
@@ -588,7 +756,9 @@ fn dict(d: &Rc<DictObj>, name: Sym, args: &mut Args) -> R<Option<Val>> {
             }
             Val::iter(It::Owned(out.into_iter()))
         }
-        S::total if matches!(d.kind, DictKind::Counter) => builtins::sum(It::Owned(d.map.borrow().values().cloned().collect::<Vec<_>>().into_iter()), Val::Int(0))?,
+        S::total if matches!(d.kind, DictKind::Counter) => {
+            builtins::sum(It::Owned(d.map.borrow().values().cloned().collect::<Vec<_>>().into_iter()), Val::Int(0))?
+        }
         S::subtract if matches!(d.kind, DictKind::Counter) => {
             if let Some(v) = args.pos.first() {
                 collections::count_into(&d.map, v, -1)?;
@@ -726,7 +896,10 @@ fn bytearray(b: &Rc<RefCell<Vec<u8>>>, name: Sym, args: &mut Args) -> R<Option<V
             let i = args.pos.first().map_or(Ok(-1), index_of)?;
             let i = if i < 0 { i + n } else { i };
             if !(0..n).contains(&i) {
-                return raise(T::IndexError, if n == 0 { "pop from empty bytearray" } else { "pop index out of range" });
+                return raise(
+                    T::IndexError,
+                    if n == 0 { "pop from empty bytearray" } else { "pop index out of range" },
+                );
             }
             return Ok(Some(b.borrow_mut().remove(i as usize).into()));
         }
@@ -746,7 +919,8 @@ fn int(v: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
             v => index_of(v)?.unsigned_abs().count_ones().into(),
         },
         S::to_bytes => {
-            let [length, order, signed] = std::mem::take(args).bind("to_bytes", ["length", "byteorder", "signed"], 0)?;
+            let [length, order, signed] =
+                std::mem::take(args).bind("to_bytes", ["length", "byteorder", "signed"], 0)?;
             let length = if matches!(length, Val::Unbound) { 1 } else { index_of(&length)?.max(0) as usize };
             let big_end = matches!(order, Val::Unbound) || eq_str(&order, "big")?;
             builtins::int_to_bytes(v, length, big_end, !matches!(signed, Val::Unbound) && truthy(&signed)?)?

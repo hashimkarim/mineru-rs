@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 libc = "0.2"
 py = { path = "crates/py" }
+pystd = { path = "crates/pystd" }
 
 [profile.release]
 codegen-units = 16
@@ -18,3 +19,12 @@ debug = 1
 
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
+
+# Large generated crates: checks need them built fast more than fast code.
+[profile.dev.package.pystd]
+opt-level = 0
+[profile.dev.package.pycheck]
+opt-level = 0
+[profile.dev.package.docvortex]
+opt-level = 0

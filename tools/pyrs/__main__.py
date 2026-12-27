@@ -1,10 +1,11 @@
 """Translates Python packages to Rust: `python tools/pyrs CONFIG`."""
 
 import importlib.util
+import multiprocessing
 import pathlib
-import shutil
 import subprocess
 import sys
+import traceback
 
 import emit
 from program import Program, ident
@@ -14,6 +15,8 @@ ROOT = HERE.parent.parent
 
 
 def main():
+    # Configurations share what they have in common.
+    sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
     spec = importlib.util.spec_from_file_location("config", sys.argv[1])
     config = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(config)
@@ -21,13 +24,17 @@ def main():
     p.add_natives("p", ROOT / "crates/py/src")
     for path, directory in getattr(config, "NATIVES", {}).items():
         p.add_natives(path, ROOT / directory)
+    p.libraries = getattr(config, "LIBRARIES", set())
+    # Where the reference uses a C version whose messages differ.
+    p.edits = getattr(config, "EDITS", {})
     for name, root, crate, only in config.PACKAGES:
         p.add_package(name, root, crate, only)
     p.collect()
     settings = {"taken": set(), "arrays": False, "dynamic": False, "annotations": lambda m, c: False, **getattr(config, "SETTINGS", {})}
     settings["arrays"] = True
+    settings["program"] = p
+    jobs = []
     for crate, target in config.TARGETS.items():
-        out = ROOT / target / "src"
         tree = {}
         for m in p.modules.values():
             if m.crate != crate:
@@ -36,34 +43,63 @@ def main():
             for part in m.parts:
                 here = here.setdefault(part, {})
             here[None] = m
-        keep = getattr(config, "KEEP", {}).get(crate, set())
-        files = []
-        write(tree, out, [], settings, files, keep)
-        # One call for all files, which rustfmt handles in parallel enough.
-        subprocess.run(["rustfmt", "--edition", "2024", "--config-path", str(ROOT), "--config", "skip_children=true"][:5] + [str(f) for f in files], check=False)
+        plan(tree, ROOT / target / "src", [], settings, jobs, crate)
+    jobs.sort(key=lambda j: -len(j[0].source) if j[0] else 0)
+    failed = 0
+    # Forked, so that the workers have the program.
+    JOBS[:] = jobs
+    with multiprocessing.get_context("fork").Pool(min(10, len(jobs))) as pool:
+        for name, problem, unknown in pool.imap_unordered(write, range(len(jobs))):
+            for k, v in unknown.items():
+                p.unknown.setdefault(k, set()).update(v)
+            if problem:
+                failed += 1
+                print(f"failed: {name}: {problem}")
     for name, names in sorted(p.unknown.items()):
         print("missing:", name, *sorted(names))
+    sys.exit(failed > 0)
 
 
-def write(tree, out, parts, settings, files, keep):
-    m = tree.get(None)
+JOBS = []
+
+
+def plan(tree, out, parts, settings, jobs, crate):
+    """Lists the files to write: module, path, the names of its children."""
     children = [k for k in tree if k]
-    text = emit.Module(m, settings).write() if m else "//! A namespace.\n"
-    mods = "".join(f"pub mod {ident(k)};\n" for k in sorted(children))
     if not parts:
-        head = "#![allow(warnings, clippy::all)]\n#![recursion_limit = \"512\"]\n"
-        text, rest = text.split("\n", 1) if m else (text, "")
-        text = text + "\n" + head + mods + rest
         f = out / "lib.rs"
     else:
-        lines = text.split("\n", 1)
-        text = lines[0] + "\n" + mods + (lines[1] if len(lines) > 1 else "")
         f = out.joinpath(*parts, "mod.rs") if children else out.joinpath(*parts[:-1], parts[-1] + ".rs")
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(text)
-    files.append(f)
+    jobs.append((tree.get(None), f, sorted(children), not parts, settings, crate))
     for k in children:
-        write(tree[k], out, parts + [k], settings, files, keep)
+        plan(tree[k], out, parts + [k], settings, jobs, crate)
+
+
+def write(i):
+    m, f, children, is_root, settings, crate = JOBS[i]
+    name = m.name if m else str(f)
+    try:
+        text = emit.Module(m, settings).write() if m else "//! A namespace.\n"
+    except Exception as e:
+        return name, "".join(traceback.format_exception(e)[-3:]), {}
+    mods = "".join(f"pub mod {ident(k)};\n" for k in children)
+    first, _, rest = text.partition("\n")
+    head = '#![allow(warnings, clippy::all)]\n#![recursion_limit = "512"]\n' if is_root else ""
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if is_root:
+        found = [(x.name, "::".join([ident(q) for q in x.parts] + ["module"])) for x in settings["program"].modules.values() if x.file and x.crate == crate]
+        rest += "\n/// Makes the modules known by name.\npub fn register() {\n" + "".join(f'py::os::register("{n}", {q});\n' for n, q in found) + "}\n"
+    text = first + "\n" + head + mods + rest
+    # In code a line ends in a space only where nothing follows a semicolon.
+    text = text.replace("; \n", ";\n")
+    # rustfmt would follow `mod`, so it formats the text and not the file.
+    r = subprocess.run(["rustfmt", "--edition", "2024", "--config-path", str(ROOT)], input=text, capture_output=True, text=True)
+    if r.returncode:
+        f.write_text(text)
+        return name, "rustfmt: " + r.stderr[:600], m.program.unknown if m else {}
+    if not f.exists() or f.read_text() != r.stdout:
+        f.write_text(r.stdout)
+    return name, "", m.program.unknown if m else {}
 
 
 main()

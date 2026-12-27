@@ -13,5 +13,12 @@ hashbrown = "0.16"
 num-bigint = "0.4"
 num-traits = "0.2"
 crc32fast = "1"
+flate2 = { version = "1", default-features = false, features = ["zlib"] }
+# The version Python links; the system's may be another implementation.
+libz-sys = { version = "1.1.33", default-features = false, features = ["libc", "static"] }
+libc.workspace = true
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
 smallvec = "1"
 unicode-normalization = "0.1"

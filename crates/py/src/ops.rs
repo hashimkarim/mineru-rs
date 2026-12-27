@@ -190,7 +190,14 @@ pub fn div(a: impl Opnd, b: impl Opnd) -> R {
         _ => return binary(Op::Div, &a.val(), &b.val()),
     };
     if y == 0.0 {
-        return raise(T::ZeroDivisionError, if matches!((a.num(), b.num()), (Num::I(_), Num::I(_))) { "division by zero" } else { "float division by zero" });
+        return raise(
+            T::ZeroDivisionError,
+            if matches!((a.num(), b.num()), (Num::I(_), Num::I(_))) {
+                "division by zero"
+            } else {
+                "float division by zero"
+            },
+        );
     }
     Ok(Val::Float(x / y))
 }
@@ -289,8 +296,12 @@ fn builtin_binary(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
             Op::FloorDiv => float_floordiv(x, y),
             Op::Mod if y == 0.0 => return raise(T::ZeroDivisionError, "float modulo"),
             Op::Mod => float_mod(x, y),
-            Op::Pow if x == 0.0 && y < 0.0 => return raise(T::ZeroDivisionError, "0.0 cannot be raised to a negative power"),
-            Op::Pow if x < 0.0 && x.is_finite() && y.is_finite() && y.fract() != 0.0 => return raise(T::NotImplementedError, "complex numbers"),
+            Op::Pow if x == 0.0 && y < 0.0 => {
+                return raise(T::ZeroDivisionError, "0.0 cannot be raised to a negative power");
+            }
+            Op::Pow if x < 0.0 && x.is_finite() && y.is_finite() && y.fract() != 0.0 => {
+                return raise(T::NotImplementedError, "complex numbers");
+            }
             Op::Pow => {
                 let r = x.powf(y);
                 if r.is_infinite() && x.is_finite() && y.is_finite() {
@@ -320,7 +331,10 @@ fn builtin_binary(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
             Op::Sub => x.checked_sub(y),
             Op::Mul => x.checked_mul(y),
             Op::FloorDiv | Op::Mod if y == 0 => {
-                return raise(T::ZeroDivisionError, if op == Op::Mod { "integer modulo by zero" } else { "integer division or modulo by zero" });
+                return raise(
+                    T::ZeroDivisionError,
+                    if op == Op::Mod { "integer modulo by zero" } else { "integer division or modulo by zero" },
+                );
             }
             Op::FloorDiv => x.checked_div(y).map(|q| if x % y != 0 && (x < 0) != (y < 0) { q - 1 } else { q }),
             Op::Mod => x.checked_rem(y).map(|m| if m != 0 && (m < 0) != (y < 0) { m + y } else { m }),
@@ -362,7 +376,9 @@ fn builtin_binary(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
             None => return raise(T::OverflowError, "too many digits in integer"),
         },
         Op::Shr => x >> y.to_usize().unwrap_or(usize::MAX),
-        Op::Pow if y.is_negative() => return builtin_binary(op, &Val::Float(big_to_f64(&x)?), &Val::Float(big_to_f64(&y)?)),
+        Op::Pow if y.is_negative() => {
+            return builtin_binary(op, &Val::Float(big_to_f64(&x)?), &Val::Float(big_to_f64(&y)?));
+        }
         Op::Pow => match y.to_u32() {
             Some(n) => x.pow(n),
             None => return raise(T::OverflowError, "too many digits in integer"),
@@ -417,8 +433,12 @@ fn containers(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
             let both = [&x[..], &y[..]].concat();
             if matches!(a, Val::Bytes(_)) { Val::bytes(both) } else { Val::ByteArray(Rc::new(both.into())) }
         }
-        (Op::Add, Val::Dict(x), Val::Dict(y)) if matches!(x.kind, DictKind::Counter) => return collections::counter_op(op, x, y).map(Some),
-        (Op::Sub | Op::And | Op::Or, Val::Dict(x), Val::Dict(y)) if matches!(x.kind, DictKind::Counter) => return collections::counter_op(op, x, y).map(Some),
+        (Op::Add, Val::Dict(x), Val::Dict(y)) if matches!(x.kind, DictKind::Counter) => {
+            return collections::counter_op(op, x, y).map(Some);
+        }
+        (Op::Sub | Op::And | Op::Or, Val::Dict(x), Val::Dict(y)) if matches!(x.kind, DictKind::Counter) => {
+            return collections::counter_op(op, x, y).map(Some);
+        }
         (Op::Mul, v, Val::Int(n)) | (Op::Mul, Val::Int(n), v) => return repeat(v, *n),
         (Op::Mul, v, Val::Bool(n)) | (Op::Mul, Val::Bool(n), v) => return repeat(v, *n as i64),
         (Op::Mod, Val::Str(s), v) => Val::str(format::percent(s, v)?),
@@ -511,9 +531,15 @@ pub fn binary(op: Op, a: &Val, b: &Val) -> R {
         return Ok(v);
     }
     match (op, a, b) {
-        (Op::Add, Val::Str(_), _) => return raise(T::TypeError, format!("can only concatenate str (not \"{}\") to str", type_name(b))),
-        (Op::Add, Val::List(_), _) => return raise(T::TypeError, format!("can only concatenate list (not \"{}\") to list", type_name(b))),
-        (Op::Add, Val::Tuple(_), _) => return raise(T::TypeError, format!("can only concatenate tuple (not \"{}\") to tuple", type_name(b))),
+        (Op::Add, Val::Str(_), _) => {
+            return raise(T::TypeError, format!("can only concatenate str (not \"{}\") to str", type_name(b)));
+        }
+        (Op::Add, Val::List(_), _) => {
+            return raise(T::TypeError, format!("can only concatenate list (not \"{}\") to list", type_name(b)));
+        }
+        (Op::Add, Val::Tuple(_), _) => {
+            return raise(T::TypeError, format!("can only concatenate tuple (not \"{}\") to tuple", type_name(b)));
+        }
         _ => {}
     }
     raise(T::TypeError, format!("unsupported operand type(s) for {sign}: '{}' and '{}'", type_name(a), type_name(b)))
@@ -528,7 +554,9 @@ pub fn inplace(op: Op, a: &Val, b: impl Opnd) -> R {
             return Ok(a.clone());
         }
         (Op::Add, Val::ByteArray(x)) => {
-            let Some(more) = buffer(b) else { return raise(T::TypeError, format!("can't concat {} to bytearray", type_name(b))) };
+            let Some(more) = buffer(b) else {
+                return raise(T::TypeError, format!("can't concat {} to bytearray", type_name(b)));
+            };
             x.borrow_mut().extend_from_slice(&more);
             return Ok(a.clone());
         }
@@ -545,7 +573,10 @@ pub fn inplace(op: Op, a: &Val, b: impl Opnd) -> R {
         }
         (Op::Or | Op::Sub | Op::And | Op::Xor, Val::Set(x)) => {
             let Some(other) = set_like(b)? else {
-                return raise(T::TypeError, format!("unsupported operand type(s) for {}=: 'set' and '{}'", op.names().3, type_name(b)));
+                return raise(
+                    T::TypeError,
+                    format!("unsupported operand type(s) for {}=: 'set' and '{}'", op.names().3, type_name(b)),
+                );
             };
             match op {
                 Op::Or => x.borrow_mut().merge(&other)?,
@@ -719,7 +750,10 @@ pub fn compare(op: Cmp, a: &Val, b: &Val) -> R {
     if !x.is(a) || !y.is(b) {
         return compare(op, &x, &y);
     }
-    raise(T::TypeError, format!("'{}' not supported between instances of '{}' and '{}'", op.sign(), type_name(a), type_name(b)))
+    raise(
+        T::TypeError,
+        format!("'{}' not supported between instances of '{}' and '{}'", op.sign(), type_name(a), type_name(b)),
+    )
 }
 
 fn builtin_order(op: Cmp, a: &Val, b: &Val) -> R<Option<bool>> {
@@ -729,7 +763,10 @@ fn builtin_order(op: Cmp, a: &Val, b: &Val) -> R<Option<bool>> {
     };
     Ok(Some(match (a, b) {
         (Val::Str(x), Val::Str(y)) => op.holds(x.as_bytes().cmp(y.as_bytes())),
-        (Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_), Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_)) => {
+        (
+            Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_),
+            Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_),
+        ) => {
             let o = match (&number(a), &number(b)) {
                 (Val::Int(x), Val::Int(y)) => Some(x.cmp(y)),
                 (Val::Float(x), Val::Float(y)) => x.partial_cmp(y),
@@ -810,10 +847,13 @@ fn builtin_eq(a: &Val, b: &Val) -> R<Option<bool>> {
         (Val::None, Val::None) => true,
         (Val::Bool(x), Val::Bool(y)) => x == y,
         (Val::Obj(_) | Val::Native(_), _) | (_, Val::Obj(_) | Val::Native(_)) => return Ok(None),
-        (Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_), Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_)) => {
-            builtin_order(Cmp::Eq, a, b)?.unwrap_or(false)
+        (
+            Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_),
+            Val::Bool(_) | Val::Int(_) | Val::Float(_) | Val::Big(_),
+        ) => builtin_order(Cmp::Eq, a, b)?.unwrap_or(false),
+        (Val::Tuple(x), Val::Tuple(y)) => {
+            x.ptr_eq(y) && !x.iter().any(|v| matches!(v, Val::Float(f) if f.is_nan())) || slices_eq(x, y)?
         }
-        (Val::Tuple(x), Val::Tuple(y)) => x.ptr_eq(y) && !x.iter().any(|v| matches!(v, Val::Float(f) if f.is_nan())) || slices_eq(x, y)?,
         (Val::List(x), Val::List(y)) => {
             if Rc::ptr_eq(x, y) {
                 return Ok(Some(true));
@@ -1012,7 +1052,9 @@ pub fn hash_of(v: &Val) -> R<i64> {
             hash::tuple(all.into_iter())
         }
         Val::Bytes(b) => hash::bytes(b),
-        Val::FrozenSet(s) => hash::frozenset(s.entries().map(|(h, _)| h).collect::<Vec<_>>().into_iter(), s.mask(), s.fill()),
+        Val::FrozenSet(s) => {
+            hash::frozenset(s.entries().map(|(h, _)| h).collect::<Vec<_>>().into_iter(), s.mask(), s.fill())
+        }
         Val::List(_) | Val::Dict(_) | Val::Set(_) | Val::ByteArray(_) => {
             return raise(T::TypeError, format!("unhashable type: '{}'", type_name(v)));
         }

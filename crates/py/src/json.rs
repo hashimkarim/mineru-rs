@@ -42,9 +42,19 @@ fn number(f: f64, style: &Style) -> R<String> {
         return Ok(pyext::float_repr(f));
     }
     if !style.nan {
-        return raise(T::ValueError, format!("Out of range float values are not JSON compliant: {}", pyext::float_repr(f)));
+        return raise(
+            T::ValueError,
+            format!("Out of range float values are not JSON compliant: {}", pyext::float_repr(f)),
+        );
     }
-    Ok(if f.is_nan() { "NaN" } else if f > 0.0 { "Infinity" } else { "-Infinity" }.into())
+    Ok(if f.is_nan() {
+        "NaN"
+    } else if f > 0.0 {
+        "Infinity"
+    } else {
+        "-Infinity"
+    }
+    .into())
 }
 
 fn write(out: &mut String, v: &Val, style: &Style, depth: usize) -> R<()> {
@@ -101,12 +111,23 @@ fn write(out: &mut String, v: &Val, style: &Style, depth: usize) -> R<()> {
                 let key = match k.plain() {
                     Val::Str(s) => s.to_string(),
                     Val::None => "null".into(),
-                    Val::Bool(b) => if b { "true".into() } else { "false".into() },
+                    Val::Bool(b) => {
+                        if b {
+                            "true".into()
+                        } else {
+                            "false".into()
+                        }
+                    }
                     Val::Int(i) => i.to_string(),
                     Val::Big(b) => b.to_string(),
                     Val::Float(f) => number(f, style)?,
                     _ if style.skip => continue,
-                    k => return raise(T::TypeError, format!("keys must be str, int, float, bool or None, not {}", type_name(&k))),
+                    k => {
+                        return raise(
+                            T::TypeError,
+                            format!("keys must be str, int, float, bool or None, not {}", type_name(&k)),
+                        );
+                    }
                 };
                 if !first {
                     out.push_str(&style.item);
@@ -120,7 +141,14 @@ fn write(out: &mut String, v: &Val, style: &Style, depth: usize) -> R<()> {
             line(out, depth);
             out.push('}');
         }
-        Val::Obj(o) if matches!(o.cls.payload.get(), Some(T::Str | T::Int | T::Float | T::List | T::Tuple | T::Dict | T::OrderedDict)) => write(out, &v.plain(), style, depth)?,
+        Val::Obj(o)
+            if matches!(
+                o.cls.payload.get(),
+                Some(T::Str | T::Int | T::Float | T::List | T::Tuple | T::Dict | T::OrderedDict)
+            ) =>
+        {
+            write(out, &v.plain(), style, depth)?
+        }
         v => match style.default {
             Some(f) => write(out, &call1(f, v.clone())?, style, depth + 1)?,
             None => return raise(T::TypeError, format!("Object of type {} is not JSON serializable", type_name(v))),
@@ -133,7 +161,11 @@ pub fn dumps(args: Args) -> R {
     let mut args = args;
     let flag = |v: Option<Val>, d: bool| v.map_or(Ok(d), |v| truthy(&v));
     let ascii = flag(args.take(S::ensure_ascii), true)?;
-    let (sort, nan, skip) = (flag(args.take(S::sort_keys), false)?, flag(args.take(S::allow_nan), true)?, flag(args.take(S::skipkeys), false)?);
+    let (sort, nan, skip) = (
+        flag(args.take(S::sort_keys), false)?,
+        flag(args.take(S::allow_nan), true)?,
+        flag(args.take(S::skipkeys), false)?,
+    );
     let indent = match args.take(S::indent) {
         None | Some(Val::None) => None,
         Some(Val::Str(s)) => Some(s.to_string()),
@@ -178,7 +210,13 @@ pub fn fill_error(o: &Obj, args: &Args) -> R<()> {
     let before: Vec<char> = doc_text.chars().take(at).collect();
     let line = before.iter().filter(|c| **c == '\n').count() + 1;
     let column = at + 1 - before.iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
-    for (n, v) in [(S::msg, m.clone()), (S::doc, doc.clone()), (S::pos, pos.clone()), (S::lineno, line.into()), (S::colno, column.into())] {
+    for (n, v) in [
+        (S::msg, m.clone()),
+        (S::doc, doc.clone()),
+        (S::pos, pos.clone()),
+        (S::lineno, line.into()),
+        (S::colno, column.into()),
+    ] {
         o.set(n, v);
     }
     *o.base.borrow_mut() = Val::tuple([Val::str(format!("{}: line {line} column {column} (char {at})", &*msg))]);
@@ -199,7 +237,10 @@ impl<'a> Parser<'a> {
 
     fn value(&mut self, depth: usize) -> R {
         if depth > 950 {
-            return raise(T::RecursionError, "maximum recursion depth exceeded while decoding a JSON array from a unicode string");
+            return raise(
+                T::RecursionError,
+                "maximum recursion depth exceeded while decoding a JSON array from a unicode string",
+            );
         }
         let start = self.at;
         match self.peek() {
@@ -232,7 +273,13 @@ impl<'a> Parser<'a> {
             }
             Some(b'-' | b'0'..=b'9') => self.number(),
             _ => {
-                for (word, v) in [("null", Val::None), ("true", Val::Bool(true)), ("false", Val::Bool(false)), ("NaN", Val::Float(f64::NAN)), ("Infinity", Val::Float(f64::INFINITY))] {
+                for (word, v) in [
+                    ("null", Val::None),
+                    ("true", Val::Bool(true)),
+                    ("false", Val::Bool(false)),
+                    ("NaN", Val::Float(f64::NAN)),
+                    ("Infinity", Val::Float(f64::INFINITY)),
+                ] {
                     if self.text[self.at..].starts_with(word) {
                         self.at += word.len();
                         return Ok(v);
@@ -315,8 +362,14 @@ impl<'a> Parser<'a> {
                         Some(b'r') => '\r',
                         Some(b't') => '\t',
                         Some(b'u') => {
-                            let hex = |at: usize| b.get(at..at + 4).filter(|h| h.iter().all(u8::is_ascii_hexdigit)).and_then(|h| u32::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
-                            let Some(mut n) = hex(self.at + 1) else { return fail("Invalid \\uXXXX escape", self.text, self.at + 1) };
+                            let hex = |at: usize| {
+                                b.get(at..at + 4)
+                                    .filter(|h| h.iter().all(u8::is_ascii_hexdigit))
+                                    .and_then(|h| u32::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())
+                            };
+                            let Some(mut n) = hex(self.at + 1) else {
+                                return fail("Invalid \\uXXXX escape", self.text, self.at + 1);
+                            };
                             self.at += 5;
                             if (0xD800..0xDC00).contains(&n)
                                 && b.get(self.at..self.at + 2) == Some(b"\\u")
@@ -353,7 +406,11 @@ impl<'a> Parser<'a> {
                 let from = self.at;
                 let key = self.string()?;
                 let raw = &self.text[from..self.at - 1];
-                let key = if raw.len() == key.len() { self.keys.entry(raw).or_insert_with(|| Val::str(key)).clone() } else { Val::str(key) };
+                let key = if raw.len() == key.len() {
+                    self.keys.entry(raw).or_insert_with(|| Val::str(key)).clone()
+                } else {
+                    Val::str(key)
+                };
                 self.space();
                 if self.peek() != Some(b':') {
                     return fail("Expecting ':' delimiter", self.text, self.at);
@@ -402,14 +459,27 @@ pub fn loads(mut args: Args) -> R {
                 };
                 Str::new(codecs::decode(&b, enc, "surrogatepass")?)
             }
-            None => return raise(T::TypeError, format!("the JSON object must be str, bytes or bytearray, not {}", type_name(v))),
+            None => {
+                return raise(
+                    T::TypeError,
+                    format!("the JSON object must be str, bytes or bytearray, not {}", type_name(v)),
+                );
+            }
         },
     };
     if text.starts_with('\u{feff}') {
         return fail("Unexpected UTF-8 BOM (decode using utf-8-sig)", &text, 0);
     }
     let mut hook = |n: Sym| args.take(n).filter(|v| !v.is_none());
-    let mut p = Parser { text: &text, at: 0, pairs: hook(S::object_pairs_hook), hook: hook(S::object_hook), float: hook(S::parse_float), int: hook(S::parse_int), keys: Default::default() };
+    let mut p = Parser {
+        text: &text,
+        at: 0,
+        pairs: hook(S::object_pairs_hook),
+        hook: hook(S::object_hook),
+        float: hook(S::parse_float),
+        int: hook(S::parse_int),
+        keys: Default::default(),
+    };
     p.space();
     let v = p.value(0)?;
     p.space();
@@ -437,7 +507,15 @@ impl Native for Decoder {
             S::raw_decode => {
                 let s = str(&args.pos[0])?;
                 let from = args.pos.get(1).or(args.kw.first().map(|(_, v)| v)).map_or(Ok(0), index_of)? as usize;
-                let mut p = Parser { text: &s, at: s.byte_of_index(from), pairs: None, hook: None, float: None, int: None, keys: Default::default() };
+                let mut p = Parser {
+                    text: &s,
+                    at: s.byte_of_index(from),
+                    pairs: None,
+                    hook: None,
+                    float: None,
+                    int: None,
+                    keys: Default::default(),
+                };
                 let v = p.value(0)?;
                 Ok(Some(Val::tuple([v, s.index_of_byte(p.at).into()])))
             }

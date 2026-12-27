@@ -166,8 +166,14 @@ impl Set {
             }
             Case::Unicode => {
                 let l = lower(c);
-                let from = |l: u32| (lower(l) == l && self.within(l)) || RAISED.with(|m| m.get(&l).is_some_and(|all| all.iter().any(|x| self.within(*x))));
-                from(l) || extra(l).iter().any(|x| from(*x)) || (l > 0xFFFF && self.within(upper(l))) || self.categories.iter().any(|k| k.has(l))
+                let from = |l: u32| {
+                    (lower(l) == l && self.within(l))
+                        || RAISED.with(|m| m.get(&l).is_some_and(|all| all.iter().any(|x| self.within(*x))))
+                };
+                from(l)
+                    || extra(l).iter().any(|x| from(*x))
+                    || (l > 0xFFFF && self.within(upper(l)))
+                    || self.categories.iter().any(|k| k.has(l))
             }
         };
         yes != self.not
@@ -211,7 +217,11 @@ enum Node {
     Branch(Vec<Vec<Node>>),
     Repeat(usize, usize, Greed, Vec<Node>),
     /// With the width of a lookbehind.
-    Look { behind: Option<usize>, not: bool, body: Vec<Node> },
+    Look {
+        behind: Option<usize>,
+        not: bool,
+        body: Vec<Node>,
+    },
     Atomic(Vec<Node>),
     Ref(usize, Case),
     IfGroup(usize, Vec<Node>, Vec<Node>),
@@ -268,7 +278,11 @@ impl Parser<'_> {
         self.next = Some((c, None));
         if c == '\\' as u32 {
             let Some(&d) = self.source.get(self.index) else {
-                return Err(Error { message: "bad escape (end of pattern)".into(), at: self.source.len() - 1, kind: ErrorKind::Pattern });
+                return Err(Error {
+                    message: "bad escape (end of pattern)".into(),
+                    at: self.source.len() - 1,
+                    kind: ErrorKind::Pattern,
+                });
             };
             self.index += 1;
             self.next = Some((c, Some(d)));
@@ -297,7 +311,10 @@ impl Parser<'_> {
     fn fail<V>(&self, message: impl Into<String>, back: usize) -> P<V> {
         let mut message = message.into();
         if !self.text {
-            message = message.chars().map(|c| if c.is_ascii() { c.to_string() } else { format!("\\x{:02x}", c as u32) }).collect();
+            message = message
+                .chars()
+                .map(|c| if c.is_ascii() { c.to_string() } else { format!("\\x{:02x}", c as u32) })
+                .collect();
         }
         Err(Error { message, at: self.tell().saturating_sub(back), kind: ErrorKind::Pattern })
     }
@@ -413,7 +430,8 @@ impl Parser<'_> {
                     n = n * 8 + d;
                 }
                 if n > 0o377 {
-                    return self.fail(format!("octal escape value {} outside of range 0-0o377", so_far(self)), len(self));
+                    return self
+                        .fail(format!("octal escape value {} outside of range 0-0o377", so_far(self)), len(self));
                 }
                 n
             }
@@ -451,7 +469,13 @@ impl Parser<'_> {
                         self.step()?;
                         let c = (n * 8 + d) * 8 + f;
                         if c > 0o377 {
-                            return self.fail(format!("octal escape value {} outside of range 0-0o377", shown(&self.source[from..self.tell()])), self.tell() - from);
+                            return self.fail(
+                                format!(
+                                    "octal escape value {} outside of range 0-0o377",
+                                    shown(&self.source[from..self.tell()])
+                                ),
+                                self.tell() - from,
+                            );
                         }
                         return Ok(self.literal(c));
                     }
@@ -500,7 +524,11 @@ impl Parser<'_> {
     }
 
     fn literal(&self, c: u32) -> Node {
-        if self.cased(c) { Node::Set(Box::new(Set::new(false, vec![(c, c)], vec![], self.case()))) } else { Node::Lit(c) }
+        if self.cased(c) {
+            Node::Set(Box::new(Set::new(false, vec![(c, c)], vec![], self.case())))
+        } else {
+            Node::Lit(c)
+        }
     }
 
     fn branches(&mut self, nested: usize) -> P<Vec<Node>> {
@@ -542,7 +570,9 @@ impl Parser<'_> {
             };
             let have = set.get_or_insert_with(|| Set::new(false, vec![], vec![], Case::Exact));
             match case {
-                Some(c) if have.case == Case::Exact && have.ranges.is_empty() && have.categories.is_empty() => have.case = c,
+                Some(c) if have.case == Case::Exact && have.ranges.is_empty() && have.categories.is_empty() => {
+                    have.case = c
+                }
                 Some(c) if c == have.case => {}
                 None if have.case == Case::Exact => {}
                 _ => {
@@ -608,7 +638,9 @@ impl Parser<'_> {
         let (mut ranges, mut categories) = (vec![], vec![]);
         loop {
             let from = self.tell();
-            let Some((c, escaped)) = self.get()? else { return self.fail("unterminated character set", self.tell() - here) };
+            let Some((c, escaped)) = self.get()? else {
+                return self.fail("unterminated character set", self.tell() - here);
+            };
             if escaped.is_none() && c == ']' as u32 && !(ranges.is_empty() && categories.is_empty()) {
                 break;
             }
@@ -618,7 +650,9 @@ impl Parser<'_> {
             };
             let this = shown(&self.source[from..from + 1 + escaped.is_some() as usize]);
             if self.eat('-')? {
-                let Some((c, escaped)) = self.get()? else { return self.fail("unterminated character set", self.tell() - here) };
+                let Some((c, escaped)) = self.get()? else {
+                    return self.fail("unterminated character set", self.tell() - here);
+                };
                 if escaped.is_none() && c == ']' as u32 {
                     match one {
                         Item::One(c) => ranges.push((c, c)),
@@ -634,7 +668,12 @@ impl Parser<'_> {
                 let that = shown(&[Some(c), escaped].into_iter().flatten().collect::<Vec<_>>());
                 match (one, two) {
                     (Item::One(a), Item::One(b)) if a <= b => ranges.push((a, b)),
-                    _ => return self.fail(format!("bad character range {this}-{that}"), this.chars().count() + 1 + that.chars().count()),
+                    _ => {
+                        return self.fail(
+                            format!("bad character range {this}-{that}"),
+                            this.chars().count() + 1 + that.chars().count(),
+                        );
+                    }
                 }
             } else {
                 match one {
@@ -675,7 +714,11 @@ impl Parser<'_> {
                 return self.step();
             }
             if number(&lo) >= MANY || number(&hi) >= MANY {
-                return Err(Error { message: "the repetition number is too large".into(), at: 0, kind: ErrorKind::Overflow });
+                return Err(Error {
+                    message: "the repetition number is too large".into(),
+                    at: 0,
+                    kind: ErrorKind::Overflow,
+                });
             }
             if !lo.is_empty() {
                 min = number(&lo);
@@ -732,7 +775,9 @@ impl Parser<'_> {
                         let n = self.until(')', "group name")?;
                         self.check_name(&n, 1)?;
                         let len = n.chars().count() + 1;
-                        let Some(g) = self.group_named(&n) else { return self.fail(format!("unknown group name {}", quoted(&n)), len) };
+                        let Some(g) = self.group_named(&n) else {
+                            return self.fail(format!("unknown group name {}", quoted(&n)), len);
+                        };
                         let r = self.reference(g, len)?;
                         out.push(r);
                         return Ok(());
@@ -827,7 +872,10 @@ impl Parser<'_> {
         });
         if let (Some(g), Some(n)) = (group, &name) {
             if let Some(old) = self.group_named(n) {
-                return self.fail(format!("redefinition of group name {} as group {g}; was group {old}", quoted(n)), n.chars().count() + 1);
+                return self.fail(
+                    format!("redefinition of group name {} as group {g}; was group {old}", quoted(n)),
+                    n.chars().count() + 1,
+                );
             }
             self.names.push((n.clone(), g));
         }
@@ -876,7 +924,10 @@ impl Parser<'_> {
                     break;
                 }
                 if flag_of(c).is_none() {
-                    return self.fail(if pyext::is_alpha(c) { "unknown flag" } else { "missing -, : or )" }, 1 + (c == '\\') as usize);
+                    return self.fail(
+                        if pyext::is_alpha(c) { "unknown flag" } else { "missing -, : or )" },
+                        1 + (c == '\\') as usize,
+                    );
                 }
             }
         }
@@ -894,7 +945,8 @@ impl Parser<'_> {
                 Some(c) => c,
             };
             if flag_of(c).is_none() {
-                return self.fail(if pyext::is_alpha(c) { "unknown flag" } else { "missing flag" }, 1 + (c == '\\') as usize);
+                return self
+                    .fail(if pyext::is_alpha(c) { "unknown flag" } else { "missing flag" }, 1 + (c == '\\') as usize);
             }
             loop {
                 let f = flag_of(c).unwrap_or(0);
@@ -909,7 +961,8 @@ impl Parser<'_> {
                     Some(c) => c,
                 };
                 if flag_of(c).is_none() {
-                    return self.fail(if pyext::is_alpha(c) { "unknown flag" } else { "missing :" }, 1 + (c == '\\') as usize);
+                    return self
+                        .fail(if pyext::is_alpha(c) { "unknown flag" } else { "missing :" }, 1 + (c == '\\') as usize);
                 }
             }
         }
@@ -1006,13 +1059,36 @@ enum Op {
     /// Goes on with the next operation, later perhaps elsewhere.
     Split(u32),
     Jump(u32),
-    Many { one: One, min: u32, max: u32, greed: Greed },
+    Many {
+        one: One,
+        min: u32,
+        max: u32,
+        greed: Greed,
+    },
     Start(u32),
     /// The end of the body of a loop, whose counter and last position are here.
-    Loop { reg: u32, min: u32, max: u32, lazy: bool, body: u32 },
-    More { reg: u32, max: u32, body: u32 },
-    Whole { min: u32, max: u32, end: u32 },
-    Look { back: u32, not: bool, end: u32 },
+    Loop {
+        reg: u32,
+        min: u32,
+        max: u32,
+        lazy: bool,
+        body: u32,
+    },
+    More {
+        reg: u32,
+        max: u32,
+        body: u32,
+    },
+    Whole {
+        min: u32,
+        max: u32,
+        end: u32,
+    },
+    Look {
+        back: u32,
+        not: bool,
+        end: u32,
+    },
     Atomic(u32),
     Ref(u32, Case),
     Unless(u32, u32),
@@ -1048,7 +1124,13 @@ impl Compiler {
         Some(match n {
             Node::Lit(c) => One::Lit(*c),
             Node::NotLit(c) => One::Not(*c),
-            Node::Any(all) => if *all { One::All } else { One::NoBreak },
+            Node::Any(all) => {
+                if *all {
+                    One::All
+                } else {
+                    One::NoBreak
+                }
+            }
             Node::Set(s) => {
                 let i = self.sets.iter().position(|t| t == &**s).unwrap_or_else(|| {
                     self.sets.push((**s).clone());
@@ -1202,7 +1284,10 @@ fn starts(body: &[Node], out: &mut First) -> bool {
             Node::NotLit(c) => add(out, |x| x != *c, true),
             Node::Any(all) => add(out, |x| *all || x != 10, true),
             Node::Set(s) => {
-                let high = s.not || s.case != Case::Exact || s.ranges.iter().any(|r| r.1 > 255) || s.categories.iter().any(|c| c.not || !c.ascii);
+                let high = s.not
+                    || s.case != Case::Exact
+                    || s.ranges.iter().any(|r| r.1 > 255)
+                    || s.categories.iter().any(|c| c.not || !c.ascii);
                 add(out, |x| s.has(x), high)
             }
             Node::At(_) | Node::Look { .. } => false,
@@ -1281,7 +1366,11 @@ impl Regex {
             return Err(Error { message: format!("invalid group reference {g}"), at: *at, kind: ErrorKind::Pattern });
         }
         if p.loose {
-            return Err(Error { message: "look-behind requires fixed-width pattern".into(), at: NONE, kind: ErrorKind::Pattern });
+            return Err(Error {
+                message: "look-behind requires fixed-width pattern".into(),
+                at: NONE,
+                kind: ErrorKind::Pattern,
+            });
         }
         let groups = p.groups.len() - 1;
         // Two for each group, the last closed group, then the loops.
@@ -1328,12 +1417,26 @@ impl Unit for char {
 
 #[derive(Clone, Copy)]
 enum Back {
-    Go { pc: u32, pos: usize },
+    Go {
+        pc: u32,
+        pos: usize,
+    },
     /// A run of characters that may give up one at a time, down to `least`.
-    Less { pc: u32, least: usize, pos: usize },
+    Less {
+        pc: u32,
+        least: usize,
+        pos: usize,
+    },
     /// A run that may take more, up to `most` in all.
-    Longer { pc: u32, pos: usize, left: usize },
-    Reg { at: u32, old: usize },
+    Longer {
+        pc: u32,
+        pos: usize,
+        left: usize,
+    },
+    Reg {
+        at: u32,
+        old: usize,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1372,7 +1475,15 @@ impl Regex {
         if from > end {
             return None;
         }
-        let mut run = Run { re: self, s, end, regs: vec![NONE; self.regs], stack: vec![], full: mode == Mode::Full, not_at: if advance { from } else { NONE } };
+        let mut run = Run {
+            re: self,
+            s,
+            end,
+            regs: vec![NONE; self.regs],
+            stack: vec![],
+            full: mode == Mode::Full,
+            not_at: if advance { from } else { NONE },
+        };
         let mut at = from;
         loop {
             if mode == Mode::Search {
@@ -1650,7 +1761,10 @@ impl<U: Unit> Run<'_, U> {
                         let n = b - a;
                         let same = |x: U, y: U| match case {
                             Case::Exact => x == y,
-                            Case::Ascii => (x.code() == y.code()) || (x.code() < 128 && y.code() < 128 && lower(x.code()) == lower(y.code())),
+                            Case::Ascii => {
+                                (x.code() == y.code())
+                                    || (x.code() < 128 && y.code() < 128 && lower(x.code()) == lower(y.code()))
+                            }
                             Case::Unicode => lower(x.code()) == lower(y.code()),
                         };
                         if pos + n <= self.end && (0..n).all(|i| same(self.s[a + i], self.s[pos + i])) {

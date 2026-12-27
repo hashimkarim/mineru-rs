@@ -133,13 +133,35 @@ pub fn to_int(v: &Val) -> R {
             if o.cls.payload.get().is_some() && !o.cls.derives(T::BaseException) {
                 return to_int(&v.plain());
             }
-            return raise(T::TypeError, format!("int() argument must be a string, a bytes-like object or a real number, not '{}'", type_name(v)));
+            return raise(
+                T::TypeError,
+                format!(
+                    "int() argument must be a string, a bytes-like object or a real number, not '{}'",
+                    type_name(v)
+                ),
+            );
         }
         Val::Native(n) => match n.call_method(v, S::__int__, &mut Args::default())? {
             Some(v) => v,
-            None => return raise(T::TypeError, format!("int() argument must be a string, a bytes-like object or a real number, not '{}'", type_name(v))),
+            None => {
+                return raise(
+                    T::TypeError,
+                    format!(
+                        "int() argument must be a string, a bytes-like object or a real number, not '{}'",
+                        type_name(v)
+                    ),
+                );
+            }
         },
-        v => return raise(T::TypeError, format!("int() argument must be a string, a bytes-like object or a real number, not '{}'", type_name(v))),
+        v => {
+            return raise(
+                T::TypeError,
+                format!(
+                    "int() argument must be a string, a bytes-like object or a real number, not '{}'",
+                    type_name(v)
+                ),
+            );
+        }
     })
 }
 
@@ -179,7 +201,10 @@ pub fn float(v: &Val) -> R {
             let t = if s.is_ascii() {
                 &**s
             } else {
-                plain = s.chars().map(|c| strs::decimal_value(c).and_then(|d| char::from_digit(d, 10)).unwrap_or(c)).collect();
+                plain = s
+                    .chars()
+                    .map(|c| strs::decimal_value(c).and_then(|d| char::from_digit(d, 10)).unwrap_or(c))
+                    .collect();
                 &plain
             };
             pyext::parse_float(t).map_or_else(|| bad(v), |f| Ok(Val::Float(f)))
@@ -190,7 +215,10 @@ pub fn float(v: &Val) -> R {
         },
         Val::Obj(o) if o.cls.payload.get() == Some(T::Str) => float(&v.plain()),
         v => match to_f64(v) {
-            Err(e) if e.is(T::TypeError) => raise(T::TypeError, format!("float() argument must be a string or a real number, not '{}'", type_name(v))),
+            Err(e) if e.is(T::TypeError) => raise(
+                T::TypeError,
+                format!("float() argument must be a string or a real number, not '{}'", type_name(v)),
+            ),
             r => r.map(Val::Float),
         },
     }
@@ -214,7 +242,9 @@ pub fn dict_update(out: &mut Dict, v: &Val) -> R<()> {
             }
             return Ok(());
         }
-        Val::Obj(o) if o.cls.payload.get().is_some_and(|t| cls(t).derives(T::Dict)) => return dict_update(out, &v.plain()),
+        Val::Obj(o) if o.cls.payload.get().is_some_and(|t| cls(t).derives(T::Dict)) => {
+            return dict_update(out, &v.plain());
+        }
         _ => {}
     }
     if matches!(v, Val::Obj(_) | Val::Native(_)) && has_attr(v, S::keys)? {
@@ -227,10 +257,15 @@ pub fn dict_update(out: &mut Dict, v: &Val) -> R<()> {
     let mut it = iter(v)?;
     let mut i = 0;
     while let Some(pair) = it.next()? {
-        let two = to_vec(&pair).map_err(|_| exc(T::TypeError, format!("cannot convert dictionary update sequence element #{i} to a sequence")))?;
+        let two = to_vec(&pair).map_err(|_| {
+            exc(T::TypeError, format!("cannot convert dictionary update sequence element #{i} to a sequence"))
+        })?;
         let n = two.len();
         let Ok([k, x]) = <[Val; 2]>::try_from(two) else {
-            return raise(T::ValueError, format!("dictionary update sequence element #{i} has length {n}; 2 is required"));
+            return raise(
+                T::ValueError,
+                format!("dictionary update sequence element #{i} has length {n}; 2 is required"),
+            );
         };
         out.insert(k, x)?;
         i += 1;
@@ -325,7 +360,10 @@ fn bytes_from(args: Args) -> R<Vec<u8>> {
 pub fn construct(t: T, mut args: Args) -> R {
     let one = |args: &Args| -> R<Option<Val>> {
         if args.pos.len() > 1 || !args.kw.is_empty() {
-            return raise(T::TypeError, format!("{} expected at most 1 argument, got {}", &*cls(t).name, args.pos.len() + args.kw.len()));
+            return raise(
+                T::TypeError,
+                format!("{} expected at most 1 argument, got {}", &*cls(t).name, args.pos.len() + args.kw.len()),
+            );
         }
         Ok(args.pos.first().cloned())
     };
@@ -341,13 +379,24 @@ pub fn construct(t: T, mut args: Args) -> R {
                 (Val::Unbound, _) => Val::Int(0),
                 (v, Val::Unbound) => to_int(&v)?,
                 (v, base) => {
-                    let (s, n) = (match &v { Val::Bytes(b) => Str::new(String::from_utf8_lossy(b)), v => str(v)? }, index_of(&base)?);
+                    let (s, n) = (
+                        match &v {
+                            Val::Bytes(b) => Str::new(String::from_utf8_lossy(b)),
+                            v => str(v)?,
+                        },
+                        index_of(&base)?,
+                    );
                     if n != 0 && !(2..=36).contains(&n) {
                         return raise(T::ValueError, "int() base must be >= 2 and <= 36, or 0");
                     }
                     match parse_int(&s, n as u32) {
                         Some(v) => v,
-                        None => return raise(T::ValueError, format!("invalid literal for int() with base {n}: {}", &*repr(&v)?)),
+                        None => {
+                            return raise(
+                                T::ValueError,
+                                format!("invalid literal for int() with base {n}: {}", &*repr(&v)?),
+                            );
+                        }
                     }
                 }
             }
@@ -361,7 +410,10 @@ pub fn construct(t: T, mut args: Args) -> R {
                 (_, Val::Unbound, Val::Unbound) => Val::Str(str(&v)?),
                 _ => {
                     let Some(data) = buffer(&v) else {
-                        return raise(T::TypeError, format!("decoding to str: need a bytes-like object, {} found", type_name(&v)));
+                        return raise(
+                            T::TypeError,
+                            format!("decoding to str: need a bytes-like object, {} found", type_name(&v)),
+                        );
                     };
                     let or = |v: &Val, d: &str| if matches!(v, Val::Unbound) { Ok(Str::new(d)) } else { str(v) };
                     Val::str(codecs::decode(&data, &or(&encoding, "utf-8")?, &or(&errors, "strict")?)?)
@@ -466,7 +518,9 @@ pub fn round(v: &Val, digits: &Val) -> R {
                     *f
                 } else if d >= 0 {
                     let r = pyext::round_n(*f, d as usize);
-                    if r.is_infinite() { return raise(T::OverflowError, "rounded value too large to represent"); }
+                    if r.is_infinite() {
+                        return raise(T::OverflowError, "rounded value too large to represent");
+                    }
                     r
                 } else if d < -308 {
                     0f64.copysign(*f)
@@ -495,7 +549,9 @@ pub fn round(v: &Val, digits: &Val) -> R {
         v => {
             let args = if matches!(digits, Val::Unbound) { Args::default() } else { Args::from([digits.clone()]) };
             match v {
-                Val::Obj(o) if o.cls.find(S::__round__).is_none() && o.cls.payload.get().is_some() => round(&v.plain(), digits),
+                Val::Obj(o) if o.cls.find(S::__round__).is_none() && o.cls.payload.get().is_some() => {
+                    round(&v.plain(), digits)
+                }
                 Val::Obj(_) | Val::Native(_) => call_method(v, S::__round__, args),
                 v => raise(T::TypeError, format!("type {} doesn't define __round__ method", type_name(v))),
             }
@@ -531,7 +587,11 @@ pub fn sum(mut it: It, start: Val) -> R {
                 _ => break,
             };
             let t = total + x;
-            if total.abs() >= x.abs() { c += (total - t) + x } else { c += (x - t) + total }
+            if total.abs() >= x.abs() {
+                c += (total - t) + x
+            } else {
+                c += (x - t) + total
+            }
             total = t;
             next = it.next()?;
         }
@@ -665,13 +725,23 @@ pub fn zip(args: Args) -> R<It> {
                 Some(v) => row.push(v),
                 None if strict && i > 0 => {
                     let s = if i == 1 { " ".into() } else { format!("s 1-{i} ").replace("s 1-", "s 1-") };
-                    return raise(T::ValueError, format!("zip() argument {} is shorter than argument{}", i + 1, if i == 1 { " 1".to_string() } else { s.trim_end().to_string() }));
+                    return raise(
+                        T::ValueError,
+                        format!(
+                            "zip() argument {} is shorter than argument{}",
+                            i + 1,
+                            if i == 1 { " 1".to_string() } else { s.trim_end().to_string() }
+                        ),
+                    );
                 }
                 None if strict => {
                     for (j, it) in all.iter_mut().enumerate().skip(1) {
                         if it.next()?.is_some() {
                             let than = if j == 1 { " 1".into() } else { format!("s 1-{j}") };
-                            return raise(T::ValueError, format!("zip() argument {} is longer than argument{than}", j + 1));
+                            return raise(
+                                T::ValueError,
+                                format!("zip() argument {} is longer than argument{than}", j + 1),
+                            );
                         }
                     }
                     return Ok(None);
@@ -782,7 +852,17 @@ pub fn pow_mod(a: &Val, b: &Val, m: &Val) -> R {
         Val::Big(b) => Ok((**b).clone()),
         v => index_of(v).map(BigInt::from),
     };
-    Ok(big(to_big(a)?.modpow(&to_big(b)?, &to_big(m)?)))
+    let (a, b, m) = (to_big(a)?, to_big(b)?, to_big(m)?);
+    if m == BigInt::from(0) {
+        return raise(T::ValueError, "pow() 3rd argument cannot be 0");
+    }
+    if b.is_negative() {
+        return match a.modinv(&m) {
+            Some(i) => Ok(big(i.modpow(&-b, &m))),
+            None => raise(T::ValueError, "base is not invertible for the given modulus"),
+        };
+    }
+    Ok(big(a.modpow(&b, &m)))
 }
 
 pub fn radix(v: &Val, base: u32, prefix: &str) -> R {
@@ -928,7 +1008,11 @@ pub fn int_to_bytes(v: &Val, length: usize, big_end: bool, signed: bool) -> R {
     if n.is_negative() && !signed {
         return raise(T::OverflowError, "can't convert negative int to unsigned");
     }
-    let (mut data, fill) = if signed { (n.to_signed_bytes_le(), if n.is_negative() { 255 } else { 0 }) } else { (n.magnitude().to_bytes_le(), 0) };
+    let (mut data, fill) = if signed {
+        (n.to_signed_bytes_le(), if n.is_negative() { 255 } else { 0 })
+    } else {
+        (n.magnitude().to_bytes_le(), 0)
+    };
     while data.len() > length && data.last() == Some(&fill) && (!signed || data[data.len() - 2] >> 7 == fill >> 7) {
         data.pop();
     }
@@ -952,13 +1036,20 @@ pub fn bit_length(v: &Val) -> R {
 /// `f.as_integer_ratio()`
 pub fn integer_ratio(f: f64) -> R {
     if !f.is_finite() {
-        return raise(if f.is_nan() { T::ValueError } else { T::OverflowError }, format!("cannot convert {} to integer ratio", if f.is_nan() { "NaN" } else { "Infinity" }));
+        return raise(
+            if f.is_nan() { T::ValueError } else { T::OverflowError },
+            format!("cannot convert {} to integer ratio", if f.is_nan() { "NaN" } else { "Infinity" }),
+        );
     }
     let (m, mut e) = hash::frexp(f);
     let mut n = BigInt::from((m * (1u64 << 53) as f64).to_i64().unwrap_or(0));
     e -= 53;
     let mut d = BigInt::from(1);
-    if e > 0 { n <<= e as usize } else { d <<= (-e) as usize }
+    if e > 0 {
+        n <<= e as usize
+    } else {
+        d <<= (-e) as usize
+    }
     let shift = n.trailing_zeros().unwrap_or(0).min(d.trailing_zeros().unwrap_or(0));
     if n == BigInt::from(0) {
         return Ok(Val::tuple([Val::Int(0), Val::Int(1)]));
