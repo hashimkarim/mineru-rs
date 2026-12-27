@@ -4,6 +4,7 @@
 mod collect;
 mod lines;
 mod page;
+mod recover;
 mod tables;
 
 use std::io::Write;
@@ -21,6 +22,8 @@ fn main() {
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "tables" => tables::lines(&path),
+            "recover" => recover::lines(&path),
+            "recover_made" => recover::made(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };

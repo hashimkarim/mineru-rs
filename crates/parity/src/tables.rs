@@ -29,12 +29,13 @@ fn table(source: &Source, t: &Table) -> Value {
     })
 }
 
-pub fn lines(path: &str) -> Vec<Value> {
+/// The pages of a file as they are when tables are looked for.
+pub fn sources(path: &str) -> Result<Vec<Source>, Value> {
     let data = std::fs::read(path).expect("a readable file");
-    let Ok(document) = Document::open(data.into()) else { return vec![json!({"file": path, "error": true})] };
+    let Ok(document) = Document::open(data.into()) else { return Err(json!({"file": path, "error": true})) };
     let (mut sources, mut images, mut has_links) = (Vec::new(), Vec::new(), Vec::new());
     for index in 0..document.page_count() {
-        let Ok(page) = read_page(&document, index) else { return vec![json!({"file": path, "page": index})] };
+        let Ok(page) = read_page(&document, index) else { return Err(json!({"file": path, "page": index})) };
         let mut source = page.source;
         source.ids = source.lines.extend(page.lines);
         sources.push(source);
@@ -49,6 +50,14 @@ pub fn lines(path: &str) -> Vec<Value> {
         strong::join_plot_descriptions(source);
     }
     forms::normalize(&mut sources);
+    Ok(sources)
+}
+
+pub fn lines(path: &str) -> Vec<Value> {
+    let mut sources = match sources(path) {
+        Ok(sources) => sources,
+        Err(line) => return vec![line],
+    };
     let page = |source: &mut Source| {
         let plain: Vec<Value> = detect::detect(source, &[], &[])
             .into_iter()

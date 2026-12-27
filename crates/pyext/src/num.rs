@@ -325,6 +325,15 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     (h + rest / (2.0 * h)) / scale
 }
 
+/// Python's `statistics.mean`: the exact mean, rounded once.
+pub fn exact_mean(values: &[f64]) -> f64 {
+    let count = values.len() as f64;
+    let mean = fsum(values.iter().copied()) / count;
+    let product = mean * count;
+    let rest = mean.mul_add(count, -product);
+    mean + fsum(values.iter().copied().chain([-product, -rest])) / count
+}
+
 /// `math.fsum` of finite values.
 pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
     let mut partials: Vec<f64> = Vec::new();

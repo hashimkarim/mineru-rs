@@ -28,6 +28,27 @@ pub struct Spec {
     pub bbox: BBox,
 }
 
+impl Spec {
+    /// A cell in one row and one column.
+    pub fn single(row: usize, col: usize, bbox: BBox) -> Self {
+        Self { row, col, rowspan: 1, colspan: 1, bbox }
+    }
+}
+
+/// The cells of a plain grid, whose first row and column have these numbers.
+pub fn plain_grid(xs: &[f64], ys: &[f64], first_row: usize) -> Vec<Spec> {
+    let row = |(row, y): (usize, &[f64])| {
+        let cell = |(col, x): (usize, &[f64])| Spec::single(first_row + row, col, [x[0], y[0], x[1], y[1]]);
+        xs.windows(2).enumerate().map(cell).collect::<Vec<_>>()
+    };
+    ys.windows(2).enumerate().flat_map(row).collect()
+}
+
+/// The text with the characters replaced that have a meaning in HTML.
+pub fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell {
     pub spec: Spec,
@@ -53,6 +74,55 @@ pub struct Candidate {
     pub ambiguity: f64,
     /// How many tokens stand in more than one cell.
     pub split_tokens: usize,
+}
+
+impl Candidate {
+    pub fn has(&self, issue: &str) -> bool {
+        self.issues.contains(&issue)
+    }
+
+    /// Whether every glyph has one cell and all are in order.
+    pub fn is_exact(&self) -> bool {
+        self.capture >= 1.0 && self.order >= 1.0 && self.ambiguity <= 0.0
+    }
+
+    /// The same, and nothing else speaks against the grid.
+    pub fn is_sound(&self) -> bool {
+        self.is_exact() && self.score >= 0.98
+    }
+
+    /// The places of the cells in the grid.
+    pub fn topology(&self) -> (usize, usize, Vec<[usize; 4]>) {
+        let mut spans: Vec<[usize; 4]> =
+            self.cells.iter().map(|c| [c.spec.row, c.spec.col, c.spec.rowspan, c.spec.colspan]).collect();
+        spans.sort_unstable();
+        (self.rows, self.cols, spans)
+    }
+
+    /// The table as HTML, with what `render` makes of each cell.
+    pub fn html(&self, render: impl Fn(&Cell) -> String) -> String {
+        let mut cells: Vec<&Cell> = self.cells.iter().collect();
+        cells.sort_by_key(|c| (c.spec.row, c.spec.col));
+        let mut output = String::from("<table><tbody>");
+        let mut cells = cells.into_iter().peekable();
+        for row in 0..self.rows {
+            output.push_str("<tr>");
+            while let Some(cell) = cells.next_if(|c| c.spec.row == row) {
+                output.push_str("<td");
+                for (name, span) in [("rowspan", cell.spec.rowspan), ("colspan", cell.spec.colspan)] {
+                    if span > 1 {
+                        output.push_str(&format!(" {name}=\"{span}\""));
+                    }
+                }
+                output.push('>');
+                output.push_str(&render(cell));
+                output.push_str("</td>");
+            }
+            output.push_str("</tr>");
+        }
+        output.push_str("</tbody></table>");
+        output
+    }
 }
 
 /// How a grid is judged. The stabilities are 1 if nothing else is known.

@@ -16,6 +16,7 @@ export PDFIUM_LIB=${PDFIUM_LIB:-$D/envs/mineru/lib/python3.12/site-packages/pypd
 
 corpus() { # name: its PDF files, one per line
   case $1 in
+    upstream-*) find "$D/made/$1" -name '*.jsonl' ;; # see parity/upstream
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;
     *) find "$B/$1" -name '*.pdf' ;;
   esac | sort

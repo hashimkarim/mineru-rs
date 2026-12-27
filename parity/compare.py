@@ -30,7 +30,7 @@ def differences(a, b, path=""):
 
 def main():
     reference, port = sys.argv[1:]
-    lines = equal = shown = missing = 0
+    lines = equal = shown = missing = raised = 0
     kinds = collections.Counter()
     files = [line.rstrip("\n") for line in sys.stdin]
     for file in files:
@@ -49,6 +49,11 @@ def main():
             if a == b:
                 equal += 1
                 continue
+            if '"raised"' in a and "raised" in json.loads(a):
+                # Python stopped with an error here, so there is nothing to
+                # compare with.
+                raised += 1
+                continue
             found = list(differences(json.loads(a), json.loads(b)))
             if not found:
                 equal += 1
@@ -62,6 +67,9 @@ def main():
                     print(f"   {path}\n      python {str(x)[:200]}\n      port   {str(y)[:200]}")
     for kind, count in kinds.most_common(12):
         print(f"{count:8} {kind}")
+    if raised:
+        print(f"{raised} lines without a counterpart: Python stopped with an error there")
+        lines -= raised
     print(f"{equal} of {lines} lines equal in {len(files)} files, {missing} files incomplete")
     sys.exit(0 if equal == lines and not missing and files else 1)
 

@@ -626,6 +626,7 @@ pub fn aligned(source: &Source, excluded: &[BBox]) -> Vec<Table> {
     }
     let page = Input {
         bbox: [0.0, 0.0, source.size[0], source.size[1]],
+        page: source.size,
         angle: 0,
         chars: &source.chars,
         rules: &source.rules,
