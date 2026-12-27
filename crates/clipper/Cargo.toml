@@ -1,0 +1,10 @@
+[package]
+name = "clipper"
+description = "Grows polygons with Angus Johnson's Clipper library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+cc = "1.2"

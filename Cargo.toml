@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
+clipper = { path = "crates/clipper" }
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
