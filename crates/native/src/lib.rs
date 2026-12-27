@@ -24,6 +24,7 @@ pub mod model;
 pub mod noise;
 pub mod rasters;
 pub mod recover;
+pub mod scripts;
 pub mod source;
 pub mod spatial;
 pub mod tables;

@@ -74,7 +74,7 @@ fn sort<T>(lines: &mut [Evidence<T>]) {
 }
 
 /// The characters in the order of the file, unless some were put in between.
-fn ordered(line: &Line) -> Vec<&Arc<Char>> {
+pub fn ordered(line: &Line) -> Vec<&Arc<Char>> {
     let mut chars: Vec<&Arc<Char>> = line.chars.iter().collect();
     if line.interior_scripts.is_empty() {
         chars.sort_by_key(|c| c.index);

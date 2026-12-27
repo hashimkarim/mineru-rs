@@ -3,6 +3,7 @@
 
 mod collect;
 mod lines;
+mod merge;
 mod page;
 mod recover;
 mod tables;
@@ -21,6 +22,7 @@ fn main() {
             "objects" => objects(&path),
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
+            "merge" => merge::lines(&path),
             "tables" => tables::lines(&path),
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),

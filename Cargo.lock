@@ -566,6 +566,7 @@ dependencies = [
  "native",
  "pdfdoc",
  "pdfobj",
+ "pyext",
  "serde_json",
  "sha2",
 ]

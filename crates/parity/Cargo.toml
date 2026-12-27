@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 docvortex-core.workspace = true
 native.workspace = true
+pyext.workspace = true
 pdfdoc.workspace = true
 pdfobj.workspace = true
 serde_json.workspace = true
