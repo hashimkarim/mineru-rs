@@ -7,6 +7,11 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | MinerU | 4.5.6 | MinerU Open Source License (Apache-2.0 with additional terms) | the whole repository |
 | DocVortex | 0.10.0 | MIT, parts Apache-2.0 and BSD-3-Clause ([licence](vendor/docvortex/LICENSE.md)) | `vendor/docvortex`: two of its Rust crates as published; its Python parts are ported in `crates` |
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `imgops`, `pdfium`, `pictures`, `pyext` |
+| CPython | 3.12 | PSF-2.0 | `crates/pyext` |
+| NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |
+| pypdfium2 | 5.16.1 | Apache-2.0 or BSD-3-Clause | `crates/pdfium` |
+| OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
+| Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |

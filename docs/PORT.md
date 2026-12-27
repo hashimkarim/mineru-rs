@@ -119,6 +119,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | DocVortex's native core (`vendor/docvortex`) | in use by `pdfdoc` | with the rows below |
 | `pdfobj`: objects, streams, pages and operators of a PDF, in place of pypdf | done for reading | `parity/stage.sh objects`: 517 of 517 pages equal to pypdf (sub10, docs, olmocr, hostile) |
 | `pdfdoc`: characters, lines, paths, images, forms, links and signatures of a page (`document/pdf`), with the fallback font | page reading done; classification not started | `parity/stage.sh page`: 517 of 517 pages equal, floats bit by bit |
+| `native`: blocks of a page from its characters and drawings (`analyzers/native/pdf`) | runs of text and their geometry repairs done; the rest in work | `parity/stage.sh lines`: 517 of 517 pages equal, floats bit by bit |
 | Comparison scripts (`parity/stage.sh`, `compare.py`) | in use; no self-test yet | |
 | Everything else | not started | |
 

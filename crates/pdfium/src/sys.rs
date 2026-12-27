@@ -81,6 +81,8 @@ macro_rules! fns {
         }
 
         impl Fns {
+            /// # Safety
+            /// The library has to be PDFium, of a version with these functions.
             pub unsafe fn load(library: libloading::Library) -> Result<Self, libloading::Error> {
                 unsafe {
                     Ok(Self {

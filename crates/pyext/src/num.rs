@@ -285,36 +285,6 @@ pub fn searchsorted_right(edges: &[f32], x: f32) -> usize {
     edges.partition_point(|&e| e <= x)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn repr_matches_cpython() {
-        for (x, s) in [
-            (1.0, "1.0"),
-            (0.1, "0.1"),
-            (1e16, "1e+16"),
-            (123456789012345680.0, "1.2345678901234568e+17"),
-            (1e-5, "1e-05"),
-            (0.0001, "0.0001"),
-            (1234567890123456.0, "1234567890123456.0"),
-            (-2.5e-7, "-2.5e-07"),
-        ] {
-            assert_eq!(float_repr(x), s);
-        }
-    }
-
-    #[test]
-    fn rounding_matches_cpython() {
-        assert_eq!(round_n(2.675, 2), 2.67);
-        assert_eq!(round_n(0.125, 2), 0.12);
-        assert_eq!(round_n(0.375, 2), 0.38);
-        assert_eq!(round0(2.5), 2.0);
-        assert_eq!(round0(-0.5), -0.0);
-    }
-}
-
 /// `math.hypot(x, y)`, which CPython computes with a corrected square root.
 pub fn hypot(x: f64, y: f64) -> f64 {
     let (x, y) = (x.abs(), y.abs());
@@ -353,4 +323,78 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     let h = add(y * scale, y * scale).sqrt();
     let rest = add(-h, h);
     (h + rest / (2.0 * h)) / scale
+}
+
+/// `math.fsum` of finite values.
+pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let mut partials: Vec<f64> = Vec::new();
+    for mut x in values {
+        let mut kept = 0;
+        for i in 0..partials.len() {
+            let mut y = partials[i];
+            if x.abs() < y.abs() {
+                std::mem::swap(&mut x, &mut y);
+            }
+            let hi = x + y;
+            let lo = y - (hi - x);
+            if lo != 0.0 {
+                partials[kept] = lo;
+                kept += 1;
+            }
+            x = hi;
+        }
+        partials.truncate(kept);
+        partials.push(x);
+    }
+    let Some(mut hi) = partials.pop() else { return 0.0 };
+    let mut lo = 0.0;
+    while let Some(y) = partials.pop() {
+        let x = hi;
+        hi = x + y;
+        lo = y - (hi - x);
+        if lo != 0.0 {
+            break;
+        }
+    }
+    // Rounds half to even over the remaining parts.
+    if let Some(next) = partials.last()
+        && ((lo < 0.0 && *next < 0.0) || (lo > 0.0 && *next > 0.0))
+    {
+        let y = lo * 2.0;
+        let x = hi + y;
+        if y == x - hi {
+            hi = x;
+        }
+    }
+    hi
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repr_matches_cpython() {
+        for (x, s) in [
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (1e16, "1e+16"),
+            (123456789012345680.0, "1.2345678901234568e+17"),
+            (1e-5, "1e-05"),
+            (0.0001, "0.0001"),
+            (1234567890123456.0, "1234567890123456.0"),
+            (-2.5e-7, "-2.5e-07"),
+        ] {
+            assert_eq!(float_repr(x), s);
+        }
+    }
+
+    #[test]
+    fn rounding_matches_cpython() {
+        assert_eq!(round_n(2.675, 2), 2.67);
+        assert_eq!(round_n(0.125, 2), 0.12);
+        assert_eq!(round_n(0.375, 2), 0.38);
+        assert_eq!(round0(2.5), 2.0);
+        assert_eq!(round0(-0.5), -0.0);
+    }
 }

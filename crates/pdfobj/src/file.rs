@@ -337,7 +337,7 @@ impl File {
         let size = self.get(dict, "Size")?.int()? as f64;
         let index = self.numbers(dict, "Index").unwrap_or_else(|| vec![0.0, size]);
         let mut rows = data.chunks_exact((kind + second + third).max(1));
-        for range in index.chunks_exact(2) {
+        for range in index.as_chunks::<2>().0 {
             for number in range[0] as u32..(range[0] + range[1]) as u32 {
                 let Some(row) = rows.next() else { return Some(()) };
                 let value = |from: usize, width: usize| {

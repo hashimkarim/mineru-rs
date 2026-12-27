@@ -179,7 +179,7 @@ pub fn links(page: &Page, frame: &Frame) -> Vec<Link> {
             continue;
         }
         let action = unsafe { (fns.FPDFLink_GetAction)(link) };
-        if action.is_null() || u64::from(unsafe { (fns.FPDFAction_GetType)(action) }) != URI {
+        if action.is_null() || unsafe { (fns.FPDFAction_GetType)(action) } != URI {
             continue;
         }
         let Some(target) = uri(page, action).and_then(|u| sanitize(&u, Allow::default())) else { continue };

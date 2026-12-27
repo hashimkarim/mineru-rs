@@ -137,9 +137,12 @@ pub struct FontRepair {
 /// Repairs by font, kept for the whole document.
 pub type Repairs = HashMap<Id, Option<FontRepair>>;
 
+/// The text of each code, and the ranges of codes.
+type SimpleMap = (BTreeMap<u8, Vec<u8>>, Vec<(u8, u8)>);
+
 /// Reads a `ToUnicode` map with one-byte codes, `None` if it is not a simple
 /// one.
-fn simple_map(data: &[u8]) -> Option<(BTreeMap<u8, Vec<u8>>, Vec<(u8, u8)>)> {
+fn simple_map(data: &[u8]) -> Option<SimpleMap> {
     if data.len() > MAX_CMAP_BYTES {
         return None;
     }

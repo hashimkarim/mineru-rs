@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use docvortex_core::extraction;
-use docvortex_core::text_snapshot::{self as snapshot, Angle, Character, Font, Glyph, InputCharacter, Properties};
+use docvortex_core::text_snapshot::{self as snapshot, Angle, Glyph, InputCharacter, Properties};
 use docvortex_pdfium::{Record, text_colors};
 use pdfium::TextPage;
 use unicode_normalization::UnicodeNormalization;
@@ -12,7 +12,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::geom::BBox;
 use crate::objects::addresses;
 
-pub use docvortex_core::text_snapshot::TextSnapshot;
+pub use docvortex_core::text_snapshot::{Character, Font, TextSnapshot};
 
 /// The text of a page.
 pub struct PageText {
@@ -227,11 +227,11 @@ pub fn read(
     let mut normalized = HashMap::new();
     for indices in pairs.iter().flat_map(|(a, b)| [a, b]) {
         let text: String = indices.iter().map(|i| glyphs[*i].text.as_str()).collect();
-        if !normalized.contains_key(&text) {
+        normalized.entry(text).or_insert_with_key(|text| {
             let value: String = text.nfkc().filter(|c| !pyext::is_space(*c)).collect();
             value.chars().for_each(|c| describe(&mut properties, c.to_string()));
-            normalized.insert(text, value);
-        }
+            value
+        });
     }
     let chars = snapshot::suppress_hidden(glyphs, pairs, &normalized, &properties);
     let unmapped = unmapped(&chars, errors);

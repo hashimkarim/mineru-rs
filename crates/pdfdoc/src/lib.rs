@@ -5,6 +5,11 @@
 //! has no call for. A [`Document`] belongs to one thread; to read pages in
 //! parallel, open the file once in each.
 
+// The handles come from PDFium's own calls on a page that is still open.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+// `as_chunks` gives arrays, which most of the code around it does not want.
+#![allow(clippy::chunks_exact_to_as_chunks)]
+
 pub mod bitmap;
 mod cover;
 mod fonts;

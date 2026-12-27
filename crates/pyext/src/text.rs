@@ -196,6 +196,33 @@ pub fn str_repr(text: &str) -> String {
     out
 }
 
+/// `str.casefold`
+pub fn casefold(s: &str) -> String {
+    use crate::casefold_data::CASEFOLD;
+    if s.is_ascii() {
+        return s.to_ascii_lowercase();
+    }
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match CASEFOLD.binary_search_by_key(&c, |e| e.0) {
+            Ok(i) => out.push_str(CASEFOLD[i].1),
+            Err(_) => out.extend(c.to_lowercase()),
+        }
+    }
+    out
+}
+
+/// `str.isdecimal` for one character.
+pub fn is_decimal(c: char) -> bool {
+    if c.is_ascii() { c.is_ascii_digit() } else { category(c) == "Nd" }
+}
+
+/// Whether the text is not empty and `test` holds for every character, as in
+/// `str.isalpha` and its like.
+pub fn all(s: &str, test: impl Fn(char) -> bool) -> bool {
+    !s.is_empty() && s.chars().all(test)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

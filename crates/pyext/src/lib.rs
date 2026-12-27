@@ -1,9 +1,11 @@
 //! Python behaviour that the port has to reproduce exactly.
 
+mod casefold_data;
 pub mod difflib;
 pub mod env;
 pub mod log;
 mod num;
+pub mod re;
 mod text;
 mod unicode_data;
 
