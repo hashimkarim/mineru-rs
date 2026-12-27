@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pdfdoc::forms::FormInfo;
 use pdfdoc::paths::PathInfo;
+use pyext::re;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::captions::is_caption;
 use crate::geom::{self, BBox};
@@ -353,4 +355,151 @@ fn settle(source: &mut Source, opened: &BTreeSet<usize>, backgrounds: &BTreeSet<
         let depth = opened.iter().filter(|at| source.forms[**at].paths.contains(&path.source_index)).count();
         path.form_depth = path.form_depth.saturating_sub(depth);
     }
+}
+
+/// Forms whose text is to be read as text of the page. A form with a figure's
+/// caption beside it stays a figure.
+pub fn expandable(source: &mut Source) -> Vec<BBox> {
+    let mut chosen = Vec::new();
+    for at in 0..source.forms.len() {
+        let form = &source.forms[at];
+        let bbox = form.bbox;
+        if !source.form_boxes.contains(&bbox)
+            || !form.structure_valid
+            || geom::area(&bbox) <= 0.0
+            || has_caption_beside(source, form)
+            || repeated_panel(source, form).is_some()
+            || is_glyph_sample(source, form)
+        {
+            continue;
+        }
+        // Plain fills of the form do not count as drawings.
+        let is_fill = |p: &PathInfo| form.paths.contains(&p.source_index) && p.filled && !p.stroked && p.segments <= 5;
+        let (fills, kept): (Vec<PathInfo>, Vec<PathInfo>) = source.paths.iter().cloned().partition(is_fill);
+        let is_text_page = is_page_canvas(source, form)
+            || form.images.is_empty()
+                && !source.paths.iter().any(|p| form.paths.contains(&p.source_index) && (p.filled || p.stroked));
+        let all = std::mem::replace(&mut source.paths, kept);
+        let graphics = drawings(source, at);
+        let form = &source.forms[at];
+        let mut masks = graphics.clone();
+        masks.extend(fills.iter().map(|p| p.bbox).filter(|b| geom::share_in(&bbox, b) < 0.8));
+        let is_chosen = has_reading_lane(source, form, &masks)
+            || is_text_page && has_exposed_text(source, form, &masks)
+            || has_figures(source, form, &graphics);
+        source.paths = all;
+        if is_chosen {
+            chosen.push(bbox);
+        }
+    }
+    chosen
+}
+
+fn is_figure_label(text: &str) -> bool {
+    re!(r"(?i)^\s*(?:fig(?:ure)?\.?\s*\d|图\s*\d)").is_match(text)
+}
+
+fn has_caption_beside(source: &Source, form: &FormInfo) -> bool {
+    let (own, others): (Vec<&Line>, Vec<&Line>) = source.lines().into_iter().partition(|l| owns(l, &form.characters));
+    if own.is_empty() {
+        return false;
+    }
+    let inner = geom::median(own.iter().map(|l| lanes::scale(l, &l.bbox)));
+    others.into_iter().any(|line| {
+        let height = lanes::scale(line, &line.bbox);
+        is_figure_label(&line.text)
+            && geom::share_in(&line.bbox, &form.bbox) < 0.5
+            && geom::overlap_x(&line.bbox, &form.bbox) >= 0.5
+            && (geom::gap_y(&line.bbox, &form.bbox) <= 4.0 * height || inner < 0.7 * height)
+    })
+}
+
+/// Whether the text has a column with six rows as wide as the column.
+fn has_reading_lane(source: &Source, form: &FormInfo, masks: &[BBox]) -> bool {
+    let mut open = open_lines(&source.lines, &source.ids, form, masks);
+    open.retain(|id| source.lines[*id].kind.is_none() && !is_figure_label(&source.lines[*id].text));
+    let has_rows = |lane: &lanes::Lane| {
+        let em = geom::median(lane.items.iter().map(|(id, b)| lanes::scale(&source.lines[*id], b)));
+        let is_long = |b: &BBox| {
+            geom::width(b) >= (10.0 * em).max(0.6 * lane.width())
+                && (b[0] - lane.left).abs().min((b[2] - lane.right).abs()) <= em
+        };
+        let mut centers: Vec<f64> =
+            lane.items.iter().map(|item| item.1).filter(is_long).map(|b| geom::center_y(&b)).collect();
+        centers.sort_by(|a, b| geom::order(*a, *b));
+        let mut last = None;
+        centers.retain(|y| {
+            let is_new = last.is_none_or(|last| y - last > 0.5 * em);
+            if is_new {
+                last = Some(*y);
+            }
+            is_new
+        });
+        centers.len() >= 6
+    };
+    angles(&source.lines, &open).into_iter().any(|angle| {
+        let same: Vec<Id> = open.iter().copied().filter(|id| source.lines[*id].angle == angle).collect();
+        Layout::new(&source.lines, &same, source.size, angle, &[]).lanes.iter().any(has_rows)
+    })
+}
+
+/// Whether most of the text lies outside of drawings and has at least four rows.
+fn has_exposed_text(source: &Source, form: &FormInfo, masks: &[BBox]) -> bool {
+    let is_own = |l: &&Line| l.kind.is_none() && owns(l, &form.characters);
+    let lines: Vec<&Line> = source.lines().into_iter().filter(is_own).collect();
+    let chars = |lines: &[&Line]| {
+        let shown = lines.iter().flat_map(|l| &l.chars).filter(|c| c.has_text());
+        shown.map(|c| c.index).collect::<BTreeSet<_>>().len()
+    };
+    let exposed: Vec<&Line> = lines.iter().copied().filter(|l| !is_covered(&l.ink_or_box(), masks)).collect();
+    let is_drawn = |p: &PathInfo| form.paths.contains(&p.source_index) && (p.stroked || p.segments > 5);
+    let inks: Vec<BBox> = exposed.iter().map(|l| l.ink_or_box()).collect();
+    if source.paths.iter().any(is_drawn) && geom::covered_area(&form.bbox, &inks) < 0.05 * geom::area(&form.bbox) {
+        return false;
+    }
+    let rows: BTreeSet<(i32, i64)> = exposed.iter().map(|l| (l.angle, l.row.unwrap_or(l.source))).collect();
+    let count = chars(&lines);
+    count > 0 && chars(&exposed) as f64 >= 0.8 * count as f64 && rows.len() >= 4
+}
+
+fn is_page_canvas(source: &Source, form: &FormInfo) -> bool {
+    let Some(declared) = form.declared_bbox else { return false };
+    let [width, height] = source.size;
+    let limits = [0.1 * width, 0.1 * height, 0.1 * width, 0.1 * height];
+    [[0.0, 0.0, width, height], form.media_bbox]
+        .iter()
+        .any(|frame| (0..4).all(|i| (declared[i] - frame[i]).abs() <= limits[i]))
+}
+
+/// Whether the form shows the same symbols on several rows between two rules,
+/// such as a sample of a font.
+fn is_glyph_sample(source: &Source, form: &FormInfo) -> bool {
+    let [left, top, right, bottom] = form.bbox;
+    let slack = 0.05 * (right - left);
+    let is_rail = |b: &&BBox| (b[0] - left).abs() <= slack && (b[2] - right).abs() <= slack;
+    let rails: Vec<&BBox> = source.rules.iter().filter(|r| r.is_horizontal).map(|r| &r.bbox).filter(is_rail).collect();
+    if !rails.iter().any(|b| (0.0..=slack).contains(&(top - b[3])))
+        || !rails.iter().any(|b| (0.0..=slack).contains(&(b[1] - bottom)))
+    {
+        return false;
+    }
+    let symbol = |word: &str| {
+        let mut chars = word.chars();
+        let is_symbol = chars.next().is_some_and(|c| pyext::is_alpha(c) || pyext::category(c) == "Sm");
+        (is_symbol && chars.next().is_none()).then(|| word.nfkc().collect::<String>())
+    };
+    let mut seen: Vec<(Vec<String>, f64)> = Vec::new();
+    for line in source.lines().into_iter().filter(|l| l.is_upright() && owns(l, &form.characters)) {
+        let symbols: Vec<String> = pyext::split_ws(&line.text).filter_map(symbol).collect();
+        if symbols.iter().collect::<BTreeSet<_>>().len() < 4 {
+            continue;
+        }
+        let y = geom::center_y(&line.bbox);
+        match seen.iter().find(|(known, _)| *known == symbols) {
+            Some((_, first)) if (y - first).abs() > 0.6 * lanes::scale(line, &line.bbox) => return true,
+            Some(_) => {}
+            None => seen.push((symbols, y)),
+        }
+    }
+    false
 }

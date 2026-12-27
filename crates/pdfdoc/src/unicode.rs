@@ -406,8 +406,7 @@ fn symbol_glyphs(file: &File, font: &Dict, codes: impl Iterator<Item = u8>) -> (
     let Ok(face) = ttf_parser::Face::parse(&data, 0) else { return none };
     let tables = face.tables();
     let (Some(cmap), Some(post)) = (tables.cmap, tables.post) else { return none };
-    let names: Vec<&str> = post.names().collect();
-    if names.is_empty() {
+    if post.glyph_name(ttf_parser::GlyphId(0)).is_none() {
         return none;
     }
     let (mut glyphs, mut conflict) = (BTreeMap::new(), false);
@@ -420,7 +419,7 @@ fn symbol_glyphs(file: &File, font: &Dict, codes: impl Iterator<Item = u8>) -> (
                 _ if table.is_unicode() => vec![u32::from(code), 0xF000 | u32::from(code)],
                 _ => continue,
             };
-            found.extend(slots.iter().filter_map(|s| names.get(usize::from(table.glyph_index(*s)?.0)).copied()));
+            found.extend(slots.iter().filter_map(|s| post.glyph_name(table.glyph_index(*s)?)));
         }
         let resolve = |name: &&str| {
             let plain = *name != ".notdef" && !name.starts_with("glyph");

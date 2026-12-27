@@ -22,6 +22,8 @@ pub struct Block {
     pub local_inks: Vec<BBox>,
     /// Whether the ink of a line is known.
     pub has_ink: bool,
+    /// The box of its ink, if it is known.
+    pub tight: Option<BBox>,
     /// The heights and the fonts of its lines.
     pub heights: Vec<f64>,
     pub fonts: Vec<Signature>,
@@ -55,6 +57,7 @@ impl Block {
             local_lines: Vec::new(),
             local_inks: Vec::new(),
             has_ink: false,
+            tight: None,
             heights: Vec::new(),
             fonts: Vec::new(),
             by_caption: false,

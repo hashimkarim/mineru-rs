@@ -147,7 +147,7 @@ pub fn tracks(horizontal: &[LocalRule], rules: &[LocalRule], em: f64) -> Vec<f64
 }
 
 /// How many columns between the tracks have text.
-fn occupied(rows: &[&VisualRow], tracks: &[f64]) -> usize {
+pub(super) fn occupied(rows: &[&VisualRow], tracks: &[f64]) -> usize {
     let mut columns = BTreeSet::new();
     for fragment in rows.iter().flat_map(|r| &r.fragments) {
         let x = geom::center_x(&fragment.local);

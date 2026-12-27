@@ -16,6 +16,7 @@ pub mod rows;
 pub mod rules;
 pub mod small;
 pub mod styles;
+pub mod visual;
 
 use std::collections::BTreeSet;
 

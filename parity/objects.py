@@ -1,7 +1,7 @@
 """Stage `objects`: what pypdf reads from the PDF files given as arguments."""
 import hashlib, json, logging, sys
 import pypdf
-from pypdf.generic import ContentStream
+from pypdf.generic import ContentStream, NullObject
 
 logging.disable(logging.CRITICAL)
 digest = lambda data: hashlib.sha256(data).hexdigest()[:16]
@@ -11,6 +11,8 @@ def fonts(page):
     found = []
     resources = page.get("/Resources")
     resources = resources.get_object() if resources is not None else {}
+    if isinstance(resources, NullObject):
+        return []
     listed = resources.get("/Font")
     for name, font in (listed.get_object() if listed is not None else {}).items():
         font = font.get_object()

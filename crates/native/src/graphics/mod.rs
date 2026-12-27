@@ -6,6 +6,7 @@ pub mod faces;
 pub mod forms;
 pub mod labels;
 pub mod parallel;
+pub mod partitions;
 pub mod rasters;
 pub mod strong;
 

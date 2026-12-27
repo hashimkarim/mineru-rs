@@ -2,7 +2,9 @@
 //! `parity/` write the same lines from Python.
 
 mod collect;
+mod early;
 mod lines;
+mod marginals;
 mod materialize;
 mod merge;
 mod page;
@@ -24,6 +26,8 @@ fn main() {
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
+            "early" => early::lines(&path),
+            "marginals" => marginals::lines(&path),
             "merge" => merge::lines(&path),
             "tables" => tables::lines(&path),
             "recover" => recover::lines(&path),
@@ -39,6 +43,13 @@ fn main() {
 
 fn digest(data: &[u8]) -> String {
     Sha256::digest(data)[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A name as text: UTF-8, else GBK, else Latin-1.
+fn name_text(name: &[u8]) -> String {
+    let gbk = || encoding_rs::GBK.decode_without_bom_handling_and_without_replacement(name).map(Into::into);
+    let latin = || name.iter().map(|b| char::from(*b)).collect();
+    std::str::from_utf8(name).ok().map(String::from).or_else(gbk).unwrap_or_else(latin)
 }
 
 /// Per page: resource fonts, the size and hash of the content and its number
@@ -58,10 +69,10 @@ fn objects(path: &str) -> Vec<Value> {
             .map(|(name, font)| {
                 let font = file.resolve(font);
                 let base = font.dict().and_then(|f| file.get(f, "BaseFont"));
-                let base = base.and_then(|b| b.name().map(|b| String::from_utf8_lossy(b).into_owned()));
+                let base = base.and_then(|b| b.name().map(name_text));
                 let map = font.dict().and_then(|f| file.get(f, "ToUnicode"));
                 let map = map.and_then(|m| m.stream().and_then(|s| file.decode(s))).map(|m| digest(&m));
-                json!([String::from_utf8_lossy(name), base, map])
+                json!([name_text(name), base, map])
             })
             .collect();
         fonts.sort_by_key(Value::to_string);

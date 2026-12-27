@@ -38,9 +38,36 @@ pub struct Page {
 
 const INHERITED: [&str; 4] = ["Resources", "MediaBox", "CropBox", "Rotate"];
 
+/// Whether the last `%%EOF` comes after the place of the cross-reference table.
+/// Otherwise the file was cut off, and is read as one without objects.
+fn has_end(data: &[u8]) -> bool {
+    let mut lines = data.rsplit(|b| matches!(b, b'\r' | b'\n')).filter(|line| !line.is_empty()).peekable();
+    let Some(last) = lines.peek().copied() else { return false };
+    let mut before: &[u8] = &[];
+    if let Some(at) = find(last, b"%%EOF") {
+        before = &last[..at];
+        lines.next();
+    } else if [&b"%%EO"[..], b"%%E", b"%%", b"%"].iter().any(|cut| last.trim_ascii_end().ends_with(cut)) {
+        lines.next();
+    } else if !lines.any(|line| line.starts_with(b"%%EOF")) {
+        return false;
+    }
+    let mut line = before.trim_ascii();
+    if line.is_empty() {
+        let Some(above) = lines.find(|line| !line.starts_with(b"%%EOF")) else { return false };
+        line = above.trim_ascii();
+    }
+    let number = line.strip_prefix(b"startxref").unwrap_or(line).trim_ascii();
+    !number.is_empty() && number.iter().all(u8::is_ascii_digit)
+}
+
 impl File {
-    /// `None` if there is no usable page tree or a password is needed.
+    /// `None` if the file's end is missing, there is no page tree or a password
+    /// is needed.
     pub fn open(data: Vec<u8>) -> Option<Self> {
+        if !has_end(&data) {
+            return None;
+        }
         let mut file = File {
             data,
             places: HashMap::new(),
@@ -50,7 +77,7 @@ impl File {
             packed: RefCell::default(),
             pages: Vec::new(),
         };
-        let complete = file.read_tables().is_some() && file.prepare().is_some();
+        let complete = file.read_tables().is_some() && file.prepare().is_some() && !file.pages.is_empty();
         if !complete {
             file.rebuild();
             file.prepare()?;
@@ -79,7 +106,7 @@ impl File {
         let mut pages = Vec::new();
         self.collect_pages(root.raw("Pages")?, &Dict::default(), &mut HashSet::new(), &mut pages, 0);
         self.pages = pages;
-        (!self.pages.is_empty()).then_some(())
+        Some(())
     }
 
     fn collect_pages(

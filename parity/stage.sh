@@ -9,11 +9,15 @@ export stage PY PROGRAMS here
 
 run() { # SIDE OUTPUT-DIR < files: one result per file, or none if it stopped
   export side=$1 dir=$2
+  if [[ $side == python ]]; then
+    # Many files per process, as importing takes longer than most files do.
+    nice xargs -d '\n' -P "${JOBS:-8}" -n "${BATCH:-8}" "$PY" -I "$here/run_stage.py" "$stage" "$dir"
+    return
+  fi
   xargs -d '\n' -P "${JOBS:-8}" -I{} bash -c '
     out=$dir/$(printf %s "$1" | md5sum | cut -c1-12).jsonl
     [[ -f $out ]] && exit 0
-    if [[ $side == python ]]; then command=("$PY" -I "$here/$stage.py"); else command=("$PROGRAMS/parity" "$stage"); fi
-    nice "${command[@]}" "$1" > "$out.new" 2> "$out.log" && mv "$out.new" "$out" || echo "$side stopped: $1"' _ {}
+    nice "$PROGRAMS/parity" "$stage" "$1" > "$out.new" 2> "$out.log" && mv "$out.new" "$out" || echo "$side stopped: $1"' _ {}
 }
 
 for name in "$@"; do

@@ -7,10 +7,11 @@ use pyext::re;
 use super::{figure_caption, forms, labels, usual_height};
 use crate::block::Block;
 use crate::geom::{self, BBox};
-use crate::lanes;
 use crate::layout::Layout;
 use crate::model::{Id, Kind, Line, Lines};
 use crate::source::Source;
+use crate::tables::{detect, visual};
+use crate::{code, lanes};
 
 fn words(text: &str) -> usize {
     re!(r"[A-Za-z]{2,}|[\u3400-\u9fff]").count(text)
@@ -456,4 +457,44 @@ impl<'a> Finder<'a> {
             && (pyext::split_ws(&line.text).count() < 8 || inside >= 0.9 || self.source.form_boxes.iter().any(in_form))
             && !(inside < 0.5 && is_sentence())
     }
+}
+
+/// Finds the figures above captions if the page has any, but not where tables
+/// or code are.
+pub fn supported(source: &mut Source) -> (Vec<Block>, BTreeSet<i64>) {
+    let lines = source.lines();
+    let captions: BTreeSet<i64> =
+        lines.iter().filter(|l| crate::captions::is_caption(&l.text)).map(|l| l.source).collect();
+    let is_figure = |l: &&Line| captions.contains(&l.source) && re!(r"(?i)^\s*(?:figure|fig\.)").is_match(&l.text);
+    if !lines.iter().any(is_figure) {
+        return Default::default();
+    }
+    let labels: Vec<&Line> =
+        lines.iter().copied().filter(|l| re!(r"(?i)^\s*(?:table|tab\.?|表)\s*\d").is_match(&l.text)).collect();
+    let mut tables = Vec::new();
+    let mut seen: Option<Vec<visual::VisualTable>> = None;
+    for table in detect::detect(source, &[], &[]) {
+        let bbox = table.core_or_box();
+        let is_labelled = |l: &&Line| {
+            let gap = (l.bbox[1] - bbox[3]).max(bbox[1] - l.bbox[3]);
+            captions.contains(&l.source)
+                && !table.lines.contains(&l.source)
+                && (0.0..=1.5 * lanes::scale(l, &l.bbox)).contains(&gap)
+                && geom::overlap_x(&l.bbox, &bbox) >= 0.8
+        };
+        if !labels.is_empty() && !table.annotations.is_empty() || detect::has_closed_grid(source, &table, false) {
+            tables.push(bbox);
+        } else if table.angle == 0 && labels.iter().any(is_labelled) {
+            let seen = seen.get_or_insert_with(|| visual::find(&lines, &source.rules, &source.paths, source.size));
+            if seen.iter().any(|t| geom::share_in(&bbox, &t.bbox).min(geom::share_in(&t.bbox, &bbox)) >= 0.9) {
+                tables.push(bbox);
+            }
+        }
+    }
+    let keywords = re!(r"(?im)^\s*(?:\d+\s*[:.]?\s*)?(?:int|float|void|class|def|for|while|if|return|else)\b");
+    let (panels, _) = code::on_panels(source, &[], &BTreeSet::new(), &[]);
+    let (ruled, _) = code::between_rules(source, &[], &BTreeSet::new());
+    let ruled = ruled.into_iter().filter(|b| keywords.count(&b.content) >= 2);
+    let code: Vec<BBox> = panels.into_iter().chain(ruled).map(|b| b.bbox).collect();
+    build(source, &captions, &tables, &code)
 }

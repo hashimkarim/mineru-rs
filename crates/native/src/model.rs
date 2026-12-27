@@ -395,7 +395,7 @@ impl Line {
 
 /// The lines of a page. Lists of lines hold their places in it, so that a
 /// change of a line shows wherever it is listed.
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Lines(Vec<Line>);
 
 pub type Id = usize;

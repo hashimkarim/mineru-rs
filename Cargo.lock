@@ -563,6 +563,7 @@ name = "parity"
 version = "4.5.6"
 dependencies = [
  "docvortex-core",
+ "encoding_rs",
  "native",
  "pdfdoc",
  "pdfobj",

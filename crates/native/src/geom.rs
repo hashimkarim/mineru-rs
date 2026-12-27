@@ -185,3 +185,24 @@ pub fn by_top(a: &BBox, b: &BBox) -> std::cmp::Ordering {
 pub fn order(a: f64, b: f64) -> std::cmp::Ordering {
     a.partial_cmp(&b).unwrap_or(std::cmp::Ordering::Equal)
 }
+
+/// The area of `b` that the other boxes cover.
+pub fn covered_area(b: &BBox, covers: &[BBox]) -> f64 {
+    let common = |c: &BBox| [b[0].max(c[0]), b[1].max(c[1]), b[2].min(c[2]), b[3].min(c[3])];
+    let parts: Vec<BBox> = covers.iter().filter(|c| intersects(b, c)).map(common).collect();
+    let mut edges: Vec<f64> = parts.iter().flat_map(|p| [p[0], p[2]]).collect();
+    edges.sort_by(|a, b| order(*a, *b));
+    edges.dedup();
+    let mut area = 0.0;
+    for edge in edges.windows(2) {
+        let mut spans: Vec<(f64, f64)> =
+            parts.iter().filter(|p| p[0] <= edge[0] && edge[0] < p[2]).map(|p| (p[1], p[3])).collect();
+        spans.sort_by(|a, b| order(a.0, b.0).then(order(a.1, b.1)));
+        let mut end = b[1];
+        for (start, stop) in spans {
+            area += (edge[1] - edge[0]) * (stop - end.max(start)).max(0.0);
+            end = end.max(stop);
+        }
+    }
+    area
+}
