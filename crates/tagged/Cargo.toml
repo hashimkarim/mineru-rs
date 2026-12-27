@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 blocks.workspace = true
+cores.workspace = true
 docvortex-core.workspace = true
 imgops.workspace = true
 native.workspace = true

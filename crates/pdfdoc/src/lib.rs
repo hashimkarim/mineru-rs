@@ -71,6 +71,11 @@ impl Document {
         Ok(Self { pdf, data, file: OnceCell::new(), repairs: RefCell::default() })
     }
 
+    /// The file itself.
+    pub fn data(&self) -> &Arc<[u8]> {
+        &self.data
+    }
+
     pub fn page_count(&self) -> usize {
         self.pdf.page_count()
     }

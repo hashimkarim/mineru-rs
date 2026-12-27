@@ -9,8 +9,8 @@ from loguru import logger
 
 logging.disable(logging.CRITICAL)
 logger.remove()
-MARKER = ("node_id", "logical_id", "order", "members", "visual_parent", "inferred_visual_parent", "link_target",
-          "component_node_id", "component_node_ids")
+MARKER = ("node_id", "logical_id", "visual_parent", "inferred_visual_parent")
+OWN = ("members", "link_target")
 
 
 def spans(content):
@@ -22,7 +22,7 @@ def spans(content):
     return [drop(s) for s in content]
 
 
-def show(b):
+def show(b, is_final=False):
     out = {"type": b["type"], "bbox": b.get("bbox"), "content": spans(b.get("content", "")), "angle": b.get("angle", 0)}
     for key in ("level", "guess_lang", "sub_type"):
         if b.get(key) is not None:
@@ -34,7 +34,9 @@ def show(b):
     if b.get("image_base64"):
         out["image"] = hashlib.sha256(b["image_base64"].encode()).hexdigest()[:16]
     if marker := b.get("_pdf_structure"):
-        out["marker"] = {k: marker[k] for k in MARKER if k in marker}
+        out["marker"] = {k: marker[k] for k in (MARKER if is_final else MARKER + OWN) if k in marker}
+        if parts := marker.get("component_node_ids") or [x for x in [marker.get("component_node_id")] if x]:
+            out["marker"]["component_node_ids"] = parts
     return out
 
 
@@ -62,7 +64,7 @@ def main(path):
     model = PdfModel()
     pages = model.predict(document, collect_layout_diagnostics=True)
     for i, (blocks, risk) in enumerate(zip(pages, model.layout_page_assessments, strict=True)):
-        print(json.dumps({"file": path, "final": i, "blocks": [show(b) for b in blocks], "points": risk.risk_points},
+        print(json.dumps({"file": path, "final": i, "blocks": [show(b, True) for b in blocks], "points": risk.risk_points},
                          ensure_ascii=False))
 
 

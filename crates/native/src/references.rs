@@ -64,7 +64,7 @@ fn middle_x(line: &Line) -> f64 {
     geom::center_x(&line.bbox)
 }
 
-fn is_heading(text: &str) -> bool {
+pub fn is_heading(text: &str) -> bool {
     let text = re!(r"\s+").sub("", text);
     let text = text.trim_end_matches([':', '：']).trim_matches(|c| "[]［］【】()（）".contains(c));
     re!(r"(?i)^(?:references|bibliography|参考文献(?:[（(]references[）)])?)\Z").is_match(text)

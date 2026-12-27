@@ -150,6 +150,13 @@ pub fn select(sources: &mut [Source], images: &[Vec<ImageInfo>], has_links: &[bo
     }
 }
 
+/// Takes the bands out that [`idle_backdrops`] finds.
+pub fn drop_idle_backdrops(source: &Source, images: &mut Vec<ImageInfo>) {
+    let idle = idle_backdrops(source, images, &BoxMap::default());
+    let mut at = 0..;
+    images.retain(|_| !idle.contains(&at.next().unwrap_or_default()));
+}
+
 /// Pale bands behind several panels, with hardly any text of their own.
 fn idle_backdrops(source: &Source, images: &[ImageInfo], placements: &BoxMap<BBox>) -> Vec<usize> {
     let is_backdrop = |i: &ImageInfo| i.quiet_backdrop && !placements.contains(&i.bbox) && i.inner.is_empty();

@@ -235,7 +235,7 @@ impl Assembler<'_> {
     fn piece(&mut self, id: NodeId, kind: Kind, spans: Vec<Span>, members: Vec<Arc<Object>>) -> Kept<Option<Tagged>> {
         let node = self.node(id);
         let is_replaced = node.actual_text.is_some();
-        let content = if is_replaced { spans.clone() } else { super::spans::fold(&spans) };
+        let content = if is_replaced { spans.clone() } else { super::spans::fold(&spans)? };
         let bbox = page::hull(&members).and_then(|b| page::normalized(&b, self.page.size));
         let bbox = bbox.filter(|_| node.role == "P");
         let rows = if bbox.is_some() { lines::lines(&members) } else { Vec::new() };

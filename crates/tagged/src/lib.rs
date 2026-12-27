@@ -3,6 +3,7 @@
 //! structure leaves out goes the way of all other PDFs. The port of
 //! DocVortex's `tagged.py` and the modules around it.
 
+mod analysis;
 mod assemble;
 pub mod captions;
 pub mod frames;
@@ -13,4 +14,5 @@ pub mod page;
 pub mod tree;
 pub mod visible;
 
+pub use analysis::{Found, analyze};
 pub use assemble::{Assembled, Assembler, Tagged};

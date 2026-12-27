@@ -463,7 +463,7 @@ pub fn prepare(
         footnotes::classify_correspondence(source);
     }
     // Of a page with its forms opened it is not known how much is drawn.
-    let mut risk = Evidence::new(source, source.drawings.filter(|_| setting.opened.is_empty()));
+    let mut risk = Evidence::new(source, source.drawings.filter(|_| setting.opened.is_empty()), &Vec::new());
     let mut keeps_roles = false;
     let (mut parts, ids) = take_parts(source, links, setting, &mut keeps_roles, &mut risk);
     for id in &ids {

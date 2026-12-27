@@ -12,6 +12,7 @@ mod program;
 mod proof;
 mod roles;
 mod spatial;
+mod structured;
 mod tables;
 mod vectors;
 
@@ -21,6 +22,7 @@ use blocks::span::Span;
 pub use evidence::{Evidence, Summary, forget_repeated};
 pub use grouping::{Item, are_stacked};
 pub use proof::{Drawings, Proof};
+pub use structured::{Drawn, structured};
 
 use crate::geom::{self, BBox, Size};
 use crate::tables::annotations;

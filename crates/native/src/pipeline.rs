@@ -156,7 +156,8 @@ pub struct PageBlocks {
 }
 
 /// The blocks of all pages. `with_header` are pages where a header says
-/// that references continue.
+/// that references continue. What shows the risk still has the banners that
+/// repeat, see [`risk::forget_repeated`].
 pub fn analyze(
     mut sources: Sources,
     with_header: &[usize],
@@ -193,6 +194,5 @@ pub fn analyze(
         inline::apply(&mut blocks, evidence, &prepared.scripts, prepared.page.size);
         out.push(PageBlocks { size: prepared.page.size, blocks, risk: prepared.risk });
     }
-    risk::forget_repeated(out.iter_mut().map(|page| &mut page.risk));
     out
 }

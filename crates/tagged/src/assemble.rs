@@ -304,7 +304,7 @@ impl<'a> Assembler<'a> {
                 let role = &*self.node(*child).role;
                 if matches!(role, "Figure" | "Table" | "L") {
                     if !spans.is_empty() {
-                        let text = Content::Spans(spans::fold(&std::mem::take(&mut spans)));
+                        let text = Content::Spans(spans::fold(&std::mem::take(&mut spans))?);
                         items.push(self.block(item, Kind::Text, text)?);
                     }
                     if role == "L" {
@@ -325,7 +325,7 @@ impl<'a> Assembler<'a> {
                 spans.extend(new);
             }
             if !spans.is_empty() {
-                items.push(self.block(item, Kind::Text, Content::Spans(spans::fold(&spans)))?);
+                items.push(self.block(item, Kind::Text, Content::Spans(spans::fold(&spans)?))?);
             }
         }
         if !items.is_empty() {
@@ -381,7 +381,7 @@ impl<'a> Assembler<'a> {
                 if self.node(child).role != "Caption" || self.objects(child)?.is_empty() {
                     continue;
                 }
-                let spans = spans::fold(&self.spans(child)?);
+                let spans = spans::fold(&self.spans(child)?)?;
                 let mut caption = self.block(child, kind, Content::Spans(spans))?;
                 caption.structure().parent = Some(node.name.clone());
                 out.push(caption);

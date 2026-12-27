@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use blocks::block::{Block, Kind as BlockKind};
+use blocks::block::{Block, Content, Kind as BlockKind};
 use pdfdoc::paths::PathInfo;
 use pyext::re;
 
@@ -67,6 +67,8 @@ pub struct Evidence {
     /// Lines that steer a program, in shares of the page.
     pub controls: Vec<BBox>,
     pub drawings: Option<Summary>,
+    /// Characters that need not be in a block.
+    pub suppressed: Glyphs,
 }
 
 /// The place of a banner at the top or bottom of a page, in hundredths.
@@ -97,9 +99,18 @@ fn are_adjacent(first: &BBox, second: &BBox) -> bool {
     0.35 * height <= step && step <= 2.5 * height && geom::overlap_x(first, second) >= 0.4
 }
 
+/// The characters of a block and those in it.
+fn glyphs_of(block: &Block) -> Glyphs {
+    match &block.content {
+        Content::Blocks(children) => glyphs::merge(children.iter().map(glyphs_of).chain([block.hints.glyphs.clone()])),
+        _ => block.hints.glyphs.clone(),
+    }
+}
+
 impl Evidence {
     /// Notes the body text of a page and what looks like a table to a reader.
-    pub fn new(source: &Source, drawings: Option<Summary>) -> Self {
+    /// `known` is text that surely belongs to the body.
+    pub fn new(source: &Source, drawings: Option<Summary>, known: &Glyphs) -> Self {
         let size = source.size;
         let mut out = Self { size, drawings, ..Self::default() };
         let all = source.lines();
@@ -114,11 +125,12 @@ impl Evidence {
                 continue;
             }
             let glyphs = glyphs::of_chars(line.chars.iter().map(|c| &**c));
-            if glyphs::count(&glyphs) < 8 {
-                continue;
-            }
-            let words = re!(r"[^\W\d_]+").find_all(&line.text);
-            if words.len() < 2 && !words.iter().any(|w| pyext::len(w) >= 6 && !w.is_ascii()) {
+            let is_body = || {
+                let words = re!(r"[^\W\d_]+").find_all(&line.text);
+                glyphs::count(&glyphs) >= 8
+                    && (words.len() >= 2 || words.iter().any(|w| pyext::len(w) >= 6 && !w.is_ascii()))
+            };
+            if glyphs.is_empty() || !glyphs::overlap(&glyphs, known) && !is_body() {
                 continue;
             }
             body.push(id);
@@ -130,6 +142,14 @@ impl Evidence {
         }
         out.tables = visual::find(&all, &source.rules, &source.paths, size);
         out
+    }
+
+    /// Adds what the rest of the page shows to what its structure does.
+    pub fn extend(&mut self, rest: Self) {
+        self.visuals.extend(rest.visuals);
+        rest.banners.into_iter().for_each(|(key, banner)| self.set_banner(key, banner));
+        self.tables.extend(rest.tables);
+        self.controls.extend(rest.controls);
     }
 
     fn add(&mut self, origin: Origin, boxes: impl IntoIterator<Item = BBox>) {
@@ -206,18 +226,18 @@ impl Evidence {
             return false;
         }
         let (mut handled, mut twice) = (Glyphs::new(), Glyphs::new());
-        let mut owners: Vec<(&Glyphs, BBox)> = Vec::new();
+        let mut owners: Vec<(Glyphs, BBox)> = Vec::new();
         let mut has_output = false;
         for block in blocks {
             let Some(b) = self.place(block) else { continue };
             has_output = true;
-            let members = &block.hints.glyphs;
+            let members = glyphs_of(block);
             if members.is_empty() {
                 continue;
             }
-            if glyphs::overlap(&handled, members) {
+            if glyphs::overlap(&handled, &members) {
                 for (seen, bounds) in &owners {
-                    let shared = glyphs::common(members, seen);
+                    let shared = glyphs::common(&members, seen);
                     if !shared.is_empty() && geom::share_in(bounds, &b) < 0.99 && geom::share_in(&b, bounds) < 0.99 {
                         twice = glyphs::merge([twice, shared]);
                     }
@@ -226,6 +246,7 @@ impl Evidence {
             handled = glyphs::merge([handled, members.clone()]);
             owners.push((members, b));
         }
+        handled = glyphs::merge([handled, self.suppressed.clone()]);
         let mut lanes: HashMap<(i32, Option<usize>), Vec<&SourceRow>> = HashMap::new();
         let columns = |angle: i32| self.columns.get(&angle).map_or(&[][..], Vec::as_slice);
         for row in &self.rows {

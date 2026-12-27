@@ -154,7 +154,7 @@ impl Assembler<'_> {
                 shown.iter().copied().filter(|i| (cell.row..cell.row + cell.rows).contains(i)).collect();
             let Some(first) = covered.first() else { continue };
             let node = self.node(cell.node);
-            let content = spans::html(&spans::fold(&self.spans(cell.node)?));
+            let content = spans::html(&spans::fold(&self.spans(cell.node)?)?);
             let scope = node.attributes.scope.filter(|_| node.role == "TH");
             let scope = scope.map(|scope| format!(r#" scope="{scope}""#)).unwrap_or_default();
             let tag = node.role.to_ascii_lowercase();

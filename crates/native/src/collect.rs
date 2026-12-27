@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use blocks::block::Picture;
-use pdfdoc::Document;
 use pdfdoc::images::ImageInfo;
+use pdfdoc::{Document, NativePage};
 
 use crate::evidence::{self, GrayPage, LinkLine, SpacingLine, StyleLine};
 use crate::geom::{self, BBox};
@@ -51,6 +51,26 @@ fn gray_page(document: &Document, index: usize) -> Option<GrayPage> {
     Some(GrayPage { scale, width: image.width, height: image.height, pixels: imgops::rgb_to_l(&image.rgb) })
 }
 
+/// What a page consists of.
+pub struct Contents {
+    /// Without its text.
+    pub page: NativePage,
+    pub chars: Vec<Arc<Char>>,
+    /// Characters whose Unicode value the file does not give.
+    unmapped: Vec<usize>,
+}
+
+impl Contents {
+    pub fn read(document: &Document, index: usize) -> pdfium::Result<Self> {
+        let mut page = document.read_page(index)?;
+        let (chars, unmapped) = match page.text.take() {
+            Some(text) => (chars_of(text.snapshot), text.unmapped),
+            None => Default::default(),
+        };
+        Ok(Self { page, chars, unmapped })
+    }
+}
+
 /// `transcriber` reads lines from the picture of the page if the file does
 /// not say which characters they hold.
 pub fn read_page(
@@ -58,10 +78,20 @@ pub fn read_page(
     index: usize,
     transcriber: Option<&dyn Transcriber>,
 ) -> pdfium::Result<PageInput> {
-    let mut page = document.read_page(index)?;
+    prepare(Contents::read(document, index)?, document, index, transcriber, true)
+}
+
+/// Finds the lines of a page. `sees_weight` also draws the page, to tell bold
+/// text by its ink.
+pub fn prepare(
+    contents: Contents,
+    document: &Document,
+    index: usize,
+    transcriber: Option<&dyn Transcriber>,
+    sees_weight: bool,
+) -> pdfium::Result<PageInput> {
+    let Contents { page, mut chars, unmapped } = contents;
     let (size, turn) = (page.size, page.rotation);
-    let unmapped = page.text.as_mut().map(|text| std::mem::take(&mut text.unmapped)).unwrap_or_default();
-    let mut chars = page.text.map(|text| chars_of(text.snapshot)).unwrap_or_default();
     let drawings = Some(Summary::new(page.lines.len(), &page.paths));
     lines::drop_slanted(&mut chars, turn);
     let mut runs = lines::build(&chars, size, turn);
@@ -80,7 +110,9 @@ pub fn read_page(
     let (runs, ornaments) = lines::split_ornaments(runs, size);
     rules.extend(ornaments);
     let mut styles = evidence::styles(&runs, &rules);
-    styles.extend(evidence::styles_by_ink(&runs, || gray_page(document, index)));
+    if sees_weight {
+        styles.extend(evidence::styles_by_ink(&runs, || gray_page(document, index)));
+    }
     let links = evidence::links(&runs, &page.links);
     let source = Source {
         size,

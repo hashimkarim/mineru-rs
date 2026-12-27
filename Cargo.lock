@@ -1164,6 +1164,7 @@ name = "tagged"
 version = "4.5.6"
 dependencies = [
  "blocks",
+ "cores",
  "docvortex-core",
  "imgops",
  "native",

@@ -7,9 +7,10 @@ use blocks::span::{self, Span, Styles, plain};
 use native::geom;
 use native::lines::sanitize;
 use native::model::{Char, FORCE_BOLD, ITALIC};
+use pdfdoc::links::{self, Allow};
 use pyext::re;
 
-use super::{Assembler, Instance, Kept};
+use super::{Assembler, Instance, Kept, Rejected};
 use crate::lines::ink;
 use crate::math::{Math, strip_delimiters};
 use crate::page::Object;
@@ -26,12 +27,21 @@ fn styles(c: &Char) -> Styles {
     styles
 }
 
+/// Whether links in the text may lead where they do.
+fn has_safe_links(spans: &[Span]) -> bool {
+    let allow = Allow { ftp: true, relative: true, fragment: true, root_relative: false };
+    spans.iter().all(|span| !matches!(span, Span::Link { url, .. } if links::sanitize(url, allow).is_none()))
+}
+
 /// Text on several lines as one, with words that a line's end broke whole.
-pub fn fold(spans: &[Span]) -> Vec<Span> {
+pub fn fold(spans: &[Span]) -> Kept<Vec<Span>> {
     let mut out = Vec::new();
     if let [Span::Text { content, styles }] = spans {
         span::push_text(&mut out, &blocks::text::lines(pyext::split_lines(content)), *styles);
-        return out;
+        return Ok(out);
+    }
+    if !has_safe_links(spans) {
+        return Err(Rejected);
     }
     let text = plain(spans);
     let mut at = 0;
@@ -51,7 +61,7 @@ pub fn fold(spans: &[Span]) -> Vec<Span> {
         }
         span::extend(&mut out, part);
     }
-    out
+    Ok(out)
 }
 
 /// Whether an object is nothing but a mark that ends the text of the one

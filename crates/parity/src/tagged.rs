@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use blocks::block::{Block, Content};
+use native::risk::{self, Proof};
 use pdfdoc::Document;
 use serde_json::{Value, json};
 use tagged::page::{Kind, Page};
@@ -92,5 +93,15 @@ pub fn lines(path: &str) -> Vec<Value> {
             "released": sorted(&found.released), "flattened": sorted(&found.flattened),
         })
     };
-    (0..document.page_count()).map(first).collect()
+    let mut lines: Vec<Value> = (0..document.page_count()).map(first).collect();
+    let Ok(pages) = tagged::analyze(&document, &tree, None) else { return lines };
+    lines.extend(pages.into_iter().enumerate().map(|(index, page)| {
+        let proof = Proof::new(page.size, index, &document);
+        let points = risk::assess(&page.blocks, Some((&page.risk, &proof))).points;
+        json!({
+            "file": path, "final": index, "points": points,
+            "blocks": page.blocks.iter().map(show_block).collect::<Vec<_>>(),
+        })
+    }));
+    lines
 }
