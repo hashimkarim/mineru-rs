@@ -1,0 +1,12 @@
+[package]
+name = "ftfy"
+description = "ftfy 6.3.1's fix_text: repairs text that was decoded with the wrong encoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+regex.workspace = true
+soup.workspace = true
+unicode-normalization.workspace = true

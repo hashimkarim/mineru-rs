@@ -12,6 +12,7 @@ mod lines;
 mod marginals;
 mod materialize;
 mod merge;
+mod mfr;
 mod native;
 mod page;
 mod pages;
@@ -51,6 +52,8 @@ fn main() {
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
             "repair" => pages::repaired(&path),
+            "mfr" => mfr::lines(&path),
+            "latex" => mfr::repairs(&path),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),
             "flash" => finals::flash(&path),

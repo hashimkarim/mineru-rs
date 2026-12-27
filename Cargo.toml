@@ -20,6 +20,7 @@ docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
 encoding_rs = "0.8"
 fancy-regex = "0.16"
 flate2 = "1"
+ftfy = { path = "crates/ftfy" }
 imgops = { path = "crates/imgops" }
 libc = "0.2"
 libwebp-sys = "0.14"
@@ -34,6 +35,7 @@ png = "0.18"
 pyext = { path = "crates/pyext" }
 sha2 = "0.10"
 smol_str = "0.3"
+regex = "1"
 render = { path = "crates/render" }
 soup = { path = "crates/soup" }
 xml = { path = "crates/xml" }
@@ -42,6 +44,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
 vision = { path = "crates/vision" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "thin"

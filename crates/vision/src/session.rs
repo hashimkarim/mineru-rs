@@ -1,15 +1,17 @@
 //! ONNX Runtime sessions with the options the reference uses.
 
 use std::cell::Cell;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ort::environment::Environment;
 use ort::ep::CPU;
+use ort::memory::{AllocationDevice, Allocator, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::builder::GraphOptimizationLevel;
-use ort::session::{OutputSelector, RunOptions, Session as OrtSession};
-use ort::value::TensorRef;
+use ort::session::{IoBinding, OutputSelector, RunOptions, Session as OrtSession};
+use ort::value::{Tensor as OrtTensor, TensorRef};
 
 use crate::Result;
 
@@ -65,6 +67,19 @@ enum Output {
     I64(Tensor<i64>),
 }
 
+impl Output {
+    fn copy(value: &ort::value::DynValue) -> Result<Self> {
+        Ok(if let Ok((shape, data)) = value.try_extract_tensor::<f32>() {
+            Output::F32(tensor(shape, data))
+        } else if let Ok((shape, data)) = value.try_extract_tensor::<i32>() {
+            Output::I64(tensor(shape, &data.iter().copied().map(i64::from).collect::<Vec<_>>()))
+        } else {
+            let (shape, data) = value.try_extract_tensor::<i64>()?;
+            Output::I64(tensor(shape, data))
+        })
+    }
+}
+
 impl Outputs {
     fn take(&mut self, i: usize) -> Output {
         std::mem::replace(&mut self.0[i], Output::I64(Tensor::zeros(&[0])))
@@ -92,6 +107,8 @@ impl Outputs {
 
 enum Source {
     File(PathBuf),
+    /// A file in an archive whose weights are next to the archive.
+    Packed(PathBuf, &'static str),
     /// Part of the program.
     Built(&'static [u8]),
 }
@@ -223,6 +240,15 @@ pub fn prepare() {
     }
 }
 
+/// A file of a ZIP archive.
+pub fn unpack(archive: &Path, name: &str) -> Result<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
+    let mut file = archive.by_name(name)?;
+    let mut out = Vec::with_capacity(file.size() as usize);
+    file.read_to_end(&mut out)?;
+    Ok(out)
+}
+
 impl Instance {
     fn load(model: &Source, reduced: Option<Reduced>, threads: usize) -> Result<Instance> {
         // a process has one environment
@@ -245,7 +271,14 @@ impl Instance {
                 .map_err(ort::Error::<()>::from)?
                 .with_optimization_level(GraphOptimizationLevel::All)
                 .map_err(ort::Error::<()>::from)?;
+            if let Source::Packed(archive, _) = model {
+                let folder = archive.parent().unwrap_or(Path::new(".")).to_string_lossy();
+                builder = builder
+                    .with_config_entry("session.model_external_initializers_file_folder_path", folder)
+                    .map_err(ort::Error::<()>::from)?;
+            }
             Ok(match (model, reduced) {
+                (Source::Packed(archive, name), _) => builder.commit_from_memory(&unpack(archive, name)?)?,
                 (Source::Built(model), _) => builder.commit_from_memory(model)?,
                 (Source::File(path), None) => builder.commit_from_file(path)?,
                 (Source::File(path), Some(reduced)) => {
@@ -256,7 +289,7 @@ impl Instance {
             })
         })()
         .map_err(|e: crate::Error| match model {
-            Source::File(path) => format!("{}: {e}", path.display()),
+            Source::File(path) | Source::Packed(path, _) => format!("{}: {e}", path.display()),
             Source::Built(_) => format!("a model in the program: {e}"),
         })?;
         Ok(Instance { session, threads })
@@ -267,6 +300,11 @@ impl Session {
     /// Loads the first copy at once, so that a missing model is known early.
     pub fn open(path: &Path) -> Result<Session> {
         Self::load(Source::File(path.into()), None)
+    }
+
+    /// A model in a ZIP archive that has its weights next to it.
+    pub fn packed(archive: &Path, name: &'static str) -> Result<Session> {
+        Self::load(Source::Packed(archive.into(), name), None)
     }
 
     /// A model that is part of the program.
@@ -314,19 +352,112 @@ impl Session {
             None => instance.session.run(feed)?,
             Some(_) => instance.session.run_with_options(feed, &reduced)?,
         };
-        let mut out = Vec::with_capacity(outputs.len());
-        for (_, value) in outputs.iter() {
-            out.push(if let Ok((shape, data)) = value.try_extract_tensor::<f32>() {
-                Output::F32(tensor(shape, data))
-            } else if let Ok((shape, data)) = value.try_extract_tensor::<i32>() {
-                Output::I64(tensor(shape, &data.iter().copied().map(i64::from).collect::<Vec<_>>()))
-            } else {
-                let (shape, data) = value.try_extract_tensor::<i64>()?;
-                Output::I64(tensor(shape, data))
-            });
-        }
+        let out = outputs.iter().map(|(_, value)| Output::copy(&value)).collect::<Result<_>>()?;
         drop(outputs);
         self.idle.lock().unwrap_or_else(PoisonError::into_inner).push(instance);
         Ok(Outputs(out))
+    }
+}
+
+/// A copy of a model that runs many times and changes some tensors in place.
+pub struct Bound<'s> {
+    owner: &'s Session,
+    instance: Option<Instance>,
+    binding: IoBinding,
+    fixed: Vec<(String, OrtTensor<f32>)>,
+    /// Inputs that are also outputs, with both names.
+    kept: Vec<([String; 2], OrtTensor<f32>)>,
+    results: Vec<&'static str>,
+}
+
+fn owned<T: ort::value::PrimitiveTensorElementType + std::fmt::Debug + Copy + 'static>(
+    tensor: Tensor<T>,
+) -> Result<OrtTensor<T>> {
+    Ok(OrtTensor::from_array((tensor.shape, tensor.data))?)
+}
+
+impl<'s> Bound<'s> {
+    /// `fixed` are inputs that stay as they are, `kept` those that the model
+    /// changes, `results` the names of the outputs to return.
+    pub fn new(
+        owner: &'s Session,
+        fixed: Vec<(String, Tensor<f32>)>,
+        kept: Vec<([String; 2], Tensor<f32>)>,
+        results: &[&'static str],
+    ) -> Result<Self> {
+        let instance = owner.instance()?;
+        let mut out = Self {
+            binding: instance.session.create_binding()?,
+            owner,
+            instance: Some(instance),
+            fixed: fixed.into_iter().map(|(name, t)| Ok((name, owned(t)?))).collect::<Result<_>>()?,
+            kept: Vec::new(),
+            results: results.to_vec(),
+        };
+        out.keep(kept)?;
+        Ok(out)
+    }
+
+    fn session(&mut self) -> &mut OrtSession {
+        &mut self.instance.as_mut().expect("it is there until the end").session
+    }
+
+    fn keep(&mut self, kept: Vec<([String; 2], Tensor<f32>)>) -> Result<()> {
+        // outputs must be memory that ONNX Runtime allocated
+        let place = MemoryInfo::new(AllocationDevice::CPU, 0, AllocatorType::Device, MemoryType::Default)?;
+        let allocator = Allocator::new(self.session(), place)?;
+        self.kept.clear();
+        for (names, tensor) in kept {
+            let mut value = OrtTensor::<f32>::new(&allocator, tensor.shape)?;
+            value.extract_tensor_mut().1.copy_from_slice(&tensor.data);
+            self.kept.push((names, value));
+        }
+        self.bind()
+    }
+
+    fn bind(&mut self) -> Result<()> {
+        self.binding.clear();
+        for (name, value) in &self.fixed {
+            self.binding.bind_input(name.as_str(), value)?;
+        }
+        for ([input, output], value) in &mut self.kept {
+            self.binding.bind_input(input.as_str(), value)?;
+            self.binding.bind_output(output.as_str(), value)?;
+        }
+        let place = MemoryInfo::new(AllocationDevice::CPU, 0, AllocatorType::Device, MemoryType::CPUOutput)?;
+        for name in &self.results {
+            self.binding.bind_output_to_device(*name, &place)?;
+        }
+        Ok(())
+    }
+
+    /// Replaces the tensors.
+    pub fn change(&mut self, new: impl Fn(&str, &[usize], &[f32]) -> Tensor<f32>) -> Result<()> {
+        let make = |name: &str, value: &OrtTensor<f32>| {
+            let (shape, data) = value.extract_tensor();
+            new(name, &shape.iter().map(|d| *d as usize).collect::<Vec<_>>(), data)
+        };
+        let kept = self.kept.iter().map(|(names, value)| (names.clone(), make(&names[0], value))).collect();
+        self.binding.clear();
+        for (name, value) in &mut self.fixed {
+            *value = owned(make(name, value))?;
+        }
+        self.keep(kept)
+    }
+
+    pub fn run(&mut self, inputs: &[(&str, &Tensor<i64>)]) -> Result<Outputs> {
+        for (name, value) in inputs {
+            self.binding.bind_input(*name, &owned((*value).clone())?)?;
+        }
+        let instance = self.instance.as_mut().expect("it is there until the end");
+        let outputs = instance.session.run_binding(&self.binding)?;
+        let out = self.results.iter().map(|name| Output::copy(&outputs[*name])).collect::<Result<_>>()?;
+        Ok(Outputs(out))
+    }
+}
+
+impl Drop for Bound<'_> {
+    fn drop(&mut self) {
+        self.owner.idle.lock().unwrap_or_else(PoisonError::into_inner).extend(self.instance.take());
     }
 }

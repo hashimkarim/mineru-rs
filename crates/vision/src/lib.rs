@@ -2,6 +2,7 @@
 //! language of code. They run on the processor with ONNX Runtime.
 
 pub mod detect;
+pub mod formula;
 pub mod language;
 pub mod layout;
 pub mod sample;
@@ -9,7 +10,7 @@ mod session;
 pub mod shapes;
 pub mod text;
 
-pub use session::{Input, Outputs, Session, Tensor, prepare, spread, with_threads};
+pub use session::{Bound, Input, Outputs, Session, Tensor, prepare, spread, with_threads};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;

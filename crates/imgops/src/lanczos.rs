@@ -105,8 +105,9 @@ wide!(u16, |sum: f64| {
 });
 
 /// For each new pixel the first old one it is made of, and their weights.
-fn weights<T: Sample>(old: usize, new: usize, filter: Filter) -> Vec<(usize, Vec<T::Weight>)> {
-    let scale = old as f64 / new as f64;
+/// `span` is how much of the old pixels to use.
+fn weights<T: Sample>(old: usize, span: f64, new: usize, filter: Filter) -> Vec<(usize, Vec<T::Weight>)> {
+    let scale = span / new as f64;
     let stretch = scale.max(1.0);
     let support = filter.support() * stretch;
     let shrink = 1.0 / stretch;
@@ -124,8 +125,8 @@ fn weights<T: Sample>(old: usize, new: usize, filter: Filter) -> Vec<(usize, Vec
     (0..new).map(one).collect()
 }
 
-fn resize_width<T: Sample>(image: &Image<T>, w: usize, filter: Filter) -> Image<T> {
-    let columns = weights::<T>(image.w, w, filter);
+fn resize_width<T: Sample>(image: &Image<T>, span: f64, w: usize, filter: Filter) -> Image<T> {
+    let columns = weights::<T>(image.w, span, w, filter);
     let mut out = Image::new(w, image.h, T::ZERO);
     for y in 0..image.h {
         let row = image.row(y);
@@ -136,9 +137,9 @@ fn resize_width<T: Sample>(image: &Image<T>, w: usize, filter: Filter) -> Image<
     out
 }
 
-fn resize_height<T: Sample>(image: &Image<T>, h: usize, filter: Filter) -> Image<T> {
+fn resize_height<T: Sample>(image: &Image<T>, span: f64, h: usize, filter: Filter) -> Image<T> {
     let mut out = Image::new(image.w, h, T::ZERO);
-    for (y, (first, parts)) in weights::<T>(image.h, h, filter).iter().enumerate() {
+    for (y, (first, parts)) in weights::<T>(image.h, span, h, filter).iter().enumerate() {
         for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
             *pixel = T::mix(image.data[first * image.w + x..].iter().step_by(image.w), parts);
         }
@@ -153,14 +154,65 @@ pub fn resize_lanczos<T: Sample>(image: &Image<T>, w: usize, h: usize) -> Image<
 
 /// `image.resize((w, h), filter)`
 pub fn resize<T: Sample>(image: &Image<T>, w: usize, h: usize, filter: Filter) -> Image<T> {
-    match (w == image.w, h == image.h) {
+    resize_part(image, (image.w as f64, image.h as f64), (w, h), filter)
+}
+
+/// Resizes the part of an image from the top left corner to this place.
+fn resize_part<T: Sample>(image: &Image<T>, part: (f64, f64), (w, h): (usize, usize), filter: Filter) -> Image<T> {
+    let is_same = |old: usize, part: f64, new: usize| new == old && part == new as f64;
+    match (is_same(image.w, part.0, w), is_same(image.h, part.1, h)) {
         (true, true) => image.clone(),
-        (false, true) => resize_width(image, w, filter),
-        (true, false) => resize_height(image, h, filter),
+        (false, true) => resize_width(image, part.0, w, filter),
+        (true, false) => resize_height(image, part.1, h, filter),
         // Pillow starts with the height if it shrinks by more than twice as much.
         _ if h < image.h && image.h as i64 - h as i64 > 2 * (image.w as i64 - w as i64) => {
-            resize_width(&resize_height(image, h, filter), w, filter)
+            resize_width(&resize_height(image, part.1, h, filter), part.0, w, filter)
         }
-        _ => resize_height(&resize_width(image, w, filter), h, filter),
+        _ => resize_height(&resize_width(image, part.0, w, filter), part.1, h, filter),
     }
+}
+
+/// `image.reduce((fx, fy))`: means of blocks of pixels.
+fn reduce<const N: usize>(image: &Image<[u8; N]>, fx: usize, fy: usize) -> Image<[u8; N]> {
+    let (w, h) = (image.w.div_ceil(fx), image.h.div_ceil(fy));
+    let mean = |x: usize, y: usize| {
+        let (x0, x1) = (x * fx, (x * fx + fx).min(image.w));
+        let rows = y * fy..(y * fy + fy).min(image.h);
+        let n = ((x1 - x0) * rows.len()) as u32;
+        let mut sums = [n / 2; N];
+        for row in rows {
+            for pixel in &image.row(row)[x0..x1] {
+                sums.iter_mut().zip(pixel).for_each(|(sum, v)| *sum += u32::from(*v));
+            }
+        }
+        let part = (4_294_967_296_f32 / (256 * n) as f32) as u32;
+        sums.map(|sum| (sum.wrapping_mul(part) >> 24) as u8)
+    };
+    Image::from_vec(w, h, (0..w * h).map(|i| mean(i % w, i / w)).collect())
+}
+
+/// `image.thumbnail((w, h))`: shrinks an image so that it fits.
+pub fn thumbnail<const N: usize>(image: &Image<[u8; N]>, w: usize, h: usize) -> Image<[u8; N]> {
+    if w >= image.w && h >= image.h {
+        return image.clone();
+    }
+    let (fw, fh) = (w as f64, h as f64);
+    let aspect = image.w as f64 / image.h as f64;
+    let nearest = |v: f64, off: &dyn Fn(f64) -> f64| {
+        let best = if off(v.ceil()) < off(v.floor()) { v.ceil() } else { v.floor() };
+        best.max(1.0) as usize
+    };
+    let (w, h) = if fw / fh >= aspect {
+        (nearest(fh * aspect, &|n| (aspect - n / fh).abs()), h)
+    } else {
+        (w, nearest(fw / aspect, &|n| if n == 0.0 { 0.0 } else { (aspect - fw / n).abs() }))
+    };
+    // Much smaller images are made in two steps.
+    let factor = |old: usize, new: usize| ((old as f64 / new as f64 / 2.0) as usize).max(1);
+    let (fx, fy) = (factor(image.w, w), factor(image.h, h));
+    if fx == 1 && fy == 1 {
+        return resize(image, w, h, Filter::Bicubic);
+    }
+    let part = |old: usize, f: usize| f64::from((old as f64 / f as f64) as f32);
+    resize_part(&reduce(image, fx, fy), (part(image.w, fx), part(image.h, fy)), (w, h), Filter::Bicubic)
 }
