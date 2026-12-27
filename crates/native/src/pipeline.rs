@@ -17,7 +17,7 @@ use crate::prepared::{Expansion, Prepared, Setting, prepare};
 use crate::source::Source;
 use crate::tables::build::trailing_grid;
 use crate::titles::{Body, Styles};
-use crate::{forms, marginals, noise, paragraphs, rasters, references, titles};
+use crate::{forms, inline, marginals, noise, paragraphs, rasters, references, titles};
 
 /// What the lines of a page say about parts of their text.
 #[derive(Default)]
@@ -134,13 +134,15 @@ fn classify(pages: &mut [Page]) -> Profiles {
     Profiles { body, by_font, styles }
 }
 
-/// Looks at pages just before their blocks are made.
+/// Looks at pages just before their blocks are made, and at the blocks before their text gets its styles.
 pub trait Watch {
     fn page(&mut self, prepared: &Prepared, evidence: &Evidence, profiles: &Profiles);
+    fn blocks(&mut self, blocks: &[Output]);
 }
 
 impl Watch for () {
     fn page(&mut self, _: &Prepared, _: &Evidence, _: &Profiles) {}
+    fn blocks(&mut self, _: &[Output]) {}
 }
 
 /// The blocks of a page.
@@ -182,7 +184,9 @@ pub fn analyze(
             evidence.links = links;
         }
         watch.page(&prepared, evidence, &profiles);
-        let blocks = finalize(&mut prepared, index, &profiles, reader);
+        let mut blocks = finalize(&mut prepared, index, &profiles, reader);
+        watch.blocks(&blocks);
+        inline::apply(&mut blocks, evidence, &prepared.scripts, prepared.page.size);
         out.push(PageBlocks { size: prepared.page.size, blocks });
     }
     out

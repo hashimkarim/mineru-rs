@@ -1,6 +1,8 @@
 //! The blocks of a page as the parser gives them on.
 
-use crate::block::Block;
+use blocks::block::{Block, Content, Hints, Picture};
+
+use crate::block::Block as Found;
 use crate::geom::{self, BBox, Size};
 use crate::glyphs::{self, Glyphs};
 use crate::lines;
@@ -12,11 +14,11 @@ pub struct Output {
     pub kind: Kind,
     pub bbox: BBox,
     pub angle: i32,
-    pub content: String,
+    pub content: Content,
     /// The language of code, if it is known.
     pub language: Option<String>,
-    /// What an image shows, as a WebP file in base64.
-    pub picture: Option<String>,
+    /// What an image shows, as a file.
+    pub picture: Option<Picture>,
     /// Where formulas stand in its text.
     pub math: Vec<BBox>,
     /// The boxes of its lines, for text that later steps may join.
@@ -30,7 +32,25 @@ pub struct Output {
     pub glyphs: Glyphs,
 }
 
-fn boxes_of_lines(block: &Block, size: Size) -> Vec<BBox> {
+impl From<Output> for Block {
+    fn from(found: Output) -> Self {
+        let kind = blocks::block::Kind::named(found.kind.name()).unwrap_or(blocks::block::Kind::Text);
+        let mut block = Self::new(kind, Some(found.bbox), found.content);
+        block.image.inline = found.picture;
+        block.language = found.language;
+        block.hints = Hints {
+            angle: found.angle,
+            lines: found.lines,
+            starts_reference: found.starts_reference,
+            starts_paragraph: found.starts_paragraph,
+            owner: found.owner,
+            structure: None,
+        };
+        block
+    }
+}
+
+fn boxes_of_lines(block: &Found, size: Size) -> Vec<BBox> {
     let place = |b: &BBox| {
         let page = geom::clip(geom::turned(&geom::coerce(*b)?, size, block.angle), size)?;
         Some(geom::to_unit(&page, size))
@@ -39,7 +59,7 @@ fn boxes_of_lines(block: &Block, size: Size) -> Vec<BBox> {
 }
 
 /// `None` for a block outside the page or without content.
-pub fn normalize(lines: &Lines, block: Block, size: Size) -> Option<Output> {
+pub fn normalize(lines: &Lines, block: Found, size: Size) -> Option<Output> {
     if size[0] <= 0.0 || size[1] <= 0.0 {
         return None;
     }
@@ -69,7 +89,7 @@ pub fn normalize(lines: &Lines, block: Block, size: Size) -> Option<Output> {
         starts_paragraph: block.place.breaks.is_protected,
         owner: block.owner.and_then(geom::coerce).map(|b| geom::to_unit(&b, size)),
         glyphs: glyphs::merge([block.glyphs, glyphs::of_lines(&own)]),
-        content: if kind == Kind::Equation { String::new() } else { content },
+        content: Content::Plain(if kind == Kind::Equation { String::new() } else { content }),
         language: block.language.filter(|_| kind == Kind::Code),
         picture: block.picture,
     })

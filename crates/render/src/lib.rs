@@ -1,0 +1,27 @@
+//! Writes documents: the port of DocVortex's `render` package.
+
+mod assets;
+pub mod markdown;
+mod plan;
+
+/// The signs around formulas.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Delimiters {
+    pub display: [String; 2],
+    pub inline: [String; 2],
+}
+
+impl Default for Delimiters {
+    fn default() -> Self {
+        Self { display: ["$$".into(), "$$".into()], inline: ["$".into(), "$".into()] }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Text that goes on over pages is joined; headers and footers are left out.
+    #[default]
+    Default,
+    /// Each page by itself, with everything on it.
+    Full,
+}

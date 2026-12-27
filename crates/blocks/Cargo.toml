@@ -1,0 +1,16 @@
+[package]
+name = "blocks"
+description = "The parts of a document that all steps share: blocks and the pieces of their text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+serde.workspace = true
+soup.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

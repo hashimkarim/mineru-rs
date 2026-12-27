@@ -1,0 +1,12 @@
+[package]
+name = "render"
+description = "Writes documents as Markdown and the other output formats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+pyext.workspace = true
+soup.workspace = true

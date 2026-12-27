@@ -104,7 +104,7 @@ impl Reader for Document {
         false
     }
 
-    fn underlay(&self, _page: usize, _base: &BBox, _figure: &BBox, _unit: &BBox) -> Option<String> {
+    fn underlay(&self, _page: usize, _base: &BBox, _figure: &BBox, _unit: &BBox) -> Option<blocks::block::Picture> {
         None
     }
 }

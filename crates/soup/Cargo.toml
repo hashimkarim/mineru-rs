@@ -1,0 +1,10 @@
+[package]
+name = "soup"
+description = "Beautiful Soup 4.15 over Python 3.12's html.parser: the same tree and the same output for any markup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true

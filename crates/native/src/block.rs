@@ -105,7 +105,7 @@ pub struct Block {
     /// The language of this code, if it is known.
     pub language: Option<String>,
     /// What this image shows, as a WebP file in base64.
-    pub picture: Option<String>,
+    pub picture: Option<blocks::block::Picture>,
     /// The image that this figure lies on, which comes before it.
     pub underlay: Option<Box<Block>>,
     /// The titles that stand on this image, if it is only a backdrop.

@@ -6,8 +6,9 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | --- | --- | --- | --- |
 | MinerU | 4.5.6 | MinerU Open Source License (Apache-2.0 with additional terms) | the whole repository |
 | DocVortex | 0.10.0 | MIT, parts Apache-2.0 and BSD-3-Clause ([licence](vendor/docvortex/LICENSE.md)) | `vendor/docvortex`: two of its Rust crates as published; its Python parts are ported in `crates` |
-| marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `imgops`, `pdfium`, `pictures`, `pyext` |
-| CPython | 3.12 | PSF-2.0 | `crates/pyext` |
+| marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup` |
+| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup` |
+| Beautiful Soup | 4.15 | MIT | `crates/soup` |
 | NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |
 | pypdfium2 | 5.16.1 | Apache-2.0 or BSD-3-Clause | `crates/pdfium` |
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |

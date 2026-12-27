@@ -10,6 +10,7 @@ mod materialize;
 mod merge;
 mod native;
 mod page;
+mod pages;
 mod paragraphs;
 mod recover;
 mod tables;
@@ -40,6 +41,7 @@ fn main() {
             "tables" => tables::lines(&path),
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),
+            "pages" => pages::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };

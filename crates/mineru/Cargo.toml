@@ -1,0 +1,11 @@
+[package]
+name = "mineru"
+description = "Converts documents: which steps run for which file and tier"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+pyext.workspace = true

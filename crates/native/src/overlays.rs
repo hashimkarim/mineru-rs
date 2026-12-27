@@ -1,6 +1,7 @@
 //! Images and drawings that lie on each other: images painted over by parts
 //! of themselves, figures on images, images behind figures and titles.
 
+use blocks::block::Picture;
 use std::collections::BTreeSet;
 
 use crate::block::{Backdrop, Block};
@@ -23,7 +24,7 @@ pub trait Reader {
     fn is_repaint(&self, page: usize, base: &BBox, overlay: &BBox, drawing: &BBox) -> bool;
 
     /// The image without the figure on it, if enough of it is seen.
-    fn underlay(&self, page: usize, base: &BBox, figure: &BBox, unit: &BBox) -> Option<String>;
+    fn underlay(&self, page: usize, base: &BBox, figure: &BBox, unit: &BBox) -> Option<Picture>;
 }
 
 /// What a figure consists of, by index in the list of figures.

@@ -19,6 +19,7 @@ pub mod geom;
 pub mod glyphs;
 pub mod graphics;
 pub mod index;
+pub mod inline;
 pub mod join;
 pub mod lanes;
 pub mod layout;

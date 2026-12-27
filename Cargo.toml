@@ -11,6 +11,8 @@ license = "LicenseRef-MinerU"
 publish = false
 
 [workspace.dependencies]
+base64 = "0.22"
+blocks = { path = "crates/blocks" }
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
@@ -23,12 +25,16 @@ libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
 pdfobj = { path = "crates/pdfobj" }
+mineru = { path = "crates/mineru" }
 native = { path = "crates/native" }
 # pictures = { path = "crates/pictures" }
 png = "0.18"
 pyext = { path = "crates/pyext" }
 sha2 = "0.10"
 smol_str = "0.3"
+render = { path = "crates/render" }
+soup = { path = "crates/soup" }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"

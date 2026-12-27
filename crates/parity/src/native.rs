@@ -4,6 +4,7 @@ use ::native::finalize::Profiles;
 use ::native::output::Output;
 use ::native::pipeline::{self, Watch};
 use ::native::prepared::Prepared;
+use blocks::block::Content;
 use pdfdoc::Document;
 use serde_json::{Value, json};
 
@@ -12,8 +13,13 @@ fn block(b: &Block) -> Value {
 }
 
 fn show(b: &Output) -> Value {
+    let content = match &b.content {
+        Content::Plain(text) => json!(text),
+        Content::Spans(spans) => json!(spans),
+        Content::Blocks(blocks) => json!(blocks),
+    };
     let mut value = json!({
-        "type": b.kind.name(), "bbox": b.bbox, "angle": b.angle, "content": b.content, "lines": b.lines,
+        "type": b.kind.name(), "bbox": b.bbox, "angle": b.angle, "content": content, "lines": b.lines,
         "starts": b.starts_paragraph,
     });
     let mut put = |key: &str, extra: Value| value[key] = extra;
@@ -21,7 +27,7 @@ fn show(b: &Output) -> Value {
         put("guess_lang", json!(language));
     }
     if let Some(picture) = &b.picture {
-        put("image_base64", json!(picture));
+        put("image_base64", json!(picture.uri()));
     }
     if !b.math.is_empty() {
         put("_inline_math_regions", json!(b.math));
@@ -57,6 +63,10 @@ impl Watch for Record {
             "styles": evidence(&evidence_of.styles, |v| json!(v)), "links": evidence(&evidence_of.links, |v| json!(&**v)),
         }));
     }
+
+    fn blocks(&mut self, blocks: &[Output]) {
+        self.0.last_mut().expect("the page came first")["blocks"] = blocks.iter().map(show).collect();
+    }
 }
 
 pub fn lines(path: &str) -> Vec<Value> {
@@ -69,7 +79,7 @@ pub fn lines(path: &str) -> Vec<Value> {
     for (index, (page, blocks)) in record.0.iter_mut().zip(&pages).enumerate() {
         page["file"] = json!(path);
         page["page"] = json!(index);
-        page["blocks"] = blocks.blocks.iter().map(show).collect();
+        page["spans"] = blocks.blocks.iter().map(|b| show(b)["content"].take()).collect();
     }
     record.0
 }

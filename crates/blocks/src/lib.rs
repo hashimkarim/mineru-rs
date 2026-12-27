@@ -1,0 +1,9 @@
+//! What all steps share: blocks, the pieces of their text, tables, and the
+//! step from the blocks that were found to those of the document.
+
+pub mod block;
+pub mod normalize;
+pub mod post;
+pub mod span;
+pub mod table;
+pub mod text;
