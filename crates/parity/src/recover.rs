@@ -177,6 +177,7 @@ pub fn made(path: &str) -> Vec<Value> {
             sources: Box::default(),
             is_generated: c["is_generated"] == true,
             mode: None,
+            is_transparent: false,
             needs_space: false,
             is_cjk_space: false,
             ligature: 0,

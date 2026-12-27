@@ -392,19 +392,39 @@ pub struct SpacingLine {
     pub surplus: Vec<usize>,
 }
 
+/// Whether the characters follow each other in the file.
+fn is_run(chars: &[Arc<Char>]) -> bool {
+    chars.windows(2).all(|w| w[0].index + 1 == w[1].index)
+}
+
+/// Whether a character is a space that does not belong there.
+fn has_surplus(chars: &[Arc<Char>], i: usize) -> bool {
+    let c = &chars[i];
+    i > 0
+        && i + 1 < chars.len()
+        && ((c.is_cjk_space && is_run(&chars[i - 1..=i + 1]))
+            || (c.ligature > 0 && c.ligature <= i && is_run(&chars[i - c.ligature..=i + 1])))
+}
+
+/// The text of characters, with the spaces that belong between them.
+pub fn join(chars: &[Arc<Char>]) -> String {
+    let mut out = String::new();
+    let mut last: Option<&Arc<Char>> = None;
+    for (i, c) in chars.iter().enumerate().filter(|(i, _)| !has_surplus(chars, *i)) {
+        if c.needs_space && last.is_some_and(|last| last.index + 1 == c.index) {
+            out.push(' ');
+        }
+        out.push_str(&chars[i].text);
+        last = Some(c);
+    }
+    out
+}
+
 pub fn spacing(lines: &[Line]) -> Vec<SpacingLine> {
     let mut out: Vec<SpacingLine> = Vec::new();
     for line in lines.iter().filter(|line| !line.only_formula) {
         let chars = &line.chars;
-        let is_run = |from: usize, to: usize| chars[from..=to].windows(2).all(|w| w[0].index + 1 == w[1].index);
-        let lacks = |i: usize| i > 0 && chars[i].needs_space && is_run(i - 1, i);
-        let has_surplus = |i: usize| {
-            let c = &chars[i];
-            i > 0
-                && i + 1 < chars.len()
-                && ((c.is_cjk_space && is_run(i - 1, i + 1))
-                    || (c.ligature > 0 && c.ligature <= i && is_run(i - c.ligature, i + 1)))
-        };
+        let lacks = |i: usize| i > 0 && chars[i].needs_space && is_run(&chars[i - 1..=i]);
         let continues = out.last().is_some_and(|last| last.source + 1 == line.source && ends_with_hyphen(&last.text));
         let mut found = SpacingLine {
             bbox: line.bbox,
@@ -418,7 +438,7 @@ pub fn spacing(lines: &[Line]) -> Vec<SpacingLine> {
             if lacks(i) {
                 found.missing.push(at);
             }
-            if has_surplus(i) {
+            if has_surplus(chars, i) {
                 found.surplus.push(at);
             }
             let fragment = compact(&c.text);

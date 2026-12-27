@@ -30,6 +30,11 @@ pub fn coerce(b: BBox) -> Option<BBox> {
     geometry::normalize(Some(b), false)
 }
 
+/// The box, if its corners are in order and it is not empty.
+pub fn valid(b: BBox) -> Option<BBox> {
+    geometry::normalize(Some(b), true)
+}
+
 pub fn clip(b: BBox, size: Size) -> Option<BBox> {
     let within = |v: f64, limit: f64| limit.min(v).max(0.0);
     coerce([within(b[0], size[0]), within(b[1], size[1]), within(b[2], size[0]), within(b[3], size[1])])

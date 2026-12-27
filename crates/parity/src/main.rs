@@ -4,6 +4,7 @@
 mod classify;
 mod collect;
 mod early;
+mod fill;
 mod formulas;
 mod layout;
 mod lines;
@@ -51,6 +52,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),
+            "fill" => fill::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
             "risk" => risk::lines(&path),

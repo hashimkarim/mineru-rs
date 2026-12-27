@@ -1,6 +1,7 @@
 use ::native::pipeline;
 use ::native::repair::Transcriber;
 use blocks::block::Block;
+use mineru::language::Guesser;
 use mineru::transcribe::PageReader;
 use pdfdoc::Document;
 use pdfdoc::render::Options as RenderOptions;
@@ -40,7 +41,8 @@ fn pages(path: &str, document: &Document, transcriber: Option<&dyn Transcriber>)
         mineru::found::finish(&mut blocks);
         blocks
     });
-    let pages = blocks::post::pages(found.enumerate().collect(), &|_| "txt".into());
+    let languages = Guesser::default();
+    let pages = blocks::post::pages(found.enumerate().collect(), &|code| languages.guess(code));
     let markdown =
         [Mode::Default, Mode::Full].map(|mode| markdown::render(&pages, &Options { mode, ..Options::default() }));
     let pages = pages.iter().map(|page| json!({"file": path, "page": page}));

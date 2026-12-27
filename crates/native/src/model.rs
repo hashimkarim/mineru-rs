@@ -10,7 +10,7 @@ use docvortex_core::text_spacing;
 use pyext::re;
 use smol_str::SmolStr;
 
-use crate::geom::{BBox, Size};
+use crate::geom::{self, BBox, Size};
 use crate::glyphs::Glyphs;
 
 /// What a line or a block is.
@@ -31,6 +31,7 @@ pub enum Kind {
     Index,
     Table,
     Image,
+    Chart,
     Equation,
     Code,
     List,
@@ -54,6 +55,7 @@ impl Kind {
             Self::Index => "index",
             Self::Table => "table",
             Self::Image => "image",
+            Self::Chart => "chart",
             Self::Equation => "equation",
             Self::Code => "code",
             Self::List => "list",
@@ -156,6 +158,8 @@ pub struct Char {
     pub is_generated: bool,
     /// The text rendering mode.
     pub mode: Option<i32>,
+    /// Its colour lets nothing of it be seen.
+    pub is_transparent: bool,
     /// A space belongs between the character before it and this one.
     pub needs_space: bool,
     /// A space that PDFium made up between ideographs.
@@ -178,6 +182,16 @@ impl Char {
     /// `text.isprintable() and not text.isspace()`
     pub fn is_visible(&self) -> bool {
         self.text.chars().all(pyext::is_printable) && !self.is_space()
+    }
+
+    /// Written so that it cannot be seen, or only used to clip.
+    pub fn is_hidden(&self) -> bool {
+        self.is_transparent || matches!(self.mode, Some(3 | 7))
+    }
+
+    /// The box of its ink, or else the one it is set in.
+    pub fn ink_or_box(&self) -> Option<BBox> {
+        self.tight.and_then(geom::valid).or_else(|| geom::valid(self.bbox))
     }
 
     /// The only character, if it is one.
@@ -209,6 +223,7 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
             sources: c.sources.into(),
             is_generated: c.generated.unwrap_or(false),
             mode: c.mode,
+            is_transparent: c.visible == Some(false),
             needs_space,
             is_cjk_space,
             ligature,
@@ -436,7 +451,7 @@ impl Lines {
 
     /// The listed lines with their upright boxes.
     pub fn items(&self, ids: &[Id], size: Size) -> Vec<Item> {
-        ids.iter().map(|id| (*id, crate::geom::upright(&self.0[*id].bbox, size, self.0[*id].angle))).collect()
+        ids.iter().map(|id| (*id, geom::upright(&self.0[*id].bbox, size, self.0[*id].angle))).collect()
     }
 
     /// The listed lines.
@@ -465,7 +480,7 @@ pub type Row<'a> = (&'a Line, BBox);
 pub type Item = (Id, BBox);
 
 pub fn rows<'a>(lines: impl IntoIterator<Item = &'a Line>, size: Size) -> Vec<Row<'a>> {
-    lines.into_iter().map(|l| (l, crate::geom::upright(&l.bbox, size, l.angle))).collect()
+    lines.into_iter().map(|l| (l, geom::upright(&l.bbox, size, l.angle))).collect()
 }
 
 /// A straight rule on the page.
@@ -498,7 +513,7 @@ pub struct LocalRule {
 
 pub fn local_rules(rules: &[Rule], size: Size, angle: i32) -> Vec<LocalRule> {
     let local = |r: &Rule| {
-        let bbox = crate::geom::upright(&r.bbox, size, angle);
+        let bbox = geom::upright(&r.bbox, size, angle);
         let is_horizontal = crate::geom::width(&bbox) >= crate::geom::height(&bbox);
         LocalRule { bbox, original: r.bbox, width: r.width, is_horizontal }
     };

@@ -54,6 +54,7 @@ impl<T: Copy + Default> Tensor<T> {
 pub enum Input<'a> {
     F32(&'a Tensor<f32>),
     I64(&'a Tensor<i64>),
+    I32(&'a Tensor<i32>),
 }
 
 pub struct Outputs(Vec<Output>);
@@ -88,10 +89,16 @@ impl Outputs {
     }
 }
 
+enum Source {
+    File(PathBuf),
+    /// Part of the program.
+    Built(&'static [u8]),
+}
+
 /// A model. ONNX Runtime does not promise that one session can run on several
 /// threads at once, so a second thread that needs the model loads its own copy.
 pub struct Session {
-    path: PathBuf,
+    model: Source,
     reduced: Option<Reduced>,
     /// The loaded copies that no thread is using.
     idle: Mutex<Vec<Instance>>,
@@ -175,7 +182,7 @@ pub fn disable_telemetry() {
 }
 
 impl Instance {
-    fn load(path: &Path, reduced: Option<Reduced>, threads: usize) -> Result<Instance> {
+    fn load(model: &Source, reduced: Option<Reduced>, threads: usize) -> Result<Instance> {
         // a process has one environment
         static ENVIRONMENT: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
         let environment = ENVIRONMENT
@@ -196,12 +203,20 @@ impl Instance {
                 .map_err(ort::Error::<()>::from)?
                 .with_optimization_level(GraphOptimizationLevel::All)
                 .map_err(ort::Error::<()>::from)?;
-            let Some(reduced) = reduced else { return Ok(builder.commit_from_file(path)?) };
-            let mut model = std::fs::read(path)?;
-            model.extend(reduced.nodes());
-            Ok(builder.commit_from_memory(&model)?)
+            Ok(match (model, reduced) {
+                (Source::Built(model), _) => builder.commit_from_memory(model)?,
+                (Source::File(path), None) => builder.commit_from_file(path)?,
+                (Source::File(path), Some(reduced)) => {
+                    let mut model = std::fs::read(path)?;
+                    model.extend(reduced.nodes());
+                    builder.commit_from_memory(&model)?
+                }
+            })
         })()
-        .map_err(|e: crate::Error| format!("{}: {e}", path.display()))?;
+        .map_err(|e: crate::Error| match model {
+            Source::File(path) => format!("{}: {e}", path.display()),
+            Source::Built(_) => format!("a model in the program: {e}"),
+        })?;
         Ok(Instance { session, threads })
     }
 }
@@ -209,17 +224,22 @@ impl Instance {
 impl Session {
     /// Loads the first copy at once, so that a missing model is known early.
     pub fn open(path: &Path) -> Result<Session> {
-        Self::load(path, None)
+        Self::load(Source::File(path.into()), None)
+    }
+
+    /// A model that is part of the program.
+    pub fn built(model: &'static [u8]) -> Result<Session> {
+        Self::load(Source::Built(model), None)
     }
 
     /// A model that gives two outputs in place of a large one.
     pub fn reduced(path: &Path, reduced: Reduced) -> Result<Session> {
-        Self::load(path, Some(reduced))
+        Self::load(Source::File(path.into()), Some(reduced))
     }
 
-    fn load(path: &Path, reduced: Option<Reduced>) -> Result<Session> {
-        let instance = Instance::load(path, reduced, MOST_THREADS.get())?;
-        Ok(Session { path: path.into(), reduced, idle: Mutex::new(vec![instance]) })
+    fn load(model: Source, reduced: Option<Reduced>) -> Result<Session> {
+        let instance = Instance::load(&model, reduced, MOST_THREADS.get())?;
+        Ok(Session { model, reduced, idle: Mutex::new(vec![instance]) })
     }
 
     /// A copy that uses as many threads as this thread may, or a loaded one
@@ -232,7 +252,7 @@ impl Session {
             return Ok(idle.swap_remove(at));
         }
         drop(idle);
-        Instance::load(&self.path, self.reduced, threads)
+        Instance::load(&self.model, self.reduced, threads)
     }
 
     pub fn run(&self, inputs: &[(&str, Input)]) -> Result<Outputs> {
@@ -240,6 +260,7 @@ impl Session {
         for (name, value) in inputs {
             let value = match value {
                 Input::F32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
+                Input::I32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::I64(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
             };
             feed.push((name, value));

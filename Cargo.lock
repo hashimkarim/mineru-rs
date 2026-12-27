@@ -529,7 +529,9 @@ dependencies = [
  "imgops",
  "native",
  "pdfdoc",
+ "pdfium",
  "pyext",
+ "soup",
  "vision",
 ]
 

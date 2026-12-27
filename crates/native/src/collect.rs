@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use blocks::block::Picture;
 use pdfdoc::Document;
 use pdfdoc::images::ImageInfo;
 
@@ -124,11 +125,12 @@ impl Reader for Document {
         self.read_text(page).ok().flatten().map(|text| chars_of(text.snapshot)).unwrap_or_default()
     }
 
-    fn is_repaint(&self, _page: usize, _base: &BBox, _overlay: &BBox, _drawing: &BBox) -> bool {
-        false
+    fn is_repaint(&self, page: usize, base: &BBox, overlay: &BBox, drawing: &BBox) -> bool {
+        Document::is_repaint(self, page, *base, *overlay, *drawing)
     }
 
-    fn underlay(&self, _page: usize, _base: &BBox, _figure: &BBox, _unit: &BBox) -> Option<blocks::block::Picture> {
-        None
+    fn underlay(&self, page: usize, base: &BBox, figure: &BBox, unit: &BBox) -> Option<Picture> {
+        let seen = self.visible_underlay(page, *base, *figure, *unit)?;
+        imgops::encode_webp(&seen, 90.0, 0).map(Picture::webp)
     }
 }

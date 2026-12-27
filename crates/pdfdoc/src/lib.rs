@@ -88,6 +88,11 @@ impl Document {
         Ok(Frame::new(page.bbox()?, page.rotation().unwrap_or(0)))
     }
 
+    /// The width and height of a page as it is seen, in points.
+    pub fn page_size(&self, index: usize) -> pdfium::Result<[f64; 2]> {
+        Ok(Self::frame(&self.pdf.page(index)?)?.size())
+    }
+
     /// The fill colours of characters that are painted with nothing else, by
     /// their places in the text page.
     pub fn text_paint(&self, index: usize, chars: &[usize]) -> pdfium::Result<BTreeMap<usize, [u32; 4]>> {
@@ -116,6 +121,16 @@ impl Document {
     pub fn read_drawings(&self, index: usize) -> pdfium::Result<(Vec<paths::Line>, Vec<paths::PathInfo>)> {
         let page = self.pdf.page(index)?;
         Ok(paths::read(&page, &Self::frame(&page)?))
+    }
+
+    /// See [`rasters::verify_repaint`].
+    pub fn is_repaint(&self, index: usize, base: BBox, overlay: BBox, drawing: BBox) -> bool {
+        self.pdf.page(index).is_ok_and(|page| rasters::verify_repaint(&page, base, overlay, drawing))
+    }
+
+    /// See [`rasters::visible_underlay`].
+    pub fn visible_underlay(&self, index: usize, base: BBox, note: BBox, unit: BBox) -> Option<imgops::Rgb> {
+        rasters::visible_underlay(&self.pdf.page(index).ok()?, base, note, unit)
     }
 
     /// The visible text of a page alone.

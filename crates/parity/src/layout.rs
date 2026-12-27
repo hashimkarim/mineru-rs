@@ -5,13 +5,17 @@ use pdfdoc::render::Options;
 use serde_json::{Value, json};
 use vision::layout::Model;
 
+pub fn model() -> Model {
+    let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
+    Model::open(&models.join("Layout/PP-DocLayoutV4/inference.onnx")).expect("the layout model")
+}
+
 /// What the layout model finds on each page. The first pages only of long
 /// files.
 pub fn lines(path: &str) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
     let Ok(document) = Document::open(data.into()) else { return vec![json!({"file": path, "error": true})] };
-    let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
-    let model = Model::open(&models.join("Layout/PP-DocLayoutV4/inference.onnx")).expect("the layout model");
+    let model = model();
     let most = std::env::var("PAGES").map_or(20, |n| n.parse().expect("a number of pages"));
     let line = |index: usize| {
         let (image, _) = document.draw(index, Options::default()).expect("a page that can be drawn");

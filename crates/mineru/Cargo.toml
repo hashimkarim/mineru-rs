@@ -11,5 +11,7 @@ blocks.workspace = true
 imgops.workspace = true
 native.workspace = true
 pdfdoc.workspace = true
+pdfium.workspace = true
 pyext.workspace = true
+soup.workspace = true
 vision.workspace = true

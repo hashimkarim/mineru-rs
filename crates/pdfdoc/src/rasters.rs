@@ -641,6 +641,67 @@ fn occlusions(page: &Page, frame: &Frame, members: &[Member], infos: &mut [Image
     }
 }
 
+// ---- images under a box with text ----
+
+/// What is seen of the image `base` around the box `note` that lies on it, on
+/// white. `None` if the image shows through the box or hardly anywhere else.
+/// `unit` is the place of the image in shares of the page.
+pub fn visible_underlay(page: &Page, base: BBox, note: BBox, unit: BBox) -> Option<Rgb> {
+    const MOST_PIXELS: f64 = 2_000_000.0;
+    if page.rotation().ok()? != 0 {
+        return None;
+    }
+    let size = [f64::from(page.width()), f64::from(page.height())];
+    let scale = bitmap::image_scale(size);
+    let [w, h] = size.map(|length| (length * scale).ceil());
+    let [x0, y0] = [(unit[0] * w).floor().clamp(0.0, w), (unit[1] * h).floor().clamp(0.0, h)];
+    let [x1, y1] = [(unit[2] * w).ceil().clamp(0.0, w), (unit[3] * h).ceil().clamp(0.0, h)];
+    if x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) > MOST_PIXELS {
+        return None;
+    }
+    let crop = [x0, h - y1, w - x1, y0].map(|margin| (margin - 0.5).max(0.0) / scale);
+    let frame = Frame::new(page.bbox().ok()?, 0);
+    let members = objects::members(page, PAGEOBJ_IMAGE);
+    let seen = |m: &&Member| {
+        objects::image_box(&m.matrix, &frame).and_then(|b| objects::clipped(b, m.clip, &frame)) == Some(base)
+    };
+    let mut found = members.iter().filter(seen);
+    let (Some(image), None) = (found.next(), found.next()) else { return None };
+    // SAFETY: the page is open, and with it its objects.
+    let is_marked = unsafe { (page.fns().FPDFPageObj_GetMarkedContentID)(image.raw) } >= 0;
+    if image.depth > 0 || is_marked {
+        return None;
+    }
+    let mut paper = bitmap::render(page, scale, crop, false)?.rgb();
+    let without = {
+        let _hidden = objects::hide(page, [image.raw])?;
+        bitmap::render(page, scale, crop, false)?.rgb()
+    };
+    let is_in = |first: f64, at: usize, length: f64, pixels: f64, from: f64, to: f64| {
+        let v = ((first * scale).ceil() + at as f64 + 0.5) * length / pixels;
+        v >= from && v < to
+    };
+    let across: Vec<bool> = (0..paper.w).map(|i| is_in(crop[0], i, size[0], w, note[0], note[2])).collect();
+    let mut outside = 0;
+    for y in 0..paper.h {
+        let is_beside = is_in(crop[3], y, size[1], h, note[1], note[3]);
+        for (x, is_below) in across.iter().enumerate() {
+            let at = y * paper.w + x;
+            let pixel = &mut paper.data[at];
+            let delta = pixel.iter().zip(&without.data[at]).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            let is_note = is_beside && *is_below;
+            if is_note && delta > 4 {
+                return None;
+            }
+            outside += usize::from(!is_note && delta > 16);
+            if is_note || delta == 0 {
+                *pixel = [255; 3];
+            }
+        }
+    }
+    (outside as f64 >= f64::max(32.0, 0.035 * paper.data.len() as f64)).then_some(paper)
+}
+
 // ---- drawings over a repainted image ----
 
 /// Whether `overlay` really paints over `base` where `vector` is drawn.

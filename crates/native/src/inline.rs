@@ -21,7 +21,7 @@ fn is_prose(kind: Kind) -> bool {
     match kind {
         Text | RefText | DocTitle | ParagraphTitle | List | Index | Header | Footer | PageNumber | AsideText
         | PageFootnote | Caption | Footnote => true,
-        Image | Table | Equation | Code | ImageCaption => false,
+        Image | Chart | Table | Equation | Code | ImageCaption => false,
     }
 }
 

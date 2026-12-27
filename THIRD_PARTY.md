@@ -16,6 +16,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | ONNX Runtime, through the crate `ort` 2.0.0-rc.15 (MIT or Apache-2.0) | 1.32.0 | MIT | loaded by `crates/vision` when it runs |
 | PaddleOCR, PP-OCRv6 | | Apache-2.0 | the list of characters in `crates/vision/data` |
+| Magika, as `mineru-magika` | 1.0.3 | Apache-2.0 | `crates/vision`: the model and its labels in `data`, part of the program |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |

@@ -1,6 +1,7 @@
 //! The models that look at pages: layout, text, formulas, tables and the
 //! language of code. They run on the processor with ONNX Runtime.
 
+pub mod language;
 pub mod layout;
 pub mod sample;
 mod session;

@@ -47,7 +47,7 @@ impl Assessment {
 }
 
 const CONTAINER: usize = 0;
-const FRAGMENTS: usize = 1;
+pub const FRAGMENTS: usize = 1;
 const COLLISIONS: usize = 2;
 const GROUPING: usize = 3;
 

@@ -48,5 +48,6 @@ pub mod scripts;
 pub mod source;
 pub mod spatial;
 pub mod tables;
+pub mod text;
 pub mod titles;
 pub mod watermarks;
