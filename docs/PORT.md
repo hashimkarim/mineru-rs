@@ -43,6 +43,55 @@ Good conversion on ordinary laptops: 4 cores, 8 GB of RAM, no NVIDIA GPU. In
 earlier runs of 4.4.6, `basic` needed 6.8 GB on five long documents. Reducing
 peak memory matters as much as speed.
 
+## How it is ported
+
+The reference is about 230,000 lines of Python: DocVortex 0.10.0 (163,000,
+where nearly all document analysis lives), MinerU (84,000, a fifth of it PyTorch
+model code) and mineru-vl-utils (11,000).
+
+**DocVortex's native core is reused, not ported.** `docvortex/_native.abi3.so`
+is built from public Rust source under MIT (tag `v0.10.0`, whose Python files are
+the same as the wheel's). It is mandatory since 0.6: there is no Python path to
+port instead. Its crates `docvortex-core` and `docvortex-pdfium` do not depend
+on Python. Its binding crate does, through PyO3.
+
+**The Python is translated by a program, `tools/pyrs`, and this is not
+hand-written Rust.** It writes one Rust module for each Python module, with the
+same functions, names and order, against a runtime (`crates/py`) that has
+Python's semantics: the difference between `0` and `0.0`, text indexed by code
+point, the order of dicts and sets, exceptions, regular expressions. Reasons:
+
+- The code depends on such details everywhere, passes blocks as
+  `dict[str, Any]`, and leaves many parameters without a type. Written again by
+  hand, 190,000 lines would be partial or wrong in places.
+- A rule that is fixed in the translator is fixed in every module.
+
+The price is Rust that reads like the Python it came from, with dynamic values,
+and that is slower than native types would be. Where profiles show that this
+costs time, modules are replaced by ordinary Rust under the same comparisons;
+the status table says which. The runtime, libraries in C (lxml, NumPy, Pillow,
+pydantic-core, ...), models and servers are written by hand.
+
+## Licences of the dependencies that do work
+
+| Package | Licence | What it is | Use here |
+| --- | --- | --- | --- |
+| docvortex 0.10.0 | MIT (parts Apache-2.0, BSD-3-Clause) | Python and Rust source | core reused, Python translated |
+| mineru-vl-utils 2.1.2 | Apache-2.0 | Python source | translated |
+| mineru-llama-cpp 0.2.4 | MIT | builds of llama.cpp and a PyO3 module | engine used as it is |
+| shapely 2.2.0 | BSD-3-Clause, but its wheel has GEOS (LGPL-2.1) | C++ | GEOS is neither read nor used; the few polygon operations are written from their definitions |
+| fuzzywuzzy | GPL-2.0 | only in MinerU's tests | not used |
+
+All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
+
+## Known about 4.5.6
+
+- Without `MINERU_MODEL_ONNX_DEVICE=cpu`, runs still choose the GPU by
+  themselves, through WebGPU, also in `flash`.
+- `-o` with a dot in the last part of a path that does not exist is still taken
+  as the name of a file, not of a folder.
+- `flash` uses models: layout on pages whose own structure is doubtful, and OCR.
+
 ## Definition of done
 
 - Every module and option of the reference is listed in the status table as
@@ -70,7 +119,8 @@ peak memory matters as much as speed.
 
 | Component | State | Proof |
 | --- | --- | --- |
-| Everything | not started | |
+| Reference environment, models | done | `parity/requirements.lock`; models by `mineru-kit models download --tier standard` |
+| Everything else | not started | |
 
 ## Deliberate differences
 

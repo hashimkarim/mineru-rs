@@ -3,7 +3,7 @@
 export MINERU_RS_DATA="${MINERU_RS_DATA:-/mnt/mir-project/cache/mineru-rs}"
 export CARGO_HOME="$MINERU_RS_DATA/cargo-home"
 export CARGO_TARGET_DIR="$MINERU_RS_DATA/target"
-export CARGO_BUILD_JOBS=12
+export CARGO_BUILD_JOBS=10
 export UV_CACHE_DIR="$MINERU_RS_DATA/uv"
 export UV_PYTHON_INSTALL_DIR="$MINERU_RS_DATA/uv-python"
 export HF_HOME="$MINERU_RS_DATA/hf"
@@ -11,3 +11,9 @@ export MODELSCOPE_CACHE="$MINERU_RS_DATA/modelscope"
 export XDG_CACHE_HOME="$MINERU_RS_DATA/xdg"
 export TMPDIR="$MINERU_RS_DATA/tmp"
 export PATH="$MINERU_RS_DATA/tools/bin:/mnt/mir-project/cache/marker-rs/tools/bin:$HOME/.cargo/bin:$PATH"
+# The Python reference: its home, no usage data, no check for updates.
+export MINERU_HOME="$MINERU_RS_DATA/mineru-home"
+export MINERU_TELEMETRY_DISABLED=1
+export HF_HUB_DISABLE_TELEMETRY=1
+export DO_NOT_TRACK=1
+export MINERU_UPDATE_CHECK_ENABLED=false
