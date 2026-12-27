@@ -18,6 +18,7 @@ pdfobj.workspace = true
 pyext.workspace = true
 soup.workspace = true
 tables.workspace = true
+tagged.workspace = true
 unicode-normalization.workspace = true
 vision.workspace = true
 xml.workspace = true

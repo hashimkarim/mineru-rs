@@ -1,7 +1,7 @@
 //! Pictures of whole pages, and how large they are made.
 
 use imgops::Rgb;
-use pdfium::{PAGEOBJ_FORM, PAGEOBJ_IMAGE, PAGEOBJ_PATH, PAGEOBJ_TEXT, Page, Result, sys};
+use pdfium::{Bitmap, PAGEOBJ_FORM, PAGEOBJ_IMAGE, PAGEOBJ_PATH, PAGEOBJ_TEXT, Page, Result, sys};
 
 use crate::bitmap::{BGRA, Pixels};
 use crate::geom::{self, BBox, Frame, IDENTITY, Matrix};
@@ -81,12 +81,19 @@ pub fn scale(page: &Page, options: Options) -> f64 {
     clamp(scale, size[0].max(size[1]), MAX_EDGE)
 }
 
-/// The picture of a page.
+/// The picture of a page without its form fields.
 pub fn draw(page: &Page, options: Options) -> Result<(Rgb, f64)> {
     let scale = scale(page, options);
-    let bitmap = page.render_without_forms(scale)?;
-    let pixels = bitmap.rgb.as_chunks::<3>().0.to_vec();
-    Ok((Rgb::from_vec(bitmap.width, bitmap.height, pixels), scale))
+    Ok((pixels(page.render_without_forms(scale)?), scale))
+}
+
+/// The picture of a page as a viewer shows it.
+pub fn draw_with_forms(page: &Page, options: Options) -> Result<Rgb> {
+    page.render(scale(page, options), true).map(pixels)
+}
+
+fn pixels(bitmap: Bitmap) -> Rgb {
+    Rgb::from_vec(bitmap.width, bitmap.height, bitmap.rgb.as_chunks::<3>().0.to_vec())
 }
 
 /// What is painted on a page, as far as it says how large to draw it.

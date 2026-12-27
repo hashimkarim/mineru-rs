@@ -108,10 +108,11 @@ impl Assembler<'_> {
             let root = Math::from_xml(&root);
             let mut pending = vec![&root];
             while let Some(element) = pending.pop() {
-                if element.name == "math" && element.is_known() {
-                    if let Some(latex) = element.latex() {
-                        return Ok(Some(strip_delimiters(&latex).to_string()).filter(|latex| !latex.is_empty()));
-                    }
+                if element.name == "math"
+                    && element.is_known()
+                    && let Some(latex) = element.latex()
+                {
+                    return Ok(Some(strip_delimiters(&latex).to_string()).filter(|latex| !latex.is_empty()));
                 }
                 if root.name != "math" {
                     pending.extend(element.children.iter().rev());

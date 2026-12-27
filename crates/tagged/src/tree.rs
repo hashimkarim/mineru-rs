@@ -166,7 +166,7 @@ impl Reader<'_> {
         let object = self.file.resolve(value);
         let Object::Dict(node) = &object else { return };
         let numbers = self.listed(node, "Nums");
-        for pair in numbers.chunks_exact(2).take(MOST_NODES) {
+        for pair in numbers.as_chunks::<2>().0.iter().take(MOST_NODES) {
             if let Object::Int(number) = pair[0] {
                 self.parents.insert(number, pair[1].clone());
             }

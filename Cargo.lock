@@ -584,6 +584,7 @@ dependencies = [
  "pyext",
  "soup",
  "tables",
+ "tagged",
  "unicode-normalization",
  "vision",
  "xml",

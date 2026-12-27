@@ -103,7 +103,7 @@ pub fn hull<'a>(objects: impl IntoIterator<Item = &'a Arc<Object>>) -> Option<BB
 
 /// The box in shares of the page, if some of it is on the page.
 pub fn normalized(bbox: &BBox, [width, height]: Size) -> Option<BBox> {
-    let share = |value: f64, whole: f64| (value / whole).min(1.0).max(0.0);
+    let share = |value: f64, whole: f64| (value / whole).clamp(0.0, 1.0);
     let [left, top, right, bottom] = *bbox;
     let bbox = [share(left, width), share(top, height), share(right, width), share(bottom, height)];
     (bbox[2] > bbox[0] && bbox[3] > bbox[1]).then_some(bbox)

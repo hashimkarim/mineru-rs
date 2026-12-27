@@ -29,6 +29,12 @@ pub struct Found {
     pub risk: Evidence,
 }
 
+impl From<pipeline::PageBlocks> for Found {
+    fn from(page: pipeline::PageBlocks) -> Self {
+        Self { size: page.size, blocks: page.blocks.into_iter().map(Into::into).collect(), risk: page.risk }
+    }
+}
+
 /// Pages of which the structure may have a part. Their pictures are not
 /// looked at to tell what lies on what.
 struct Rest;
@@ -200,12 +206,7 @@ pub fn analyze(
         };
         let sources = pipeline::collect(cores::each(count, 1, start, read)?, &Rest);
         let pages = pipeline::analyze(sources, &[], &Rest, &mut ()).into_iter();
-        let found = |page: pipeline::PageBlocks| Found {
-            size: page.size,
-            blocks: page.blocks.into_iter().map(Into::into).collect(),
-            risk: page.risk,
-        };
-        return Ok(forget_repeated(pages.map(found).collect()));
+        return Ok(forget_repeated(pages.map(Found::from).collect()));
     }
 
     let mut parts: Vec<Part> = cores::each(count, 1, start, |document, index| {

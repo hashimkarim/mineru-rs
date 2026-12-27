@@ -7,13 +7,15 @@ use std::sync::Arc;
 use blocks::block::Block;
 use blocks::document::{Document as Parsed, PageLayout, TextSource, Tier, whole_points};
 use native::geom::Size;
-use native::pipeline::{self, PageBlocks};
+use native::pipeline;
 use native::risk::{self, Proof};
 use native::{collect, repair::Candidate};
 use pdfdoc::Document;
 use pdfdoc::classify::{Kind, classify};
 use pdfdoc::render::Options as Drawing;
 use pyext::log::Logger;
+use tagged::Found;
+use tagged::tree::Tree;
 
 use crate::error::{Code, Error, Result};
 use crate::language::Guesser;
@@ -105,13 +107,20 @@ fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options, is_scan: boo
 fn read_text(data: &Arc<[u8]>, document: &Document, options: &Options) -> Result<Vec<Vec<Block>>> {
     let open = |_: usize| Document::open(data.clone());
     let reader = PageReader::new(|| options.text_model(), options.drawing);
-    let inputs = cores::each(document.page_count(), 1, open, |document, index| {
-        collect::read_page(document, index, Some(&reader))
-    })?;
-    let found = pipeline::analyze(pipeline::collect(inputs, document), &[], document, &mut ());
+    let found = match document.file().and_then(Tree::read) {
+        Some(tree) => tagged::analyze(document, &tree, Some(&reader))?,
+        None => {
+            let inputs = cores::each(document.page_count(), 1, open, |document, index| {
+                collect::read_page(document, index, Some(&reader))
+            })?;
+            let mut pages = pipeline::analyze(pipeline::collect(inputs, document), &[], document, &mut ());
+            risk::forget_repeated(pages.iter_mut().map(|page| &mut page.risk));
+            pages.into_iter().map(Found::from).collect()
+        }
+    };
     let judged = cores::each(found.len(), 4, open, |document, index| {
-        let page: &PageBlocks = &found[index];
-        let mut blocks: Vec<Block> = page.blocks.iter().cloned().map(Into::into).collect();
+        let page: &Found = &found[index];
+        let mut blocks = page.blocks.clone();
         blocks::normalize::normalize(&mut blocks);
         let confidence =
             risk::assess(&blocks, Some((&page.risk, &Proof::new(page.size, index, document)))).confidence();

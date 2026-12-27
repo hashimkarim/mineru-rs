@@ -291,7 +291,9 @@ fn covered(canvas: &Canvas, blocks: &[Tagged], siblings: &Siblings) -> BTreeSet<
         return hidden;
     }
     let owners = owners(blocks);
-    let mut groups: Vec<(usize, Vec<(usize, usize, BBox)>)> = Vec::new();
+    // By element: the image, the place of its block, and where it is.
+    type Group = Vec<(usize, usize, BBox)>;
+    let mut groups: Vec<(usize, Group)> = Vec::new();
     for (i, tagged) in blocks.iter().enumerate() {
         let parent = tagged.node.and_then(|id| siblings.get(&id));
         let (Some(parent), [object]) = (parent, &tagged.members[..]) else { continue };
@@ -365,9 +367,9 @@ pub fn draw(document: &Document, marked: &Page, blocks: &mut Vec<Tagged>, siblin
         let members: HashSet<usize> = blocks[i].members.iter().copied().collect();
         let picture = {
             let _hidden = canvas.show_only(|i| members.contains(&i) || is_background(i));
-            render::draw(&source, options).ok()
+            render::draw_with_forms(&source, options).ok()
         };
-        let Some((picture, _)) = picture else { continue };
+        let Some(picture) = picture else { continue };
         let bbox = blocks[i].block.bbox.unwrap_or_default();
         let Some([x0, y0, x1, y1]) = whole(&bbox, picture.w as f64, picture.h as f64) else { continue };
         let mut picture = picture.crop(x0, y0, x1, y1);

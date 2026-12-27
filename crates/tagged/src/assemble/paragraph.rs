@@ -24,7 +24,7 @@ fn weight(text: &str) -> usize {
     text.chars().filter(|c| !pyext::is_space(*c)).count()
 }
 
-fn shown<'a>(objects: &'a [Arc<Object>]) -> impl DoubleEndedIterator<Item = &'a Arc<Char>> {
+fn shown(objects: &[Arc<Object>]) -> impl DoubleEndedIterator<Item = &Arc<Char>> {
     objects.iter().flat_map(|object| &object.chars).filter(|c| c.has_text())
 }
 

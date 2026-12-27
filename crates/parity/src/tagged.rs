@@ -95,9 +95,12 @@ pub fn lines(path: &str) -> Vec<Value> {
     };
     let mut lines: Vec<Value> = (0..document.page_count()).map(first).collect();
     let Ok(pages) = tagged::analyze(&document, &tree, None) else { return lines };
-    lines.extend(pages.into_iter().enumerate().map(|(index, page)| {
+    lines.extend(pages.into_iter().enumerate().map(|(index, mut page)| {
+        blocks::normalize::normalize(&mut page.blocks);
         let proof = Proof::new(page.size, index, &document);
         let points = risk::assess(&page.blocks, Some((&page.risk, &proof))).points;
+        // Python drops these after it judged the page; the first lines have them.
+        page.blocks.iter_mut().for_each(|block| block.hints.tagged_lines.clear());
         json!({
             "file": path, "final": index, "points": points,
             "blocks": page.blocks.iter().map(show_block).collect::<Vec<_>>(),

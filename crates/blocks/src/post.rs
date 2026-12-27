@@ -3,6 +3,7 @@
 //! goes on. The port of `postprocess/{pages,page_blocks,content,lists}.py`.
 
 mod paragraphs;
+mod structured;
 mod visual;
 
 use pyext::re;
@@ -153,7 +154,15 @@ fn finish_code(code: &mut Block, guess: GuessLanguage) {
 }
 
 /// The blocks of a page as they stand in the document, in order.
-fn arrange(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
+fn arrange(blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
+    if blocks.iter().any(|block| block.hints.structure.is_some()) {
+        return structured::arrange(blocks, guess);
+    }
+    arrange_plain(blocks, guess)
+}
+
+/// The same for blocks of which no structure of the file knows.
+fn arrange_plain(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
     blocks.iter_mut().enumerate().for_each(|(index, block)| normalize(index, block));
     // Stamps on tables take no part in what belongs to what.
     let is_seal = |block: &Block| {
@@ -215,6 +224,7 @@ pub fn pages(found: Vec<(usize, Vec<Block>)>, guess: GuessLanguage) -> Vec<Page>
     let mut pages: Vec<(usize, Vec<Block>)> = arranged.collect();
     paragraphs::mark_continued(&mut pages);
     table::mark_continued(&mut pages);
+    structured::mark_continued(&mut pages);
     for block in pages.iter_mut().flat_map(|(_, blocks)| blocks) {
         forget_hints(block);
         if block.kind.parts().is_some() {
