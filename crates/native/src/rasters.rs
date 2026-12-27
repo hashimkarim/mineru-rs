@@ -89,6 +89,7 @@ fn repeated(images: &[Vec<ImageInfo>], sources: &[Source]) -> HashSet<Fingerprin
 pub fn select(sources: &mut [Source], images: &[Vec<ImageInfo>], has_links: &[bool]) {
     let watermarks = repeated(images, sources);
     let placed = recover_placed(sources, images, &watermarks);
+    let may_repeat = sources.len() >= REPEATS;
     for (((source, all), placements), has_links) in sources.iter_mut().zip(images).zip(placed).zip(has_links) {
         let backdrops = if *has_links { Vec::new() } else { idle_backdrops(source, all, &placements) };
         let mut kept: Vec<&ImageInfo> =
@@ -103,6 +104,8 @@ pub fn select(sources: &mut [Source], images: &[Vec<ImageInfo>], has_links: &[bo
             }
             kept.retain(|image| !image.smooth_background);
         }
+        let known = kept.iter().filter_map(|image| Some((image.bbox, image.fingerprint?)));
+        let fingerprints = may_repeat.then(|| known.collect());
         let mut repeats = BTreeSet::new();
         let is_content = |bbox: &BBox| placements.contains(bbox) && !source.captions.contains(bbox);
         let mut boxes = Vec::new();
@@ -125,6 +128,7 @@ pub fn select(sources: &mut [Source], images: &[Vec<ImageInfo>], has_links: &[bo
             *bbox = callouts.get(bbox).copied().unwrap_or(*bbox);
         }
         trim_blank_tops(&lines, &mut boxes, &kept);
+        source.fingerprints = fingerprints;
         let is_base = |image: &ImageInfo| {
             image.fingerprint.is_some()
                 && !image.smooth_background

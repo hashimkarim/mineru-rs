@@ -17,6 +17,7 @@ use crate::model::{Char, Id, Kind, Line, Lines};
 use crate::overlays::{self, Members, Reader};
 use crate::page::Page;
 use crate::prepare::LastRow;
+use crate::risk::Evidence;
 use crate::scripts::ScriptLine;
 use crate::source::{BoxMap, Source};
 use crate::tables::{build, detect, numeric, regions};
@@ -43,6 +44,8 @@ pub struct Prepared {
     /// Filled shapes that may be figures.
     pub regions: Vec<Region>,
     pub raster_captions: BoxMap<(BBox, String)>,
+    /// What shows whether its blocks can be trusted.
+    pub risk: Evidence,
     /// The same page with the text of its forms read as text of the page.
     pub expansion: Option<Box<Expansion>>,
 }
@@ -159,7 +162,13 @@ impl Parts {
 
 /// Finds everything on a page that is not its text. Gives the lines that are
 /// left as well.
-fn take_parts(source: &mut Source, links: &[LinkLine], setting: &Setting, keeps_roles: &mut bool) -> (Parts, Vec<Id>) {
+fn take_parts(
+    source: &mut Source,
+    links: &[LinkLine],
+    setting: &Setting,
+    keeps_roles: &mut bool,
+    risk: &mut Evidence,
+) -> (Parts, Vec<Id>) {
     let size = source.size;
     let mut parts = Parts::default();
     let containers: Vec<BBox> = source.images.iter().chain(&source.signatures).copied().collect();
@@ -230,6 +239,10 @@ fn take_parts(source: &mut Source, links: &[LinkLine], setting: &Setting, keeps_
     let built = build::build(source, &mut tables, &calibrated);
     parts.notes = built.notes;
     parts.cores = cut_tables(std::mem::take(&mut parts.cores), built.independent);
+    risk.add_drawings(parts.cores.iter().copied());
+    if source.fingerprints.is_some() {
+        risk.note_drawn_banners(&source.paths, &captioned);
+    }
     for mut block in built.tables {
         if block.caption_rows.is_empty() && !algorithm::labels(&block.content).is_empty() {
             block.kind = Kind::Code;
@@ -339,6 +352,9 @@ fn take_parts(source: &mut Source, links: &[LinkLine], setting: &Setting, keeps_
     let (found, in_images) = graphics::rasters::build(source, &around(&parts), &claimed, &frames);
     parts.images = found;
     claimed.extend(in_images);
+    views.show_all(source);
+    note_rasters(source, &captioned, risk);
+    views.show_open(source);
     if !source.images.is_empty() && !parts.forms.is_empty() {
         let others: Vec<BBox> = fixed.into_iter().chain(boxes(&parts.figures)).chain(boxes(&parts.images)).collect();
         overlays::find_underlays(source, &mut parts.forms, &others, setting.reader);
@@ -359,7 +375,9 @@ fn take_parts(source: &mut Source, links: &[LinkLine], setting: &Setting, keeps_
     if !source.discarded_forms.is_empty() {
         views.show_all(source);
         let covered: Vec<BBox> = boxes(&parts.tables).into_iter().chain(parts.pictures()).collect();
-        parts.figures.extend(overlays::outlined_grids(source, &covered));
+        let grids = overlays::outlined_grids(source, &covered);
+        risk.add_drawings(boxes(&grids));
+        parts.figures.extend(grids);
     }
     views.show_open(source);
     let (found, in_formulas) = vectors::find(source, &around(&parts), &claimed);
@@ -368,6 +386,22 @@ fn take_parts(source: &mut Source, links: &[LinkLine], setting: &Setting, keeps_
     views.show_all(source);
     let left = views.all.iter().copied().filter(|id| !claimed.contains(&source.lines[*id].source)).collect();
     (parts, left)
+}
+
+/// Notes the images of a page that others do not hide.
+fn note_rasters(source: &Source, captioned: &[BBox], risk: &mut Evidence) {
+    let original =
+        |b: &BBox| source.callouts.iter().filter(|(_, box_)| *box_ == b).last().map_or(*b, |(raster, _)| *raster);
+    let is_shown = |b: &&BBox| !graphics::rasters::is_text_background(source, b);
+    let rasters: Vec<BBox> = source.images.iter().filter(is_shown).map(original).collect();
+    let hidden = if source.composites.is_empty() { Vec::new() } else { graphics::rasters::hidden(source, &rasters) };
+    risk.add_rasters(rasters.into_iter().filter(|b| !hidden.contains(b)));
+    if let Some(fingerprints) = &source.fingerprints {
+        let callouts = source.callouts.iter().map(|(raster, _)| raster);
+        let captions = source.captions.iter().map(|(raster, _)| raster);
+        let protected: Vec<BBox> = callouts.chain(captions).chain(captioned).copied().collect();
+        risk.note_raster_banners(fingerprints, &protected);
+    }
 }
 
 fn drop_blocks(blocks: &mut Vec<Block>, used: &BTreeSet<usize>) {
@@ -428,8 +462,10 @@ pub fn prepare(
     if index == 0 {
         footnotes::classify_correspondence(source);
     }
+    // Of a page with its forms opened it is not known how much is drawn.
+    let mut risk = Evidence::new(source, source.drawings.filter(|_| setting.opened.is_empty()));
     let mut keeps_roles = false;
-    let (mut parts, ids) = take_parts(source, links, setting, &mut keeps_roles);
+    let (mut parts, ids) = take_parts(source, links, setting, &mut keeps_roles, &mut risk);
     for id in &ids {
         setting.plan.apply(&mut source.lines[*id], index, true);
     }
@@ -524,6 +560,7 @@ pub fn prepare(
         scripts,
         regions,
         raster_captions: source.captions.clone(),
+        risk,
         expansion: None,
     }
 }

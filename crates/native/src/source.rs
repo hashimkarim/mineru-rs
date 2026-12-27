@@ -9,6 +9,7 @@ use pdfdoc::paths::PathInfo;
 
 use crate::geom::{BBox, Size};
 use crate::model::{Char, Id, Line, Lines, Rule};
+use crate::risk::Summary;
 
 /// Values by box, in the order they came.
 #[derive(Clone, Debug)]
@@ -106,6 +107,11 @@ pub struct Source {
     pub callouts: BoxMap<BBox>,
     /// The caption of an image that is repeated throughout the document.
     pub captions: BoxMap<(BBox, String)>,
+    /// What the images at the top and bottom of the page show, if the document is long
+    /// enough for them to repeat.
+    pub fingerprints: Option<BoxMap<[u8; 32]>>,
+    /// How much is drawn on it.
+    pub drawings: Option<Summary>,
     /// Images that are made of several.
     pub composites: Vec<ImageInfo>,
     /// Images so large that others lie on them.

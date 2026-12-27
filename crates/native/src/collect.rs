@@ -2,14 +2,16 @@
 //! part of `pipeline.py`.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use pdfdoc::Document;
 use pdfdoc::images::ImageInfo;
 
 use crate::evidence::{self, GrayPage, LinkLine, SpacingLine, StyleLine};
 use crate::geom::{self, BBox};
-use crate::model::{Line, Rule, chars_of};
+use crate::model::{Char, Line, Rule, chars_of};
 use crate::overlays::Reader;
+use crate::risk::{Drawings, Summary};
 use crate::source::Source;
 use crate::{code, drop_caps, lines};
 
@@ -51,6 +53,7 @@ pub fn read_page(document: &Document, index: usize) -> pdfium::Result<PageInput>
     let page = document.read_page(index)?;
     let (size, turn) = (page.size, page.rotation);
     let mut chars = page.text.map(|text| chars_of(text.snapshot)).unwrap_or_default();
+    let drawings = Some(Summary::new(page.lines.len(), &page.paths));
     lines::drop_slanted(&mut chars, turn);
     let mut runs = lines::build(&chars, size, turn);
     if lines::drop_overprints(&mut chars, &runs) {
@@ -77,6 +80,7 @@ pub fn read_page(document: &Document, index: usize) -> pdfium::Result<PageInput>
         paths: page.paths,
         forms: page.forms,
         is_text_uncertain: page.is_text_uncertain,
+        drawings,
         ..Source::default()
     };
     Ok(PageInput { source, lines: runs, images: page.images, styles, links, spacing })
@@ -98,6 +102,15 @@ fn thin_images(images: &[ImageInfo], lines: &[Line]) -> Vec<Rule> {
 impl Reader for Document {
     fn paint(&self, page: usize, chars: &[usize]) -> BTreeMap<usize, [u32; 4]> {
         self.text_paint(page, chars).unwrap_or_default()
+    }
+
+    fn drawings(&self, page: usize) -> Drawings {
+        let (lines, paths) = self.read_drawings(page).unwrap_or_default();
+        Drawings { lines, paths }
+    }
+
+    fn chars(&self, page: usize) -> Vec<Arc<Char>> {
+        self.read_text(page).ok().flatten().map(|text| chars_of(text.snapshot)).unwrap_or_default()
     }
 
     fn is_repaint(&self, _page: usize, _base: &BBox, _overlay: &BBox, _drawing: &BBox) -> bool {

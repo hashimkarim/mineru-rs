@@ -158,6 +158,10 @@ pub struct Hints {
     pub starts_paragraph: bool,
     /// The box of the figure or table that it belongs to.
     pub owner: Option<BBox>,
+    /// The characters of the page in it, as ranges of their numbers.
+    pub glyphs: Vec<(usize, usize)>,
+    /// The boxes of its lines by the structure that the PDF itself has.
+    pub tagged_lines: Vec<BBox>,
     /// It comes from the structure that the PDF itself has.
     pub structure: Option<Box<Structure>>,
 }
@@ -170,6 +174,10 @@ pub struct Structure {
     pub logical: Option<String>,
     /// The figure or table that it is a caption of.
     pub parent: Option<String>,
+    /// The same, but only by its place on the page.
+    pub inferred_parent: Option<String>,
+    /// An image that lies behind the text.
+    pub is_backdrop: bool,
     pub components: Vec<String>,
 }
 

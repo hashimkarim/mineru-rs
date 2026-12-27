@@ -13,6 +13,7 @@ mod page;
 mod pages;
 mod paragraphs;
 mod recover;
+mod risk;
 mod tables;
 mod titles;
 
@@ -42,6 +43,7 @@ fn main() {
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
+            "risk" => risk::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };

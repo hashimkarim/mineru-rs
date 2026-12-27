@@ -109,6 +109,36 @@ impl Document {
         Ok(found)
     }
 
+    /// The rules and paths of a page alone.
+    pub fn read_drawings(&self, index: usize) -> pdfium::Result<(Vec<paths::Line>, Vec<paths::PathInfo>)> {
+        let page = self.pdf.page(index)?;
+        Ok(paths::read(&page, &Self::frame(&page)?))
+    }
+
+    /// The visible text of a page alone.
+    pub fn read_text(&self, index: usize) -> pdfium::Result<Option<text::PageText>> {
+        let page = self.pdf.page(index)?;
+        let frame = Self::frame(&page)?;
+        Ok(self.text_of(&page, &page.text_page()?, &frame, index)?.0)
+    }
+
+    /// The visible text, and whether it is uncertain what is visible.
+    fn text_of(
+        &self,
+        page: &pdfium::Page,
+        text_page: &pdfium::TextPage,
+        frame: &Frame,
+        index: usize,
+    ) -> pdfium::Result<(Option<text::PageText>, bool)> {
+        let visibility = cover::read(page, frame, self.source(index));
+        let is_uncertain = visibility.as_ref().is_some_and(|v| v.1);
+        let repair = |indices: &[usize]| {
+            unicode::recover(text_page, indices, self.source(index), &mut self.repairs.borrow_mut())
+        };
+        let shown = visibility.as_ref().map(|v| &v.0);
+        Ok((text::read(text_page, page.bbox()?, frame.rotation, shown, repair), is_uncertain))
+    }
+
     pub fn read_page(&self, index: usize) -> pdfium::Result<NativePage> {
         let page = self.pdf.page(index)?;
         let frame = Self::frame(&page)?;
@@ -121,13 +151,7 @@ impl Document {
         } else {
             forms::read(&page, &text_page, &frame, self.source(index), &mut extents)
         };
-        let visibility = cover::read(&page, &frame, self.source(index));
-        let is_text_uncertain = visibility.as_ref().is_some_and(|v| v.1);
-        let repair = |indices: &[usize]| {
-            unicode::recover(&text_page, indices, self.source(index), &mut self.repairs.borrow_mut())
-        };
-        let shown = visibility.as_ref().map(|v| &v.0);
-        let text = text::read(&text_page, page.bbox()?, frame.rotation, shown, repair);
+        let (text, is_text_uncertain) = self.text_of(&page, &text_page, &frame, index)?;
         Ok(NativePage {
             size: frame.size(),
             rotation: frame.rotation,

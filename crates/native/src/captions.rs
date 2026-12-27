@@ -4,7 +4,7 @@
 use pyext::re;
 use unicode_normalization::UnicodeNormalization;
 
-fn normalize(text: &str) -> String {
+pub fn normalize(text: &str) -> String {
     let text: String = text.nfkc().collect();
     pyext::strip(&text).to_string()
 }

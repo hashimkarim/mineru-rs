@@ -17,7 +17,7 @@ use crate::prepared::{Expansion, Prepared, Setting, prepare};
 use crate::source::Source;
 use crate::tables::build::trailing_grid;
 use crate::titles::{Body, Styles};
-use crate::{forms, inline, marginals, noise, paragraphs, rasters, references, titles};
+use crate::{forms, inline, marginals, noise, paragraphs, rasters, references, risk, titles};
 
 /// What the lines of a page say about parts of their text.
 #[derive(Default)]
@@ -149,6 +149,8 @@ impl Watch for () {
 pub struct PageBlocks {
     pub size: Size,
     pub blocks: Vec<Output>,
+    /// What shows whether these can be trusted.
+    pub risk: risk::Evidence,
 }
 
 /// The blocks of all pages. `with_header` are pages where a header says
@@ -187,7 +189,8 @@ pub fn analyze(
         let mut blocks = finalize(&mut prepared, index, &profiles, reader);
         watch.blocks(&blocks);
         inline::apply(&mut blocks, evidence, &prepared.scripts, prepared.page.size);
-        out.push(PageBlocks { size: prepared.page.size, blocks });
+        out.push(PageBlocks { size: prepared.page.size, blocks, risk: prepared.risk });
     }
+    risk::forget_repeated(out.iter_mut().map(|page| &mut page.risk));
     out
 }

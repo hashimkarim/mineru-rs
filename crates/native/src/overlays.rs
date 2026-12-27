@@ -20,6 +20,12 @@ pub trait Reader {
     /// The colours of characters with their opacity.
     fn paint(&self, page: usize, chars: &[usize]) -> std::collections::BTreeMap<usize, [u32; 4]>;
 
+    /// The rules and paths of a page as they are drawn.
+    fn drawings(&self, page: usize) -> crate::risk::Drawings;
+
+    /// The visible characters of a page before any is left out.
+    fn chars(&self, page: usize) -> Vec<std::sync::Arc<crate::model::Char>>;
+
     /// Whether `overlay` repeats a part of `base` below the drawing.
     fn is_repaint(&self, page: usize, base: &BBox, overlay: &BBox, drawing: &BBox) -> bool;
 

@@ -39,6 +39,10 @@ pub fn count(glyphs: &Glyphs) -> usize {
     glyphs.iter().map(|(start, end)| end - start).sum()
 }
 
+pub fn contains(glyphs: &Glyphs, index: usize) -> bool {
+    glyphs.get(glyphs.partition_point(|(_, end)| *end <= index)).is_some_and(|(start, _)| *start <= index)
+}
+
 pub fn common(a: &Glyphs, b: &Glyphs) -> Glyphs {
     let (mut i, mut j) = (0, 0);
     let mut out = Vec::new();

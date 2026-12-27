@@ -24,6 +24,11 @@ use crate::page::Page;
 use breaks::{Column, Sources};
 
 const REFERENCE: &str = r"^[［\[]\s*\d+\s*[］\]]";
+/// "Figure 3 …".
+pub fn starts_figure_caption(text: &str) -> bool {
+    re!(FIGURE).is_match(text)
+}
+
 const FIGURE: &str = r"(?i)^(?:图\s*[0-9０-９一二三四五六七八九十]|fig(?:ure)?\.?\s*[0-9])";
 const LIST_ITEM: &str = r"(?i)^\s*(?:[（(]\s*(?:\d+|[ivxlcdm]+)\s*[）)]|[①-⑳]|[•●▪])";
 const BULLET: &str = r"^\s*[•●▪]";
