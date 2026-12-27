@@ -95,6 +95,14 @@ fn is_bold(face: &Face) -> bool {
     states_bold(name, *flags, weight.map(f64::from))
 }
 
+/// Whether a font is bold and whether it is slanted.
+pub fn font_style(font: &Font) -> (bool, bool) {
+    let face = face(font);
+    let has_name =
+        || re!(r"(?i:italic|oblique|slant)|(?:(?<![a-zA-Z])(?i:ital)|(?<=[a-z])Ital)(?![a-z])").is_match(&face.0);
+    (is_bold(&face), face.1 & ITALIC != 0 || has_name())
+}
+
 /// Whether most of a line is in a bold font.
 pub fn is_bold_line(line: &Line) -> bool {
     line.font.as_ref().is_some_and(|font| states_bold(&font.name, font.flags, line.weight))

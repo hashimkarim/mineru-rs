@@ -121,6 +121,11 @@ impl NoteRow {
     }
 }
 
+/// "Table 3 …", with or without a colon.
+pub fn starts_caption(text: &str) -> bool {
+    re!(r"(?i)^(?:table|tab\.?|表格?)[\s:.–—-]*(?:\d+|[ivxlcdm]+|[一二三四五六七八九十]+)\b").is_match(text)
+}
+
 pub fn is_note(text: &str) -> bool {
     re!(r"(?i)^(?:notes?|sources?)\b|^(?:注释?|说明)\s*[:：]?|^for\s+[*†‡]|^[*†‡]\s*\S").is_match(pyext::strip(text))
 }

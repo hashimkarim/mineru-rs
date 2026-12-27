@@ -323,7 +323,8 @@ impl<'c> Run<'_, 'c> {
 
     /// "n + 1" as an index: the operator and what follows it are part of it.
     fn close_operators(&self, roles: &mut [Role]) {
-        for (seed, role) in roles.to_owned().into_iter().enumerate() {
+        let before: Vec<Role> = roles.to_vec();
+        for (seed, role) in before.into_iter().enumerate() {
             if role == Body || !self.is_symbol(seed) {
                 continue;
             }
@@ -652,7 +653,7 @@ fn classify_runs(glyphs: &[Glyph], regions: &[Option<usize>]) -> Vec<Reading> {
 }
 
 /// The characters above and below the bars of fractions, by their number.
-fn fraction_members(chars: &[&Char], rules: &[Rule], size: Size, angle: i32) -> BTreeSet<usize> {
+pub fn fraction_members(chars: &[&Char], rules: &[Rule], size: Size, angle: i32) -> BTreeSet<usize> {
     if chars.is_empty() || rules.is_empty() {
         return BTreeSet::new();
     }
@@ -665,7 +666,8 @@ fn fraction_members(chars: &[&Char], rules: &[Rule], size: Size, angle: i32) -> 
     rule_text::fraction_members(&records, &bars, scale).into_iter().map(|i| indices[i]).collect()
 }
 
-fn read(line: &Line, size: Size, fractions: &BTreeSet<usize>) -> Option<ScriptLine> {
+/// The characters of a line with what is known of each.
+fn readings<'a>(line: &'a Line, size: Size, fractions: &BTreeSet<usize>) -> Vec<(&'a Char, Reading)> {
     let chars = ordered(line);
     let glyphs: Vec<Glyph> = (chars.iter())
         .map(|c| Glyph {
@@ -675,9 +677,6 @@ fn read(line: &Line, size: Size, fractions: &BTreeSet<usize>) -> Option<ScriptLi
             origin: c.origin.map(|p| turn(p, size, line.angle)),
         })
         .collect();
-    if glyphs.is_empty() {
-        return None;
-    }
     let regions: Vec<BBox> = line.inline_math.iter().copied().filter_map(solid).collect();
     let region = |c: &Char| {
         let tight = c.tight?;
@@ -699,6 +698,15 @@ fn read(line: &Line, size: Size, fractions: &BTreeSet<usize>) -> Option<ScriptLi
             reading.role = Body;
         }
     }
+    chars.into_iter().map(|c| &**c).zip(readings).collect()
+}
+
+/// The characters of a line, each raised, lowered or neither.
+pub fn roles<'a>(line: &'a Line, size: Size, fractions: &BTreeSet<usize>) -> Vec<(&'a Char, Role)> {
+    readings(line, size, fractions).into_iter().map(|(c, reading)| (c, reading.role)).collect()
+}
+
+fn read(line: &Line, size: Size, fractions: &BTreeSet<usize>) -> Option<ScriptLine> {
     let mut out = ScriptLine {
         bbox: line.bbox,
         text: String::new(),
@@ -708,7 +716,7 @@ fn read(line: &Line, size: Size, fractions: &BTreeSet<usize>) -> Option<ScriptLi
     };
     let mut at = 0;
     let mut parts: Vec<(Role, Script, Option<BBox>)> = Vec::new();
-    for (c, reading) in chars.iter().zip(&readings) {
+    for (c, reading) in readings(line, size, fractions) {
         let fragment = compact(&c.text);
         if fragment.is_empty() {
             continue;

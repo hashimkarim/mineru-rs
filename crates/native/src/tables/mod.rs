@@ -2,9 +2,11 @@
 //! of `table_*.py`.
 
 pub mod annotations;
+pub mod build;
 pub mod conflicts;
 pub mod detect;
 pub mod filled;
+pub mod heads;
 pub mod numeric;
 pub mod open;
 pub mod open_grid;
@@ -13,6 +15,7 @@ pub mod regions;
 pub mod rows;
 pub mod rules;
 pub mod small;
+pub mod styles;
 
 use std::collections::BTreeSet;
 

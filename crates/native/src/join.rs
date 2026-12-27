@@ -79,6 +79,29 @@ pub fn boundary<'a>(previous: &'a str, next: &str) -> (&'a str, &'static str) {
     (previous, if joins { "" } else { " " })
 }
 
+/// Lines of a paragraph as one.
+pub fn lines<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
+    let mut out = String::new();
+    for text in texts.into_iter().map(pyext::strip).filter(|text| !text.is_empty()) {
+        if out.is_empty() {
+            out.push_str(text);
+            continue;
+        }
+        let (kept, separator) = boundary(&out, text);
+        let length = kept.len();
+        out.truncate(length);
+        out.push_str(separator);
+        out.push_str(text);
+    }
+    pyext::strip(&out).to_string()
+}
+
+/// The same for text as it comes from the file.
+pub fn raw_lines<'a>(texts: impl IntoIterator<Item = &'a str>) -> String {
+    let texts: Vec<String> = texts.into_iter().map(crate::lines::normalize_run).collect();
+    lines(texts.iter().map(String::as_str))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

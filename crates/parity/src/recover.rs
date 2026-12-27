@@ -19,7 +19,7 @@ fn some(boxes: Vec<BBox>, most: usize) -> Vec<BBox> {
     boxes.into_iter().step_by(step).collect()
 }
 
-fn regions(source: &Source) -> Vec<BBox> {
+pub fn regions(source: &Source) -> Vec<BBox> {
     let most = std::env::var("REGIONS").ok().and_then(|n| n.parse().ok()).unwrap_or(16);
     let [width, height] = source.size;
     let mut output: Vec<BBox> = detect::detect(source, &[], &[]).iter().map(|t| t.core.unwrap_or(t.bbox)).collect();

@@ -16,6 +16,12 @@ pub struct Block {
     pub glyphs: Glyphs,
     /// The line with the number that stands beside this code.
     pub code_marker: Option<i64>,
+    /// The boxes of its lines, turned upright, and the same of their ink where
+    /// this is known.
+    pub local_lines: Vec<BBox>,
+    pub local_inks: Vec<BBox>,
+    /// Whether the ink of a line is known.
+    pub has_ink: bool,
     /// The heights and the fonts of its lines.
     pub heights: Vec<f64>,
     pub fonts: Vec<Signature>,
@@ -25,6 +31,13 @@ pub struct Block {
     pub is_numeric_grid: bool,
     /// The row of text that this image stands in.
     pub inline_row: Option<i64>,
+    /// The caption or the notes of a table, complete.
+    pub is_table_note: bool,
+    /// Rows of a table's caption that are known for sure, and whether they
+    /// stand above it.
+    pub caption_rows: Vec<(BBox, bool)>,
+    /// A statement with a column for each period.
+    pub is_period_table: bool,
     /// The label on an image that serves as a card.
     pub card_label: Option<BBox>,
 }
@@ -39,11 +52,17 @@ impl Block {
             lines: Vec::new(),
             glyphs: Glyphs::default(),
             code_marker: None,
+            local_lines: Vec::new(),
+            local_inks: Vec::new(),
+            has_ink: false,
             heights: Vec::new(),
             fonts: Vec::new(),
             by_caption: false,
             is_numeric_grid: false,
             inline_row: None,
+            is_table_note: false,
+            caption_rows: Vec::new(),
+            is_period_table: false,
             card_label: None,
         }
     }

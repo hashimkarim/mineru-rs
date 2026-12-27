@@ -203,6 +203,24 @@ pub fn multicolumn_grids(source: &Source, em: f64, region: &BBox) -> Vec<BBox> {
     output
 }
 
+/// The columns of a table whose first and last rules lie on its edges.
+pub fn frame_tracks(source: &Source, bbox: &BBox, em: f64, slack: f64) -> Option<Vec<f64>> {
+    let rules = local_rules(&source.rules, source.size, 0);
+    let is_wide = |r: &&LocalRule| {
+        r.is_horizontal
+            && (r.bbox[0] - bbox[0]).abs() <= slack
+            && (r.bbox[2] - bbox[2]).abs() <= slack
+            && (bbox[1] - slack..=bbox[3] + slack).contains(&center(r))
+    };
+    let mut across: Vec<LocalRule> = rules.iter().filter(is_wide).cloned().collect();
+    across.sort_by(|a, b| geom::order(center(a), center(b)));
+    let [first, .., last] = &across[..] else { return None };
+    if (center(first) - bbox[1]).abs().max((center(last) - bbox[3]).abs()) > slack {
+        return None;
+    }
+    Some(tracks(&across, &rules, em)).filter(|tracks| !tracks.is_empty())
+}
+
 /// The horizontal rules that belong to grids, as drawn on the page.
 pub fn grid_rules(source: &Source) -> Vec<BBox> {
     let upright = source.lines().into_iter().filter(|l| l.is_upright());
