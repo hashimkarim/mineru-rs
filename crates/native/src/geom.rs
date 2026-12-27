@@ -166,6 +166,16 @@ pub fn largest(values: impl IntoIterator<Item = f64>) -> Option<f64> {
     values.into_iter().reduce(f64::max)
 }
 
+/// The first of those with the largest key, as Python's `max`.
+pub fn first_max<T>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> f64) -> Option<T> {
+    items.into_iter().reduce(|a, b| if key(&b) > key(&a) { b } else { a })
+}
+
+/// The first of those with the smallest key.
+pub fn first_min<T>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> f64) -> Option<T> {
+    first_max(items, |item| -key(item))
+}
+
 /// Orders rows by top, then left.
 pub fn by_top(a: &BBox, b: &BBox) -> std::cmp::Ordering {
     order(a[1], b[1]).then_with(|| order(a[0], b[0]))

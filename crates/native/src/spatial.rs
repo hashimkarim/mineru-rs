@@ -152,7 +152,16 @@ fn trim(lines: Vec<String>) -> String {
 /// `adds_spaces` puts spaces where the file lacks them.
 pub fn project(chars: &[Arc<Char>], region: &BBox, angle: i32, keeps_gaps: bool, adds_spaces: bool) -> String {
     let Some(region) = geom::coerce(*region) else { return String::new() };
-    let mut pieces = pieces(chars, &region, angle, adds_spaces);
+    lay_out(pieces(chars, &region, angle, adds_spaces), keeps_gaps)
+}
+
+/// Texts laid out as on the page.
+pub fn project_items(items: &[(&str, BBox)]) -> String {
+    let piece = |(text, bbox): &(&str, BBox)| Piece { text: text.to_string(), bbox: *bbox };
+    lay_out(items.iter().filter(|(text, _)| !text.is_empty()).map(piece).collect(), false)
+}
+
+fn lay_out(mut pieces: Vec<Piece>, keeps_gaps: bool) -> String {
     pieces.retain(|p| p.bbox[2] > p.bbox[0] && p.bbox[3] > p.bbox[1]);
     if pieces.is_empty() {
         return String::new();

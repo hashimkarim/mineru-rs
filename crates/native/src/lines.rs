@@ -346,6 +346,11 @@ fn weight_of(c: &Char) -> Option<f64> {
 
 /// Splits the characters into runs of text, in reading order.
 pub fn build(chars: &[Arc<Char>], size: Size, turn: i32) -> Vec<Line> {
+    build_at(chars, size, turn, &ANGLES)
+}
+
+/// The same with the angles that text may have.
+pub fn build_at(chars: &[Arc<Char>], size: Size, turn: i32, angles: &[f64]) -> Vec<Line> {
     let mut fonts = FontNumbers::default();
     let record = |c: &Arc<Char>| TextChar {
         bbox: c.bbox,
@@ -358,7 +363,7 @@ pub fn build(chars: &[Arc<Char>], size: Size, turn: i32) -> Vec<Line> {
     };
     let records: Vec<TextChar> = chars.iter().map(record).collect();
     let unicode = unicode_properties(&records);
-    let runs = text_pipeline::prepare_visual_lines(&records, size, turn, &ANGLES, &unicode, &fonts.families);
+    let runs = text_pipeline::prepare_visual_lines(&records, size, turn, angles, &unicode, &fonts.families);
     let (formulas, texts): (Vec<_>, Vec<_>) = runs.into_iter().partition(|run| run.formula);
     let line = |run| from_run(run, chars, size, &fonts.signatures);
     let mut lines = merge_scripts(texts.into_iter().map(line).collect(), size);

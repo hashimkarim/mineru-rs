@@ -4,6 +4,7 @@
 mod collect;
 mod lines;
 mod page;
+mod tables;
 
 use std::io::Write;
 
@@ -19,6 +20,7 @@ fn main() {
             "objects" => objects(&path),
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
+            "tables" => tables::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };

@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use pdfdoc::images::ImageInfo;
+use pyext::re;
 
 use crate::captions::is_caption;
 use crate::geom::{self, BBox, Size};
@@ -12,6 +13,57 @@ use crate::model::Line;
 use crate::source::{BoxMap, Source};
 
 type Fingerprint = [u8; 32];
+
+/// Whether a filled panel in this place holds at least three rows of running
+/// text, so that it is a box with text and not a figure.
+pub(crate) fn carries_prose_panel(source: &Source, core: &BBox, lines: &[&Line], em: f64) -> bool {
+    let is_place = |b: &&BBox| {
+        geom::width(b) >= 13.0 * em
+            && geom::height(b) >= 3.5 * em
+            && (b[0] - core[0]).abs() <= em
+            && (b[2] - core[2]).abs() <= em
+            && geom::share_in(b, core) >= 0.9
+    };
+    let has_drawing = |b: &BBox| {
+        source.paths.iter().any(|mark| {
+            let is_outline = mark.stroked
+                && !mark.filled
+                && mark.segments == 5
+                && mark.bbox.iter().zip(b).all(|(x, y)| (x - y).abs() <= 0.2 * em);
+            mark.rectangles.is_empty()
+                && mark.segments >= 2
+                && geom::width(&mark.bbox).min(geom::height(&mark.bbox)) >= 2.0 * em
+                && geom::share_in(&mark.bbox, b) >= 0.8
+                && !is_outline
+        })
+    };
+    let holds_prose = |b: &BBox| {
+        let mut rows: Vec<&&Line> = lines
+            .iter()
+            .filter(|l| {
+                l.angle == 0
+                    && l.font.is_some()
+                    && geom::width(&l.bbox) >= 0.72 * geom::width(b)
+                    && geom::share_in(&l.bbox, b) >= 0.95
+                    && re!(r"[A-Za-z]{2,}").count(&l.text) >= 5
+            })
+            .collect();
+        rows.sort_by(|a, b| geom::order(a.bbox[1], b.bbox[1]));
+        let goes_on = |w: &[&&Line]| {
+            let (a, b) = (&w[0].bbox, &w[1].bbox);
+            let step = b[1] - a[1];
+            w[0].font == w[1].font
+                && (a[0] - b[0]).abs() <= 0.3 * em
+                && (a[2] - b[2]).abs() <= 0.55 * em
+                && 0.85 * em <= step
+                && step <= 1.65 * em
+        };
+        let steps: Vec<bool> = rows.windows(2).map(goes_on).collect();
+        steps.windows(2).any(|s| s[0] && s[1])
+    };
+    let panels = source.paths.iter().filter(|p| p.filled && p.form_depth == 0).flat_map(|p| &p.rectangles);
+    panels.filter(is_place).any(|b| !has_drawing(b) && holds_prose(b))
+}
 
 /// The share of the page from which on a repeated image may be a watermark.
 const LARGE: f64 = 0.08;

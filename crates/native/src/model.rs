@@ -135,6 +135,8 @@ pub struct Char {
     pub origin: Option<[f64; 2]>,
     /// In radians.
     pub rotation: f64,
+    /// Where the writing runs, in radians.
+    pub direction: f64,
     pub font: Arc<Font>,
     /// Its place in PDFium's text page.
     pub index: usize,
@@ -191,6 +193,7 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
             loose: c.loose,
             origin: c.origin,
             rotation: c.rotation,
+            direction: c.writing_angle,
             font: fonts[c.font].clone(),
             index: c.index,
             sources: c.sources.into(),
@@ -398,6 +401,14 @@ pub struct Lines(Vec<Line>);
 pub type Id = usize;
 
 impl Lines {
+    pub fn new(lines: Vec<Line>) -> Self {
+        Self(lines)
+    }
+
+    pub fn ids(&self) -> std::ops::Range<Id> {
+        0..self.0.len()
+    }
+
     pub fn push(&mut self, line: Line) -> Id {
         self.0.push(line);
         self.0.len() - 1
@@ -452,6 +463,17 @@ pub struct Rule {
     pub bbox: BBox,
     pub width: f64,
     pub is_horizontal: bool,
+}
+
+impl Rule {
+    /// A thin rule that the file does not draw.
+    pub fn across(y: f64, left: f64, right: f64) -> Self {
+        Self { bbox: [left, y - 0.05, right, y + 0.05], width: 0.1, is_horizontal: true }
+    }
+
+    pub fn down(x: f64, top: f64, bottom: f64) -> Self {
+        Self { bbox: [x - 0.05, top, x + 0.05, bottom], width: 0.1, is_horizontal: false }
+    }
 }
 
 /// A rule turned upright with the text.

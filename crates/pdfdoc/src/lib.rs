@@ -26,6 +26,7 @@ pub mod unicode;
 pub use fonts::library;
 
 use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use forms::FormInfo;
@@ -82,6 +83,30 @@ impl Document {
 
     pub fn frame(page: &pdfium::Page) -> pdfium::Result<Frame> {
         Ok(Frame::new(page.bbox()?, page.rotation().unwrap_or(0)))
+    }
+
+    /// The fill colours of characters that are painted with nothing else, by
+    /// their places in the text page.
+    pub fn text_paint(&self, index: usize, chars: &[usize]) -> pdfium::Result<BTreeMap<usize, [u32; 4]>> {
+        let page = self.pdf.page(index)?;
+        let text = page.text_page()?;
+        let fns = text.fns();
+        let mut found = BTreeMap::new();
+        for &at in chars {
+            let mut color = [0u32; 4];
+            let [r, g, b, a] = &mut color;
+            // SAFETY: the text page is open, and PDFium checks the index.
+            let is_filled = unsafe {
+                let object = (fns.FPDFText_GetTextObject)(text.raw(), at as i32);
+                !object.is_null()
+                    && (fns.FPDFTextObj_GetTextRenderMode)(object) == 0
+                    && (fns.FPDFText_GetFillColor)(text.raw(), at as i32, r, g, b, a) != 0
+            };
+            if is_filled {
+                found.insert(at, color);
+            }
+        }
+        Ok(found)
     }
 
     pub fn read_page(&self, index: usize) -> pdfium::Result<NativePage> {
