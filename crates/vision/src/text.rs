@@ -43,8 +43,7 @@ fn batch_width(ratio: f64) -> usize {
 /// The images of each batch, narrow ones first. `split_wide` keeps lines
 /// apart that would be filled up to more than three times their width.
 fn batches(ratios: &[f64], split_wide: bool) -> Vec<Vec<usize>> {
-    let mut order: Vec<usize> = (0..ratios.len()).collect();
-    order.sort_by(|a, b| ratios[*a].total_cmp(&ratios[*b]));
+    let order = pyext::argsort(ratios);
     let mut out = Vec::new();
     for rows in order.chunks(BATCH) {
         let width = batch_width(ratios[rows[rows.len() - 1]]);

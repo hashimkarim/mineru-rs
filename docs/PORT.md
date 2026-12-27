@@ -136,9 +136,13 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - Where Python's table recovery stops with an `IndexError` (some areas that
   hold no real table), the port finds no grid. Python then does the same,
   because its caller catches the error.
-- Python cuts the lines that OCR reads into batches with NumPy's `argsort`,
-  whose order of equal widths depends on the processor (AVX2 or not). The port
-  keeps equal widths in the order of the page.
+- NumPy's `argsort` orders equal values differently on processors with AVX2,
+  with AVX-512 and with neither, and Python cuts the lines that OCR reads into
+  batches by it. The port has the AVX2 order on every machine
+  (`pyext::argsort`, checked by `parity/argsort.py`), except where the sort
+  makes no progress on more than 256 values with very few distinct ones: NumPy
+  then calls the C++ library's `std::sort` (GPL source), and the port keeps
+  equal values in order.
 - Usage data is never sent. ONNX Runtime 1.32 queues events with the CPU
   model, the program's path and an installation ID while it loads, even with its
   telemetry off; every program, worker and test sets `ORT_DISABLE_TELEMETRY=1`

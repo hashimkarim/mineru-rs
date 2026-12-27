@@ -1,5 +1,6 @@
 //! Python behaviour that the port has to reproduce exactly.
 
+mod argsort;
 mod casefold_data;
 pub mod difflib;
 pub mod env;
@@ -9,6 +10,7 @@ pub mod re;
 mod text;
 mod unicode_data;
 
+pub use argsort::argsort;
 pub use num::*;
 pub use text::*;
 
