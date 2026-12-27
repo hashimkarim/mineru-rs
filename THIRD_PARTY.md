@@ -25,4 +25,5 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |
 
-Crates from crates.io are listed with their licences by `cargo metadata`.
+The licence texts are in [licenses](licenses), those of the crates from crates.io in
+[licenses/rust-crates.txt](licenses/rust-crates.txt). `tools/gen_licenses.py` collects them.
