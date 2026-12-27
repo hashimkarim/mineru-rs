@@ -18,7 +18,7 @@ use pyext::log::Logger;
 use crate::error::{Code, Error, Result};
 use crate::language::Guesser;
 use crate::transcribe::PageReader;
-use crate::{found, inline_images, layout, properties, visuals, window};
+use crate::{basic, found, inline_images, layout, properties, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -69,8 +69,9 @@ impl Options {
     }
 }
 
-/// The blocks of the pages of a file, read from their pictures.
-fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options) -> Result<Vec<window::Found>> {
+/// The blocks of the pages of a file, found on their pictures. For the tier
+/// `flash` that is only done with scans.
+fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options, is_scan: bool) -> Result<Vec<window::Found>> {
     let detector = |name: &str| options.models.join("OCR/paddleocr").join(name);
     let models = window::Models {
         layout: options.layout_model()?,
@@ -78,11 +79,22 @@ fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options) -> Result<Ve
         cells: vision::detect::Model::open_for_tables(&detector("ch_PP-OCRv6_small_det_infer.onnx"))?,
         text: options.text_model()?,
     };
-    let how = window::Options { drawing: options.drawing, straightens: options.straightens };
+    let models = match options.tier {
+        Tier::Flash => Err(models),
+        _ => Ok(basic::Models {
+            shared: models,
+            formulas: vision::formula::Model::open(&options.models.join("MFR/pp_formulanet_plus_m_lite"))?,
+            tables: tables::Models::open(&options.models.join("Table"))?,
+        }),
+    };
+    let how = window::Options { drawing: options.drawing, straightens: options.straightens && is_scan };
     let mut out = Vec::new();
     for start in (0..count).step_by(options.window.max(1)) {
         let end = count.min(start + options.window.max(1));
-        out.extend(window::read_flash(data, start..end, &models, &how)?);
+        out.extend(match &models {
+            Ok(models) => basic::read(data, start..end, models, &how, is_scan)?,
+            Err(models) => window::read_flash(data, start..end, models, &how)?,
+        });
     }
     Ok(out)
 }
@@ -163,12 +175,12 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
         Ocr::Txt => false,
         Ocr::Ocr => true,
     };
-    if options.tier != Tier::Flash {
-        return Err(Error::new(Code::InvalidRequest, "only the tier flash is there so far"));
+    if !matches!(options.tier, Tier::Flash | Tier::Basic) {
+        return Err(Error::new(Code::InvalidRequest, "only the tiers flash and basic are there so far"));
     }
     let (mut sizes, mut transforms) = (Vec::new(), Vec::new());
-    let mut pages = if is_scan {
-        let found = read_pictures(&data, document.page_count(), options)?;
+    let mut pages = if is_scan || options.tier != Tier::Flash {
+        let found = read_pictures(&data, document.page_count(), options, is_scan)?;
         let take = |(index, page): (usize, window::Found)| {
             sizes.push(page.straightened.as_ref().map(|s| s.size));
             transforms.extend(page.straightened.map(|s| (index, s.to_source)));

@@ -32,6 +32,26 @@ pub struct Output {
     pub glyphs: Glyphs,
 }
 
+impl Output {
+    /// A block with no content.
+    pub fn new(kind: Kind, bbox: BBox) -> Self {
+        Self {
+            kind,
+            bbox,
+            angle: 0,
+            content: Content::default(),
+            language: None,
+            picture: None,
+            math: Vec::new(),
+            lines: None,
+            starts_reference: None,
+            starts_paragraph: false,
+            owner: None,
+            glyphs: Glyphs::default(),
+        }
+    }
+}
+
 impl From<Output> for Block {
     fn from(found: Output) -> Self {
         let kind = blocks::block::Kind::named(found.kind.name()).unwrap_or(blocks::block::Kind::Text);

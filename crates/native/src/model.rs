@@ -167,6 +167,8 @@ pub struct Char {
     /// For a space that comes from a ligature: how many characters before it
     /// show this; otherwise 0.
     pub ligature: usize,
+    /// The number of the text object that it is drawn by.
+    pub object: Option<usize>,
 }
 
 impl Char {
@@ -227,6 +229,7 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
             needs_space,
             is_cjk_space,
             ligature,
+            object: c.object,
         })
     };
     text.chars.into_iter().zip(spacing).map(char).collect()

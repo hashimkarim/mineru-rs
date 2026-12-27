@@ -49,24 +49,24 @@ pub struct Found {
     pub straightened: Option<Straightened>,
 }
 
-struct Table {
-    bbox: Pixels,
-    angle: i32,
-    /// Its lines, once it is turned upright.
-    quads: Vec<Quad>,
+pub(crate) struct Table {
+    pub bbox: Pixels,
+    pub angle: i32,
+    /// Its lines, once it is turned upright, if they were looked for.
+    pub quads: Option<Vec<Quad>>,
 }
 
 /// A page on its way through the steps.
-struct Page {
-    image: Rgb,
+pub(crate) struct Page {
+    pub image: Rgb,
     /// Pixels per point.
-    scale: f64,
+    pub scale: f64,
     /// In points.
-    size: Size,
-    regions: Vec<Region>,
-    straightened: Option<Straightened>,
-    tables: Vec<Table>,
-    blocks: Vec<Block>,
+    pub size: Size,
+    pub regions: Vec<Region>,
+    pub straightened: Option<Straightened>,
+    pub tables: Vec<Table>,
+    pub blocks: Vec<Block>,
 }
 
 /// `None` for formulas in text and whole lists of references.
@@ -95,24 +95,24 @@ fn kind_of(label: Label) -> Option<Kind> {
 }
 
 impl Page {
-    fn pixels(&self) -> Size {
+    pub fn pixels(&self) -> Size {
         [self.image.w as f64, self.image.h as f64]
     }
 
     /// The pixels of a box in shares of the page.
-    fn on_image(&self, b: &BBox) -> Option<Pixels> {
+    pub fn on_image(&self, b: &BBox) -> Option<Pixels> {
         let [w, h] = self.pixels();
         ocr::whole(&[b[0] * w, b[1] * h, b[2] * w, b[3] * h], Some((self.image.w, self.image.h)))
     }
 
     /// A region in shares of the page.
-    fn share(&self, region: &Region) -> Option<BBox> {
+    pub fn share(&self, region: &Region) -> Option<BBox> {
         let b = region.bbox.map(|v| v as f64);
         // As in Python, what lies in the first pixel is the whole page.
         if b.iter().all(|v| (0.0..=1.0).contains(v)) { geom::valid(b) } else { lines::in_shares(&b, self.pixels()) }
     }
 
-    fn build_blocks(&mut self, keeps_vertical: bool) {
+    pub fn build_blocks(&mut self, keeps_vertical: bool) {
         let block = |region: &Region| {
             let kind = kind_of(region.label)?;
             let bbox = self.share(region)?;
@@ -130,7 +130,12 @@ impl Page {
 }
 
 /// Draws a page and finds what is where on it.
-fn look(document: &Document, index: usize, model: &layout::Model, options: &Options) -> crate::error::Result<Page> {
+pub(crate) fn look(
+    document: &Document,
+    index: usize,
+    model: &layout::Model,
+    options: &Options,
+) -> crate::error::Result<Page> {
     let (image, scale) = document.draw(index, options.drawing)?;
     let shape = model.read_shape(&image)?;
     let straight = options.straightens.then(|| straighten(&image, scale, &shape)).flatten();
@@ -150,20 +155,28 @@ fn look(document: &Document, index: usize, model: &layout::Model, options: &Opti
     Ok(page)
 }
 
-/// Finds out how the tables of a window are turned.
-fn stand_tables(pages: &mut [Page], models: &Models) -> vision::Result<()> {
+/// Finds out how the tables of a window are turned. `known` gives the angles
+/// of those that need not be looked at.
+pub(crate) fn stand_tables(
+    pages: &mut [&mut Page],
+    models: &Models,
+    known: &dyn Fn(usize, &Region) -> Option<i32>,
+) -> vision::Result<()> {
     let mut places = Vec::new();
     let mut images = Vec::new();
-    for (at, page) in pages.iter().enumerate() {
+    for (at, page) in pages.iter_mut().enumerate() {
         for region in page.regions.iter().filter(|r| r.label == Label::Table) {
             let Some(bbox) = page.share(region).and_then(|b| page.on_image(&b)) else { continue };
+            if let Some(angle) = known(at, region) {
+                page.tables.push(Table { bbox, angle, quads: None });
+                continue;
+            }
             places.push((at, bbox));
             images.push(ocr::crop(&page.image, bbox));
         }
     }
     for ((at, bbox), Stand { angle, quads }) in places.into_iter().zip(stands(&models.cells, &models.text, &images)?) {
-        let quads = quads.map(|quads| Table { bbox, angle, quads });
-        pages[at].tables.extend(quads);
+        pages[at].tables.push(Table { bbox, angle, quads });
     }
     Ok(())
 }
@@ -186,40 +199,46 @@ fn is_clockwise(block: &Block, blocks: &[Block]) -> bool {
     if block.kind == Kind::Caption { center <= bbox[0] } else { center >= bbox[2] }
 }
 
-/// The region of a block where lines are looked for.
-fn area(page: &Page, block: &Block, masks: &[BBox], looks_twice: bool) -> Option<Area> {
+/// The region of a block where lines are looked for, in the way of `like`.
+fn area(page: &Page, block: &Block, like: &Area) -> Option<Area> {
     let (b, [w, h]) = (block.bbox?, page.pixels());
     let within = |v: f64, whole: f64| ((v * whole) as i64).clamp(0, whole as i64);
     let bbox = [within(b[0], w), within(b[1], h), within(b[2], w), within(b[3], h)];
     let is_clockwise = ocr::is_upright(bbox) && is_clockwise(block, &page.blocks);
-    let looks_twice = looks_twice && block.kind == Kind::Text;
-    (bbox[2] > bbox[0] && bbox[3] > bbox[1]).then(|| Area { bbox, masks: masks.to_vec(), is_clockwise, looks_twice })
+    let looks_twice = like.looks_twice && block.kind == Kind::Text;
+    (bbox[2] > bbox[0] && bbox[3] > bbox[1]).then(|| Area { bbox, is_clockwise, looks_twice, ..like.clone() })
 }
 
 /// The lines in the blocks of a page that have text.
-fn find_lines(page: &Page, model: &detect::Model, looks_twice: bool) -> vision::Result<Vec<Strip>> {
+pub(crate) fn find_lines(page: &Page, model: &detect::Model, like: &Area) -> vision::Result<Vec<Strip>> {
     let blocks = page.blocks.iter().filter(|b| lines::has_text(b.kind));
     let mut out = Vec::new();
-    for area in blocks.filter_map(|b| area(page, b, &[], looks_twice)) {
+    for area in blocks.filter_map(|b| area(page, b, like)) {
         out.extend(ocr::find(model, &page.image, &area)?);
     }
     Ok(out)
 }
 
-/// Puts the lines that were read into the blocks of a page.
-fn fill(page: &mut Page, read: Vec<ocr::Line>, models: &Models) -> vision::Result<()> {
-    let (size, scale) = (page.size, page.scale);
-    let piece =
-        |line: ocr::Line| Some(Piece::text(lines::in_points(line.bbox.map(|v| v as f64), size, scale)?, line.text));
-    let mut own = lines::assign(&page.blocks, read.into_iter().filter_map(piece).collect(), size);
+/// The lines that were read, in points.
+pub(crate) fn pieces(page: &Page, read: Vec<ocr::Line>) -> Vec<Piece> {
+    let place = |b: Pixels| lines::in_points(b.map(|v| v as f64), page.size, page.scale);
+    read.into_iter().filter_map(|line| Some(Piece::text(place(line.bbox)?, line.text))).collect()
+}
+
+/// Puts lines into the blocks of a page. `models` read again where small
+/// pictures stand in a line.
+pub(crate) fn fill(page: &mut Page, mut own: Vec<(usize, Vec<Line>)>, models: Option<&Models>) -> vision::Result<()> {
+    let size = page.size;
     let again = |block: &Block, masks: &[BBox]| -> vision::Result<Vec<Line>> {
-        let Some(area) = area(page, block, masks, false) else { return Ok(Vec::new()) };
+        let like = Area { masks: masks.to_vec(), ..Area::default() };
+        let (Some(models), Some(area)) = (models, area(page, block, &like)) else { return Ok(Vec::new()) };
         let read = ocr::read(&models.text, vec![ocr::find(&models.lines, &page.image, &area)?])?;
         let pieces = read.into_iter().flatten().map(|l| Piece::text(l.bbox.map(|v| v as f64), l.text)).collect();
         Ok(lines::group(pieces, None))
     };
     let mut blocks = page.blocks.clone();
-    inline_images::note(&mut blocks, &mut own, size, page.pixels(), Some(&again))?;
+    let again: Option<inline_images::RereadBlock> = if models.is_some() { Some(&again) } else { None };
+    inline_images::note(&mut blocks, &mut own, size, page.pixels(), again)?;
     lines::write(&mut blocks, &own, size);
     page.blocks = blocks;
     Ok(())
@@ -239,7 +258,7 @@ fn table_text(page: &Page, block: &Block, models: &Models) -> vision::Result<Str
     let bbox = block.bbox.and_then(|b| page.on_image(&b)).ok_or("a table without a size")?;
     let image = ocr::crop(&page.image, bbox).rot90(block.hints.angle / 90);
     let known = page.tables.iter().find(|t| t.bbox == bbox && t.angle == block.hints.angle);
-    let entries = ocr::read_table(&models.cells, &models.text, &image, known.map(|t| &t.quads[..]))?;
+    let entries = ocr::read_table(&models.cells, &models.text, &image, known.and_then(|t| t.quads.as_deref()))?;
     let size = [image.w as f64, image.h as f64];
     let items: Vec<(String, BBox)> = entries
         .iter()
@@ -317,15 +336,16 @@ pub fn read_flash(
         look(&document, window.start + at, &models.layout, options).map_err(failed)
     })
     .map_err(crate::error::Error::from)?;
-    stand_tables(&mut pages, models)?;
+    stand_tables(&mut pages.iter_mut().collect::<Vec<_>>(), models, &|_, _| None)?;
     pages.iter_mut().for_each(|page| page.build_blocks(false));
-    let strips = spread(pages.len(), |at| find_lines(&pages[at], &models.lines, false))?;
+    let strips = spread(pages.len(), |at| find_lines(&pages[at], &models.lines, &Area::default()))?;
     let read = ocr::read(&models.text, strips)?;
     let pages: Vec<_> = pages.into_iter().zip(read).map(|page| std::sync::Mutex::new(Some(page))).collect();
     let done = spread(pages.len(), |at| {
         let page = pages[at].lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
         let (mut page, read) = page.ok_or("a page is read once")?;
-        fill(&mut page, read, models)?;
+        let own = lines::assign(&page.blocks, pieces(&page, read), page.size);
+        fill(&mut page, own, Some(models))?;
         read_tables(&mut page, models);
         join_numbers(&mut page.blocks);
         visuals::attach(&mut page.blocks, &page.image).ok_or("a picture cannot be cut out")?;

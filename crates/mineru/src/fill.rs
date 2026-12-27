@@ -97,20 +97,7 @@ impl Region {
     }
 
     fn output(&self) -> Output {
-        Output {
-            kind: self.kind,
-            bbox: self.unit,
-            angle: self.angle,
-            content: Content::default(),
-            language: None,
-            picture: None,
-            math: Vec::new(),
-            lines: None,
-            starts_reference: None,
-            starts_paragraph: false,
-            owner: None,
-            glyphs: Default::default(),
-        }
+        Output { angle: self.angle, ..Output::new(self.kind, self.unit) }
     }
 
     /// The text of its fragments, row by row, and the boxes of the rows.
@@ -245,7 +232,7 @@ fn fragments(text: &PageText, regions: &[Region], mut lost: Option<&mut Vec<[f64
             });
             if let Some(lost) = lost.as_deref_mut().filter(|_| last.is_none()) {
                 let count = c.text.chars().filter(|c| !pyext::is_space(*c)).count();
-                lost.extend(std::iter::repeat_n([x / text.size[0], y / text.size[1]], count));
+                lost.extend(std::iter::repeat_n([x / text.source.size[0], y / text.source.size[1]], count));
             }
         }
         for (region, chars) in members {
@@ -284,7 +271,7 @@ fn rewrite<T>(line: &mut Evidence<T>, text: &str) {
 
 /// Reads fragments whose characters the file does not name.
 fn repair(owned: &mut [(usize, Fragment)], regions: &[Region], text: &mut PageText, read: Read) {
-    let unmapped: HashSet<usize> = text.unmapped.iter().copied().collect();
+    let unmapped: HashSet<usize> = text.source.unmapped.iter().copied().collect();
     let mut candidates = Vec::new();
     let mut targets = Vec::new();
     for (at, (region, line)) in owned.iter().enumerate() {
@@ -382,7 +369,7 @@ pub fn fill(
     let mut text = PageText::read(document, index, &tables)?;
     let mut lost = (wants_lost && !text.lines.is_empty()).then(Vec::new);
     let mut owned = fragments(&text, &regions, lost.as_mut());
-    if let Some(read) = read.filter(|_| !text.unmapped.is_empty()) {
+    if let Some(read) = read.filter(|_| !text.source.unmapped.is_empty()) {
         repair(&mut owned, &regions, &mut text, read);
     }
     for (region, fragment) in owned {

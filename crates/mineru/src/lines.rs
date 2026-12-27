@@ -4,6 +4,8 @@
 use blocks::block::{Block, Content, Kind};
 use native::geom::{self, BBox, Size};
 
+use crate::native_text::Pending;
+
 /// A piece this many times as high as wide has text from top to bottom.
 const UPRIGHT_RATIO: f64 = 2.0;
 /// The share of such pieces in a block with upright text.
@@ -26,11 +28,19 @@ pub struct Piece {
     pub bbox: BBox,
     pub text: String,
     pub form: Form,
+    /// Its spaces are part of code.
+    pub is_code: bool,
+    /// It is to be read from the picture.
+    pub pending: Option<Box<Pending>>,
 }
 
 impl Piece {
     pub fn text(bbox: BBox, text: String) -> Self {
-        Self { bbox, text, form: Form::Text }
+        Self::new(bbox, text, Form::Text)
+    }
+
+    pub fn new(bbox: BBox, text: String, form: Form) -> Self {
+        Self { bbox, text, form, is_code: false, pending: None }
     }
 
     /// How it stands in the text.

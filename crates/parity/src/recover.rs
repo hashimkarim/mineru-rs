@@ -181,6 +181,7 @@ pub fn made(path: &str) -> Vec<Value> {
             needs_space: false,
             is_cjk_space: false,
             ligature: 0,
+            object: None,
         })
     };
     let rule = |r: &Value| Rule {

@@ -132,6 +132,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `mineru`: doubtful pages laid out anew with the layout model (`flash_layout.py`, `flash_layout_fill.py`) | done | `parity/stage.sh fill` treats every page as doubtful and compares its blocks, their pictures, the characters that no region holds and the verdict on the exchange: equal on sub10, hostile and olmocr (225 pages) |
 | Comparison scripts (`parity/stage.sh`, `compare.py`) | in use; no self-test yet | |
 | `mineru::pdf`, `mineru-kit parse`: `flash` | done for text and scans (lines, tables' orientation, straightened pages); page ranges, long pages, zip output and the configuration file not started | `parity/stage.sh flash`: middle JSON and Markdown equal on olmocr (420 of 420 lines in 210 files), sub10 (20 of 20), docs-small (4 of 4) and hostile (10 of 10) |
+| `mineru-kit parse`: `basic` | text, tables, formulas and formula numbers done; seals and the longer sets in progress | `parity/stage.sh basic sub10`: middle JSON and Markdown equal on all ten pages |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -150,3 +151,10 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   model, the program's path and an installation ID while it loads, even with its
   telemetry off; every program, worker and test sets `ORT_DISABLE_TELEMETRY=1`
   before the library is loaded, and `env.sh` sets it for the reference.
+- `basic`: Python stops with an error, and gives no document, if the place of a
+  display formula fits none or several of a page's equation blocks. The port
+  fills each block that fits and leaves the others out.
+- `basic`: on a page with characters that have no Unicode value, Python takes a
+  slower path that gives a letter joined with its accent the index of the
+  earlier of the two. The port numbers them as on all other pages. This can only
+  matter where two lines claim that character.

@@ -6,12 +6,12 @@ use mineru::pdf::{Options, convert};
 use render::markdown;
 use serde_json::{Value, json};
 
-/// What the program writes for a file with the tier `flash`: the Markdown
-/// with its pictures, and the middle JSON.
-pub fn flash(path: &str) -> Vec<Value> {
+/// What the program writes for a file: the Markdown with its pictures, and
+/// the middle JSON.
+pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
     let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
     let data = std::fs::read(path).expect("a readable file");
-    let mut document = match convert(data, &Options::new(Tier::Flash, models)) {
+    let mut document = match convert(data, &Options::new(tier, models)) {
         Ok(document) => document,
         Err(e) => return vec![json!({"file": path, "error": e.code.name()})],
     };

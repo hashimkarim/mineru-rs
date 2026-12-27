@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 blocks.workspace = true
 cores.workspace = true
+docvortex-core.workspace = true
 imgops.workspace = true
 native.workspace = true
 pdfdoc.workspace = true
@@ -16,6 +17,7 @@ pdfium.workspace = true
 pdfobj.workspace = true
 pyext.workspace = true
 soup.workspace = true
+tables.workspace = true
 unicode-normalization.workspace = true
 vision.workspace = true
 xml.workspace = true

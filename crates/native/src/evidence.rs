@@ -398,7 +398,7 @@ fn is_run(chars: &[Arc<Char>]) -> bool {
 }
 
 /// Whether a character is a space that does not belong there.
-fn has_surplus(chars: &[Arc<Char>], i: usize) -> bool {
+pub fn has_surplus(chars: &[Arc<Char>], i: usize) -> bool {
     let c = &chars[i];
     i > 0
         && i + 1 < chars.len()

@@ -158,12 +158,15 @@ pub struct Area {
     pub is_clockwise: bool,
     /// Text that is hard to see is looked for as well.
     pub looks_twice: bool,
+    /// Its lines are not read.
+    pub only_places: bool,
 }
 
 /// A line that was found on a page, as it stands in the image and turned for
 /// reading.
 pub struct Strip {
     pub bbox: Pixels,
+    /// Empty if the line is not to be read.
     pub image: Rgb,
     /// It was only found by looking twice.
     pub is_second: bool,
@@ -195,7 +198,7 @@ pub fn find(model: &detect::Model, page: &Rgb, area: &Area) -> vision::Result<Ve
         if q[2][0] - q[0][0] < MIN_WIDTH {
             return None;
         }
-        let strip = lay_down(cut(&image, quad)?, area.is_clockwise);
+        let strip = if area.only_places { Rgb::default() } else { lay_down(cut(&image, quad)?, area.is_clockwise) };
         if is_slanted!(q) {
             let center = |axis: usize| q.iter().map(|p| p[axis]).sum::<f64>() / 4.0;
             let half = |v: f64| v / 2.0;
