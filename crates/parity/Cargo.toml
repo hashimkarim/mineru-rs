@@ -11,6 +11,7 @@ blocks.workspace = true
 render.workspace = true
 encoding_rs.workspace = true
 docvortex-core.workspace = true
+imgops.workspace = true
 mineru.workspace = true
 native.workspace = true
 pyext.workspace = true

@@ -1,6 +1,7 @@
 //! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
 //! `parity/` write the same lines from Python.
 
+mod bent;
 mod cells;
 mod classify;
 mod collect;
@@ -56,6 +57,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
+            "bent" => bent::lines(&path),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),
             "flash" => finals::lines(&path, blocks::document::Tier::Flash),

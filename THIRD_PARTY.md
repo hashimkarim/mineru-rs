@@ -16,7 +16,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | ONNX Runtime, through the crate `ort` 2.0.0-rc.15 (MIT or Apache-2.0) | 1.32.0 | MIT | loaded by `crates/vision` when it runs |
-| PaddleOCR, PP-OCRv6 | | Apache-2.0 | the list of characters in `crates/vision/data` |
+| PaddleOCR, PP-OCRv6 | | Apache-2.0 | the list of characters in `crates/vision/data`; `crates/vision/src/bent.rs` |
 | LynxTSR, as changed by MinerU | 6f18fee | Apache-2.0, copyright 2026 B. Sibisrinivas; its model has parts of SLANet+ (PaddleOCR, Baidu, Apache-2.0) | `crates/tables/src/lynx` |
 | RapidDoc (RapidAI), as changed by MinerU | 0.9.13 | Apache-2.0 | `crates/tables` |
 | Clipper, as in pyclipper 1.4.0 (MIT) | 6.4.2 | BSL-1.0 ([licence](vendor/clipper/LICENSE.txt)) | `vendor/clipper` as published, with an own `offset.cpp`; `crates/clipper` |

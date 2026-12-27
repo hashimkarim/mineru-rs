@@ -18,7 +18,7 @@ use pyext::log::Logger;
 use crate::error::{Code, Error, Result};
 use crate::language::Guesser;
 use crate::transcribe::PageReader;
-use crate::{basic, found, inline_images, layout, properties, visuals, window};
+use crate::{basic, found, inline_images, layout, properties, seals, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -85,6 +85,7 @@ fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options, is_scan: boo
             shared: models,
             formulas: vision::formula::Model::open(&options.models.join("MFR/pp_formulanet_plus_m_lite"))?,
             tables: tables::Models::open(&options.models.join("Table"))?,
+            seals: seals::Reader::new(detector("seal_PP-OCRv4_det_infer.onnx")),
         }),
     };
     let how = window::Options { drawing: options.drawing, straightens: options.straightens && is_scan };

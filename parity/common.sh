@@ -19,7 +19,8 @@ corpus() { # name: its PDF files, one per line
   case $1 in
     upstream-tables) find "$D/made/$1" -name "*.jsonl" ;; # see parity/upstream
     latex) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_latex.py
-    upstream-pdfs) find "$D/made/$1" -name "*.pdf" ;;
+    bent) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_bent.py
+    upstream-pdfs | seals) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_seals.py
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;
     *) find "$B/$1" -name '*.pdf' ;;
   esac | sort

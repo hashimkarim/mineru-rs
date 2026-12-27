@@ -226,31 +226,43 @@ pub fn multiply(a: &Matrix, b: &Matrix) -> Matrix {
     std::array::from_fn(|i| (0..3).map(|k| a[i / 3 * 3 + k] * b[k * 3 + i % 3]).sum())
 }
 
-/// `None` if there is no inverse.
+/// The inverse to the last bit as OpenBLAS computes it, since places that fall
+/// just between two pixels are common. `None` if there is none.
 pub fn invert(m: &Matrix) -> Option<Matrix> {
-    let mut a: [[f64; 6]; 3] = std::array::from_fn(|r| {
-        std::array::from_fn(|c| if c < 3 { m[r * 3 + c] } else { f64::from(u8::from(c - 3 == r)) })
-    });
+    let mut a: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| m[r * 3 + c]));
+    let mut out: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| f64::from(u8::from(r == c))));
+    // Into a lower and an upper triangle.
+    let mut scale = [0.0; 3];
     for i in 0..3 {
         let pivot = (i..3).reduce(|best, r| if a[r][i].abs() > a[best][i].abs() { r } else { best })?;
         if a[pivot][i] == 0.0 {
             return None;
         }
         a.swap(i, pivot);
+        out.swap(i, pivot);
+        scale[i] = 1.0 / a[i][i];
         for r in i + 1..3 {
-            let factor = a[r][i] / a[i][i];
-            for c in i..6 {
-                a[r][c] -= factor * a[i][c];
+            a[r][i] *= scale[i];
+        }
+        match i {
+            0 => (1..3).for_each(|r| a[r][1] -= a[r][0] * a[0][1]),
+            1 => {
+                a[1][2] -= a[1][0] * a[0][2];
+                a[2][2] -= a[2][0] * a[0][2] + a[2][1] * a[1][2];
             }
+            _ => {}
         }
     }
-    for i in (0..3).rev() {
-        for c in 3..6 {
-            let known: f64 = (i + 1..3).map(|k| a[i][k] * a[k][c]).sum();
-            a[i][c] = (a[i][c] - known) / a[i][i];
-        }
+    for c in 0..3 {
+        let [mut x, mut y, mut z] = out.map(|row| row[c]);
+        y -= a[1][0] * x;
+        z -= a[2][1].mul_add(y, a[2][0] * x);
+        z *= scale[2];
+        y = (y - a[1][2] * z) * scale[1];
+        x = (x - a[0][2] * z - a[0][1] * y) * scale[0];
+        (out[0][c], out[1][c], out[2][c]) = (x, y, z);
     }
-    Some(std::array::from_fn(|i| a[i / 3][3 + i % 3]))
+    Some(std::array::from_fn(|i| out[i / 3][i % 3]))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -343,12 +355,7 @@ pub const UPRIGHT_RATIO: f64 = 1.5;
 /// What a quadrilateral covers, made level. `None` if that is less than a
 /// pixel.
 pub fn cut<P: Pixel>(image: &Image<P>, quad: &Quad) -> Option<Image<P>> {
-    let [a, b, c, d] = *quad;
-    let w = distance(a, b).max(distance(c, d)) as usize;
-    let h = distance(a, d).max(distance(b, c)) as usize;
-    if w < 1 || h < 1 {
-        return None;
-    }
+    level_size(quad)?;
     let distinct = |axis: usize| {
         let mut values = quad.map(|p| p[axis]);
         values.sort_by(f32::total_cmp);
@@ -362,9 +369,21 @@ pub fn cut<P: Pixel>(image: &Image<P>, quad: &Quad) -> Option<Image<P>> {
             return Some(part);
         }
     }
+    cut_warped(image, quad)
+}
+
+/// The same, always by sampling, even where whole pixels could be copied.
+pub fn cut_warped<P: Pixel>(image: &Image<P>, quad: &Quad) -> Option<Image<P>> {
+    let (w, h) = level_size(quad)?;
     let (right, bottom) = (w as f32, h as f32);
     let level = [[0.0, 0.0], [right, 0.0], [right, bottom], [0.0, bottom]];
     Some(warp(image, &perspective(quad, &level), (w, h), Sampling::Cubic, Beyond::Edge))
+}
+
+fn level_size([a, b, c, d]: &Quad) -> Option<(usize, usize)> {
+    let w = distance(*a, *b).max(distance(*c, *d)) as usize;
+    let h = distance(*a, *d).max(distance(*b, *c)) as usize;
+    (w > 0 && h > 0).then_some((w, h))
 }
 
 /// Turns the crop of an upright line so that it can be read.

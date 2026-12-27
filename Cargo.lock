@@ -743,6 +743,7 @@ dependencies = [
  "blocks",
  "docvortex-core",
  "encoding_rs",
+ "imgops",
  "mineru",
  "native",
  "pdfdoc",

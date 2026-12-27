@@ -41,6 +41,8 @@ pub struct Models {
     pub shared: window::Models,
     pub formulas: formula::Model,
     pub tables: tables::Models,
+    /// Opened for the first seal, as few files have one.
+    pub seals: seals::Reader,
 }
 
 struct Formula {
@@ -539,6 +541,26 @@ fn native_kind(kind: Kind) -> Option<native::model::Kind> {
     })
 }
 
+/// Reads the text on seals.
+fn read_seals(page: &mut Page, models: &Models) -> vision::Result<()> {
+    if !page.blocks.iter().any(seals::is_seal) {
+        return Ok(());
+    }
+    let tables: Vec<BBox> =
+        page.blocks.iter().filter(|b| b.kind == Kind::Table).filter_map(|b| page.place(b)).collect();
+    for at in 0..page.blocks.len() {
+        let block = &page.blocks[at];
+        let Some(bbox) = seals::is_seal(block).then(|| page.place(block)).flatten() else { continue };
+        let Some(place) = ocr::whole(&bbox, Some((page.image.w, page.image.h))) else { continue };
+        let image = seals::isolate(ocr::crop(&page.image, place), &bbox, &tables);
+        let content = models.seals.read(&image, &models.shared.text)?;
+        if !content.is_empty() {
+            page.blocks[at].content = Content::Plain(content);
+        }
+    }
+    Ok(())
+}
+
 /// Puts links and styles into the text of blocks.
 fn style(blocks: &mut [Block], text: &PageText) {
     let output = |(at, block): (usize, &mut Block)| {
@@ -623,6 +645,7 @@ pub fn read(
         }
         window::fill(&mut page, lines, is_scan.then_some(shared))?;
         style(&mut page.blocks, &text);
+        read_seals(&mut page, models)?;
         visuals::attach(&mut page.blocks, &page.image).ok_or("a picture cannot be cut out")?;
         Ok(Found { blocks: page.blocks, straightened: page.straightened })
     })?;
