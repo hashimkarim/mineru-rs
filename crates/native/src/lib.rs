@@ -5,12 +5,14 @@
 #![allow(clippy::type_complexity)]
 
 pub mod algorithm;
+pub mod annotations;
 pub mod block;
 pub mod captions;
 pub mod code;
 pub mod collect;
 pub mod drop_caps;
 pub mod evidence;
+pub mod finalize;
 pub mod forms;
 pub mod formulas;
 pub mod geom;
@@ -27,9 +29,14 @@ pub mod merging;
 pub mod metrics;
 pub mod model;
 pub mod noise;
+pub mod order;
+pub mod output;
+pub mod overlays;
 pub mod page;
 pub mod paragraphs;
+pub mod pipeline;
 pub mod prepare;
+pub mod prepared;
 pub mod rasters;
 pub mod recover;
 pub mod references;
@@ -39,3 +46,4 @@ pub mod source;
 pub mod spatial;
 pub mod tables;
 pub mod titles;
+pub mod watermarks;

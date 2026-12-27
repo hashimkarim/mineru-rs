@@ -1,12 +1,15 @@
 //! Reads a page and prepares what is needed to find its blocks: the first
 //! part of `pipeline.py`.
 
+use std::collections::BTreeMap;
+
 use pdfdoc::Document;
 use pdfdoc::images::ImageInfo;
 
 use crate::evidence::{self, GrayPage, LinkLine, SpacingLine, StyleLine};
-use crate::geom;
+use crate::geom::{self, BBox};
 use crate::model::{Line, Rule, chars_of};
+use crate::overlays::Reader;
 use crate::source::Source;
 use crate::{code, drop_caps, lines};
 
@@ -84,10 +87,24 @@ fn thin_images(images: &[ImageInfo], lines: &[Line]) -> Vec<Rule> {
     let mut heights: Vec<f64> = lines.iter().map(|line| line.em).filter(|em| *em > 0.0).collect();
     heights.sort_by(|a, b| geom::order(*a, *b));
     let Some(em) = heights.get(heights.len() / 2) else { return Vec::new() };
-    let is_rule = |bbox: &geom::BBox| {
+    let is_rule = |bbox: &BBox| {
         let height = geom::height(bbox);
         geom::width(bbox) >= 2.0 * em && 0.0 < height && height <= 0.1 * em
     };
     let boxes = images.iter().map(|image| image.bbox).filter(is_rule).filter_map(geom::coerce);
     boxes.map(|bbox| Rule { bbox, width: geom::height(&bbox), is_horizontal: true }).collect()
+}
+
+impl Reader for Document {
+    fn paint(&self, page: usize, chars: &[usize]) -> BTreeMap<usize, [u32; 4]> {
+        self.text_paint(page, chars).unwrap_or_default()
+    }
+
+    fn is_repaint(&self, _page: usize, _base: &BBox, _overlay: &BBox, _drawing: &BBox) -> bool {
+        false
+    }
+
+    fn underlay(&self, _page: usize, _base: &BBox, _figure: &BBox, _unit: &BBox) -> Option<String> {
+        None
+    }
 }

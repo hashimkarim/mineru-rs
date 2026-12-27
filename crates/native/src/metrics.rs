@@ -22,7 +22,7 @@ use crate::model::Line;
 /// The lines of a page, as this module needs them.
 pub struct PageLines<'a> {
     pub size: Size,
-    pub lines: &'a [Line],
+    pub lines: Vec<&'a Line>,
 }
 
 /// A page and the source number of a line in it.
@@ -209,7 +209,7 @@ fn assess(pages: &[PageLines]) -> (bool, bool) {
     let mut risk = Risk::default();
     let mut runs = RunNumbers::default();
     for (page, PageLines { size, lines }) in pages.iter().enumerate() {
-        for line in *lines {
+        for line in lines {
             let entry = |(i, row): (usize, Prepared)| {
                 let c = &line.chars[i];
                 (runs.number(run_key(c, line.angle)), row.3, row.4, row.5, c.font.size)
@@ -248,7 +248,7 @@ impl Samples {
 pub fn plan(pages: &[PageLines]) -> Plan {
     let mut plan = Plan::default();
     let has_geometry = |line: &Line| line.chars.iter().any(|c| c.tight.is_some() && c.origin.is_some());
-    if !pages.iter().any(|p| p.lines.iter().any(has_geometry)) {
+    if !pages.iter().any(|p| p.lines.iter().any(|l| has_geometry(l))) {
         return plan;
     }
     let (is_layout, is_style) = assess(pages);
@@ -481,7 +481,7 @@ fn hull_of<'a>(samples: &[&'a Sample], bbox: impl Fn(&'a Sample) -> &'a BBox) ->
 
 fn widen_lines(plan: &mut Plan, samples: &Samples, pages: &[PageLines]) {
     for (page, PageLines { size, lines }) in pages.iter().enumerate() {
-        for line in *lines {
+        for line in lines {
             let key = (page, line.source);
             let members = samples.of_line(key);
             if !members.iter().any(|s| plan.chars.contains_key(&(page, s.index))) {

@@ -8,6 +8,7 @@ mod lines;
 mod marginals;
 mod materialize;
 mod merge;
+mod native;
 mod page;
 mod paragraphs;
 mod recover;
@@ -35,6 +36,7 @@ fn main() {
             "early" => early::lines(&path),
             "marginals" => marginals::lines(&path),
             "merge" => merge::lines(&path),
+            "native" => native::lines(&path),
             "tables" => tables::lines(&path),
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),

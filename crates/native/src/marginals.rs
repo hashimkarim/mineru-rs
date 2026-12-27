@@ -14,6 +14,7 @@ use crate::lanes::{self, Lane};
 use crate::model::{Id, Item, Kind, Line, Lines, LocalRule, Rule, local_rules};
 use crate::page::Page;
 use crate::source::Source;
+use crate::tables::rules::grid_rules;
 
 /// How much text there is for each angle, by its area.
 fn support<'a>(lines: impl IntoIterator<Item = &'a Line>, size: Size) -> BTreeMap<i32, f64> {
@@ -576,6 +577,74 @@ impl<'a> Candidate<'a> {
             })
         })
     }
+}
+
+/// Rules under the header that several pages have at the same place. They do
+/// not belong to tables.
+pub fn header_rules(sources: &[Source]) -> Vec<Vec<BBox>> {
+    let mut places: BTreeMap<[i64; 3], Vec<(usize, BBox)>> = BTreeMap::new();
+    for (page, source) in sources.iter().enumerate() {
+        let [width, height] = source.size;
+        if width <= 0.0 || height <= 0.0 {
+            continue;
+        }
+        let on_grids = grid_rules(source);
+        for rule in source.rules.iter().filter(|r| r.is_horizontal) {
+            let (b, y) = (rule.bbox, geom::center_y(&rule.bbox));
+            let span = geom::width(&b);
+            if y > 0.15 * height || span < 0.6 * width || on_grids.contains(&b) {
+                continue;
+            }
+            let above: Vec<BBox> =
+                source.lines().iter().filter(|l| l.is_upright() && l.bbox[3] <= y).map(|l| l.bbox).collect();
+            let is_lone = matches!(above[..], [head] if geom::width(&head) < 0.15 * span
+                && (geom::center_x(&head) - geom::center_x(&b)).abs() > 0.35 * span);
+            if above.is_empty() || is_lone {
+                continue;
+            }
+            let rounded = |v: f64, digits: usize, unit: f64| (pyext::round_n(v, digits) * unit).round() as i64;
+            let place =
+                [rounded(b[0] / width, 2, 100.0), rounded(b[2] / width, 2, 100.0), rounded(y / height, 3, 1000.0)];
+            places.entry(place).or_default().push((page, b));
+        }
+    }
+    let mut out = vec![Vec::new(); sources.len()];
+    for members in places.values() {
+        let pages: BTreeSet<usize> = members.iter().map(|(page, _)| *page).collect();
+        if pages.len() < 3 || pages_with_header(sources, members).len() < 2 {
+            continue;
+        }
+        members.iter().for_each(|(page, b)| out[*page].push(*b));
+    }
+    out
+}
+
+/// The pages where a header stands above the rule.
+fn pages_with_header(sources: &[Source], rules: &[(usize, BBox)]) -> BTreeSet<usize> {
+    let mut pages = BTreeSet::new();
+    let mut candidates: Vec<Candidate> = Vec::new();
+    for (page, rule) in rules {
+        let source = &sources[*page];
+        for id in &source.ids {
+            let line = &source.lines[*id];
+            if !line.is_upright() || line.bbox[3] > geom::center_y(rule) {
+                continue;
+            }
+            if line.is(Kind::Header) {
+                pages.insert(*page);
+                continue;
+            }
+            candidates.extend(Candidate::new(*page, *id, line, source.size).filter(|c| c.region == Region::Header));
+        }
+    }
+    for (i, first) in candidates.iter().enumerate() {
+        for second in candidates[i + 1..].iter().take_while(|c| c.page <= first.page + 2) {
+            if second.page > first.page && first.is_at(second) && first.has_text_of(second) {
+                pages.extend([first.page, second.page]);
+            }
+        }
+    }
+    pages
 }
 
 /// Finds lines that repeat within two pages. Returns new roles.

@@ -401,7 +401,7 @@ pub fn label_value_tables(source: &Source, excluded: &[BBox]) -> Vec<Table> {
 }
 
 /// Whether a table's grid cuts a drawing into parts above and below it.
-fn cuts(table: &BBox, graphic: &BBox) -> bool {
+pub fn cuts(table: &BBox, graphic: &BBox) -> bool {
     let width = geom::width(table);
     table[1] >= graphic[1]
         && table[3] <= graphic[3]

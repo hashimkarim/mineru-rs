@@ -150,6 +150,86 @@ fn styles_by(lines: &[Line], rules: &[Rule], is_bold: &mut dyn FnMut(&Arc<Font>)
     found.into_iter().map(|(bbox, text, ranges, source)| Evidence { bbox, text, ranges, source }).collect()
 }
 
+/// Where the parts of a split line stand in its evidence: the start, the end
+/// and the text of each. `None` if the characters do not match.
+fn segments(text: &str, whole: &Line, parts: &[&Line]) -> Option<Vec<(usize, usize, String)>> {
+    let text: Vec<char> = text.chars().collect();
+    let mut spans: Vec<(&Arc<Char>, usize, usize)> = Vec::new();
+    let mut joined: Vec<char> = Vec::new();
+    for char in ordered(whole) {
+        let start = joined.len();
+        joined.extend(compact(&char.text).chars());
+        if joined.len() > start {
+            spans.push((char, start, joined.len()));
+        }
+    }
+    if joined != text {
+        return None;
+    }
+    let mut used: Vec<(usize, usize)> = Vec::new();
+    let mut out = Vec::new();
+    for part in parts {
+        let (mut own, mut own_text): (Vec<(usize, usize)>, Vec<char>) = Default::default();
+        for char in ordered(part) {
+            let fragment: Vec<char> = compact(&char.text).chars().collect();
+            if fragment.is_empty() {
+                continue;
+            }
+            let same = spans.iter().rev().find(|(c, ..)| Arc::ptr_eq(c, char));
+            let (_, start, end) = same.or_else(|| {
+                let mut like = spans.iter().filter(|(c, ..)| c.index == char.index);
+                like.next().filter(|_| like.next().is_none())
+            })?;
+            if text[*start..*end] != fragment {
+                return None;
+            }
+            own.push((*start, *end));
+            own_text.extend(fragment);
+        }
+        let (start, end) = (own.iter().map(|s| s.0).min()?, own.iter().map(|s| s.1).max()?);
+        if own_text.len() != end - start || text[start..end] != own_text {
+            return None;
+        }
+        used.extend(own);
+        out.push((start, end, own_text.into_iter().collect()));
+    }
+    used.sort_unstable();
+    used.iter().copied().eq(spans.iter().map(|(_, start, end)| (*start, *end))).then_some(out)
+}
+
+/// Follows lines that were moved or split. `boxes` are the boxes of the lines
+/// by their source; `parts` gives a split line and its parts from the left.
+pub fn follow<'a, T: Clone>(
+    evidence: &mut Vec<Evidence<T>>,
+    boxes: &HashMap<i64, BBox>,
+    parts: impl Fn(i64) -> Option<(&'a Line, Vec<&'a Line>)>,
+    keeps_empty: bool,
+) {
+    let mut out = Vec::with_capacity(evidence.len());
+    for mut line in std::mem::take(evidence) {
+        let Some((whole, parts)) = parts(line.source) else {
+            line.bbox = boxes.get(&line.source).copied().unwrap_or(line.bbox);
+            out.push(line);
+            continue;
+        };
+        let Some(segments) = segments(&line.text, whole, &parts) else {
+            out.push(line);
+            continue;
+        };
+        for (part, (start, end, text)) in parts.iter().zip(segments) {
+            let cut = |(from, to, value): &(usize, usize, T)| {
+                let (from, to) = (start.max(*from), end.min(*to));
+                (from < to).then(|| (from - start, to - start, value.clone()))
+            };
+            let ranges: Vec<_> = line.ranges.iter().filter_map(cut).collect();
+            if keeps_empty || !ranges.is_empty() {
+                out.push(Evidence { bbox: part.bbox, text, ranges, source: part.source });
+            }
+        }
+    }
+    *evidence = out;
+}
+
 /// A page in shades of gray.
 pub struct GrayPage {
     /// Pixels for each point.

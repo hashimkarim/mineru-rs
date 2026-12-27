@@ -92,6 +92,33 @@ pub struct Block {
     pub has_pieces: bool,
     /// What its text runs around.
     pub obstacles: Vec<BBox>,
+    /// The number of this figure, if notes refer to it.
+    pub number: Option<usize>,
+    /// The number of the figure that this belongs to for sure.
+    pub note_of: Option<usize>,
+    /// The box of the figure or table that this belongs to for sure.
+    pub owner: Option<BBox>,
+    /// Where an entry of a legend goes in the order: its part and its column.
+    pub legend: Option<(f64, f64)>,
+    /// This formula was found among the lines of the page.
+    pub is_from_lines: bool,
+    /// The language of this code, if it is known.
+    pub language: Option<String>,
+    /// What this image shows, as a WebP file in base64.
+    pub picture: Option<String>,
+    /// The image that this figure lies on, which comes before it.
+    pub underlay: Option<Box<Block>>,
+    /// The titles that stand on this image, if it is only a backdrop.
+    pub backdrop: Option<Box<Backdrop>>,
+}
+
+/// An image that may be replaced by the titles that stand on it.
+#[derive(Clone, Debug)]
+pub struct Backdrop {
+    /// The image that lies on this one.
+    pub inner: BBox,
+    pub content: String,
+    pub titles: Vec<Block>,
 }
 
 impl Block {
@@ -124,6 +151,15 @@ impl Block {
             in_formula: false,
             has_pieces: false,
             obstacles: Vec::new(),
+            number: None,
+            note_of: None,
+            owner: None,
+            legend: None,
+            is_from_lines: false,
+            language: None,
+            picture: None,
+            underlay: None,
+            backdrop: None,
         }
     }
 

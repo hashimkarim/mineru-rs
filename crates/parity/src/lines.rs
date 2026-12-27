@@ -52,7 +52,8 @@ pub fn lines(path: &str) -> Vec<Value> {
         }));
         pages.push((page.size, runs));
     }
-    let views: Vec<_> = pages.iter().map(|(size, lines)| PageLines { size: *size, lines }).collect();
+    let views: Vec<_> =
+        pages.iter().map(|(size, lines)| PageLines { size: *size, lines: lines.iter().collect() }).collect();
     let plan = plan(&views);
     for (index, (_, lines)) in pages.iter_mut().enumerate() {
         lines.iter_mut().for_each(|line| plan.apply(line, index, false));

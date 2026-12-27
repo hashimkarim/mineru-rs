@@ -75,7 +75,7 @@ pub struct ContinuationGrid {
     pub tolerance: f64,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Source {
     pub size: Size,
     pub index: usize,

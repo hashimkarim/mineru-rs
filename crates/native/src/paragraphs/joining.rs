@@ -43,12 +43,12 @@ impl Block {
     }
 
     /// Its column, whole or narrower.
-    fn lane(&self) -> Option<(f64, f64)> {
+    pub(crate) fn lane(&self) -> Option<(f64, f64)> {
         self.place.lane.filter(|(left, right)| right > left)
     }
 
     /// Its column, unless it runs across several.
-    fn column(&self) -> Option<(f64, f64)> {
+    pub(crate) fn column(&self) -> Option<(f64, f64)> {
         self.lane().filter(|_| self.place.is_span == Some(false))
     }
 

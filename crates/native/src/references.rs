@@ -587,7 +587,7 @@ pub fn text_of_members(members: &[&Line]) -> String {
 }
 
 /// The same, unless it differs from what is known only by spaces.
-fn text_like(members: &[&Line], known: String) -> String {
+pub(crate) fn text_like(members: &[&Line], known: String) -> String {
     let text = text_of_members(members);
     let compact = |text: &str| re!(r"\s+").sub("", text).into_owned();
     if !known.is_empty() && compact(&known) == compact(&text) { known } else { text }
