@@ -1,0 +1,38 @@
+//! Divides long pages into pages of a usual height, and makes PDF files of
+//! pictures: the port of DocVortex's `document/image_pagination.py`,
+//! `_wide_folds.py` and `_streaming_png.py`. DocVortex's own Rust code finds
+//! the places to cut.
+
+mod folds;
+pub mod image;
+pub mod plan;
+mod png_rows;
+
+pub use image::{Prepared, prepare_image};
+pub use plan::{Options, Plan};
+
+#[derive(Debug)]
+pub enum Error {
+    /// The input needs more than the limits allow.
+    Limit(String),
+    Invalid(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let (Error::Limit(why) | Error::Invalid(why)) = self;
+        f.write_str(why)
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn limit<T>(why: &str) -> Result<T> {
+    Err(Error::Limit(why.into()))
+}
+
+fn invalid<T>(why: &str) -> Result<T> {
+    Err(Error::Invalid(why.into()))
+}

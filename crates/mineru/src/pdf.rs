@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use blocks::block::Block;
-use blocks::document::{Document as Parsed, PageLayout, TextSource, Tier, whole_points};
+use blocks::document::{Document as Parsed, PageLayout, Properties, TextSource, Tier, whole_points};
 use blocks::post::Page;
 use native::geom::Size;
 use native::pipeline;
@@ -47,6 +47,8 @@ pub struct Options {
     pub straightens: bool,
     /// The pages of a window, which are in memory together.
     pub window: usize,
+    /// How long pages are divided; `None` if they stay as they are.
+    pub long_pages: Option<paginate::Options>,
 }
 
 impl Options {
@@ -59,6 +61,7 @@ impl Options {
             drawing: Drawing::default(),
             straightens: true,
             window: 64,
+            long_pages: Some(paginate::Options::default()),
         }
     }
 }
@@ -164,9 +167,26 @@ fn page_layouts(document: &Document, sizes: &[Option<Size>], rotations: Vec<Vec<
 
 /// Converts a PDF, or some of its pages.
 pub fn convert(data: Vec<u8>, models: &Models, options: &Options) -> Result<Parsed> {
-    let mut data: Arc<[u8]> = data.into();
-    let mut document = Document::open(data.clone())?;
+    let data: Arc<[u8]> = data.into();
+    let document = Document::open(data.clone())?;
     let properties = properties::read(&document);
+    read(data, document, properties, models, options)
+}
+
+/// Converts a PDF that was made of a file with these properties.
+pub fn convert_with(data: Vec<u8>, properties: Properties, models: &Models, options: &Options) -> Result<Parsed> {
+    let data: Arc<[u8]> = data.into();
+    let document = Document::open(data.clone())?;
+    read(data, document, properties, models, options)
+}
+
+fn read(
+    mut data: Arc<[u8]>,
+    mut document: Document,
+    properties: Properties,
+    models: &Models,
+    options: &Options,
+) -> Result<Parsed> {
     let selected = options.pages.take(&document)?;
     let is_full = selected.is_none();
     let (numbers, broken) = match selected {
@@ -217,5 +237,7 @@ pub fn convert(data: Vec<u8>, models: &Models, options: &Options) -> Result<Pars
         transforms,
         pages,
         is_full,
+        image_plan: None,
+        divided: None,
     })
 }

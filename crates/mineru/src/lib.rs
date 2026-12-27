@@ -1,10 +1,12 @@
 //! MinerU: which steps run for which file and tier.
 
 pub mod basic;
+pub mod detect;
 pub mod error;
 pub mod fill;
 pub mod found;
 pub mod inline_images;
+pub mod input;
 pub mod language;
 pub mod layout;
 pub mod lines;

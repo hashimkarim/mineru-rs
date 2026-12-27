@@ -20,7 +20,7 @@ class Writer:
 
 def main(path, tier="flash"):
     logging.disable(logging.CRITICAL)
-    for pages in ("all", "1,3-4,r2"):
+    for pages in ("", "1,3-4,r2"):
         found = {"file": path, "pages": pages}
         try:
             writer = Writer()

@@ -8,6 +8,7 @@ mod bmp;
 mod bytes;
 mod fax_lines;
 mod gif;
+mod icc;
 mod ico;
 mod jpeg;
 mod jpeg2000;
@@ -24,7 +25,10 @@ use std::fmt;
 
 use imgops::{Gray, Image, Rgb};
 
+pub use icc::{Profile, profile};
+pub use jpeg::open_reduced as open_reduced_jpeg;
 pub use kind::{IMAGE_EXTENSIONS, Kind, kind};
+pub use tiff::orientation as tiff_orientation;
 pub use transparent::transparent;
 pub use turn::{exif, exif_orientation};
 
@@ -35,13 +39,15 @@ pub enum Error {
     Unknown,
     /// The file is an image, but its pixels cannot be read.
     Broken(String),
+    /// It has more pixels than Pillow reads, or than there is memory for.
+    TooLarge(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Unknown => f.write_str("cannot identify image file"),
-            Error::Broken(why) => f.write_str(why),
+            Error::Broken(why) | Error::TooLarge(why) => f.write_str(why),
         }
     }
 }
@@ -54,8 +60,8 @@ pub(crate) fn broken<T>(why: impl Into<String>) -> Result<T> {
     Err(Error::Broken(why.into()))
 }
 
-/// Twice Marker's `MAX_IMAGE_PIXELS`, where Pillow stops.
-pub(crate) const MOST_PIXELS: usize = 2 * 200_000_000;
+/// Where Pillow stops: twice its `MAX_IMAGE_PIXELS`.
+pub(crate) const MOST_PIXELS: usize = 2 * 89_478_485;
 
 /// Refuses a picture that is too large, before anything is made for its pixels:
 /// from the size where Pillow stops, or when there is no memory for it.
@@ -64,11 +70,11 @@ pub(crate) fn check_size(w: usize, h: usize) -> Result<()> {
     const PIXEL: usize = 8;
     let pixels = w.saturating_mul(h);
     if pixels > MOST_PIXELS {
-        return broken(format!(
+        return Err(Error::TooLarge(format!(
             "Image size ({pixels} pixels) exceeds limit of {MOST_PIXELS} pixels, could be decompression bomb DOS attack."
-        ));
+        )));
     }
-    cores::memory::check(pixels * PIXEL).map_err(Error::Broken)
+    cores::memory::check(pixels * PIXEL).map_err(Error::TooLarge)
 }
 
 /// Pixels in one of Pillow's modes, named in brackets.
@@ -154,6 +160,24 @@ impl Pixels {
             Pixels::Gray16(i) => map(i, |v| [v.min(255) as u8; 3]),
             Pixels::Int(i) => map(i, |v| [v.clamp(0, 255) as u8; 3]),
             Pixels::Float(i) => map(i, |v| [v as u8; 3]),
+        }
+    }
+
+    /// `image.mode`
+    pub fn mode(&self) -> &'static str {
+        match self {
+            Pixels::Bits(_) => "1",
+            Pixels::Gray(_) => "L",
+            Pixels::GrayAlpha(_) => "LA",
+            Pixels::Indexed(..) => "P",
+            Pixels::Rgb(_) => "RGB",
+            Pixels::Rgba(_) => "RGBA",
+            Pixels::Cmyk(_) => "CMYK",
+            Pixels::YCbCr(_) => "YCbCr",
+            Pixels::Lab(_) => "LAB",
+            Pixels::Gray16(_) => "I;16",
+            Pixels::Int(_) => "I",
+            Pixels::Float(_) => "F",
         }
     }
 

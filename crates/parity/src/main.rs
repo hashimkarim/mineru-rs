@@ -9,6 +9,7 @@ mod early;
 mod fill;
 mod finals;
 mod formulas;
+mod image;
 mod layout;
 mod lines;
 mod marginals;
@@ -67,6 +68,7 @@ fn main() {
             "archive" => finals::archives(&path, blocks::document::Tier::Flash),
             "archive_basic" => finals::archives(&path, blocks::document::Tier::Basic),
             "fill" => fill::lines(&path),
+            "image" => image::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
             "risk" => risk::lines(&path),

@@ -33,6 +33,7 @@ const TILE_OFFSETS: u16 = 324;
 const TILE_SIZES: u16 = 325;
 const EXTRA: u16 = 338;
 const FORMAT: u16 = 339;
+const PROFILE: u16 = 34675;
 const JPEG_TABLES: u16 = 347;
 const YCBCR_WEIGHTS: u16 = 529;
 const YCBCR_SUBSAMPLING: u16 = 530;
@@ -88,18 +89,38 @@ fn directory(reader: &mut Reader, is_big: bool) -> Result<(Tags, usize)> {
     Ok((tags, next))
 }
 
-pub fn open(data: &[u8]) -> Result<Picture> {
-    let is_big_endian = data.starts_with(b"MM");
-    let mut reader = Reader { data, at: 4, is_big: is_big_endian };
+/// The tags of the first page, where they are, and where the next ones are.
+fn first<'a>(data: &'a [u8]) -> Result<(Reader<'a>, bool, Tags, [usize; 2])> {
+    let mut reader = Reader { data, at: 4, is_big: data.starts_with(b"MM") };
     let is_big = data.get(2..4).is_some_and(|v| v.contains(&43));
-    let first = if is_big {
+    let start = if is_big {
         reader.take(4)?;
         reader.u64()? as usize
     } else {
         reader.u32()? as usize
     };
-    reader.at = first;
-    let (tags, mut next) = directory(&mut reader, is_big)?;
+    reader.at = start;
+    let (tags, next) = directory(&mut reader, is_big)?;
+    Ok((reader, is_big, tags, [start, next]))
+}
+
+fn is_tiff(data: &[u8]) -> bool {
+    data.starts_with(b"II") || data.starts_with(b"MM")
+}
+
+pub fn profile(data: &[u8]) -> Option<Vec<u8>> {
+    let (_, _, tags, _) = first(data).ok().filter(|_| is_tiff(data))?;
+    tags.get(&PROFILE).map(|values| values.iter().map(|v| *v as u8).collect())
+}
+
+/// How the first page is turned, before [`open`] puts it right.
+pub fn orientation(data: &[u8]) -> Option<u8> {
+    let (_, _, tags, _) = first(data).ok().filter(|_| is_tiff(data))?;
+    tags.get(&ORIENTATION)?.first().map(|v| *v as u8)
+}
+
+pub fn open(data: &[u8]) -> Result<Picture> {
+    let (mut reader, is_big, tags, [first, mut next]) = first(data)?;
     let mut seen = vec![first];
     while next != 0 && !seen.contains(&next) {
         seen.push(next);
@@ -107,7 +128,7 @@ pub fn open(data: &[u8]) -> Result<Picture> {
         let Ok((_, after)) = directory(&mut reader, is_big) else { break };
         next = after;
     }
-    let page = Page::new(data, is_big_endian, &tags)?;
+    let page = Page::new(data, reader.is_big, &tags)?;
     let pixels = page.pixels()?;
     Ok(Picture { pixels: turn(pixels, page.number(ORIENTATION, 1)), frames: seen.len() })
 }

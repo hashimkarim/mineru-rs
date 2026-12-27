@@ -12,6 +12,7 @@ cores.workspace = true
 docvortex-core.workspace = true
 imgops.workspace = true
 native.workspace = true
+paginate.workspace = true
 pdfdoc.workspace = true
 pdfium.workspace = true
 pdfobj.workspace = true

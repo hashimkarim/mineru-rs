@@ -8,8 +8,9 @@ use std::process::ExitCode;
 
 use blocks::document::Tier;
 use mineru::error::{Code, Error, Result};
+use mineru::input;
 use mineru::models::Models;
-use mineru::pdf::{self, Ocr, Options};
+use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
 
 use crate::args::{Args, Opt};
@@ -51,7 +52,7 @@ const OPTIONS: &[Opt] = &[
 ];
 
 /// Extensions of the files that can be converted.
-const EXTENSIONS: &[&str] = &["pdf"];
+const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Format {
@@ -191,7 +192,7 @@ fn convert(path: &Path, models: &Models, options: &Options) -> Result<blocks::do
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
         return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
     }
-    pdf::convert(fs::read(path).map_err(failed)?, models, options)
+    input::convert(fs::read(path).map_err(failed)?, &split_name(path).1, models, options)
 }
 
 fn save(document: blocks::document::Document, to: &Path, format: Format) -> Result<()> {
@@ -217,6 +218,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     }
     let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
     let mut options = Options::new(tier(args.value("--tier").unwrap_or("standard"))?);
+    options.long_pages = input::long_pages()?;
     let models = Models::new(models());
     options.ocr = match args.value("--ocr-mode").unwrap_or("auto") {
         "auto" => Ocr::Auto,

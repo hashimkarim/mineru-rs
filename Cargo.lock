@@ -578,6 +578,7 @@ dependencies = [
  "docvortex-core",
  "imgops",
  "native",
+ "paginate",
  "pdfdoc",
  "pdfium",
  "pdfobj",
@@ -739,6 +740,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d22b0417f1838db5a3ac0b3f98dfe39f6fb73624aa0a27c6bbb5040b9c7db2b"
 
 [[package]]
+name = "paginate"
+version = "4.5.6"
+dependencies = [
+ "cores",
+ "docvortex-core",
+ "flate2",
+ "imgops",
+ "pdfobj",
+ "pictures",
+ "pyext",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "parity"
 version = "4.5.6"
 dependencies = [
@@ -749,6 +765,7 @@ dependencies = [
  "mineru",
  "mineru-cli",
  "native",
+ "paginate",
  "pdfdoc",
  "pdfobj",
  "pyext",

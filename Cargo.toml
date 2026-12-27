@@ -26,11 +26,12 @@ libc = "0.2"
 libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
+paginate = { path = "crates/paginate" }
 pdfobj = { path = "crates/pdfobj" }
 mineru = { path = "crates/mineru" }
 mineru-cli = { path = "crates/cli" }
 native = { path = "crates/native" }
-# pictures = { path = "crates/pictures" }
+pictures = { path = "crates/pictures" }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 png = "0.18"
 pyext = { path = "crates/pyext" }

@@ -27,8 +27,14 @@ pub struct Samples {
 }
 
 pub fn open(data: &[u8]) -> Result<Picture> {
+    open_reduced(data, 1)
+}
+
+/// With each side divided by 1, 2, 4 or 8, which takes less time and memory
+/// than making the whole picture smaller.
+pub fn open_reduced(data: &[u8], divisor: u32) -> Result<Picture> {
     let header = Header::read(data)?;
-    let samples = decode(&[data], Colors::Marked)?;
+    let samples = decode_reduced(&[data], Colors::Marked, divisor)?;
     let (w, h) = (samples.w, samples.h);
     let pixels = match samples.parts {
         1 => Pixels::Gray(Image::from_vec(w, h, samples.data)),
@@ -131,6 +137,10 @@ unsafe extern "C-unwind" fn skip(info: &mut jpeg_decompress_struct, count: std::
 
 /// Decodes the last of `streams`, after the tables in those before it.
 pub fn decode(streams: &[&[u8]], colors: Colors) -> Result<Samples> {
+    decode_reduced(streams, colors, 1)
+}
+
+fn decode_reduced(streams: &[&[u8]], colors: Colors, divisor: u32) -> Result<Samples> {
     // SAFETY: both structures are plain C data for which zeros are valid, and
     // stay in place until `jpeg_destroy_decompress`. The source points into
     // `streams`. Errors unwind through libjpeg, which is built for it, and are
@@ -151,7 +161,7 @@ pub fn decode(streams: &[&[u8]], colors: Colors) -> Result<Samples> {
         let out = catch_unwind(AssertUnwindSafe(|| {
             sys::jpeg_create_decompress(&mut info);
             info.src = &mut source;
-            read(&mut info, streams, colors, &mut too_large)
+            read(&mut info, streams, colors, divisor, &mut too_large)
         }));
         let left = source.bytes_in_buffer;
         sys::jpeg_destroy_decompress(&mut info);
@@ -169,6 +179,7 @@ unsafe fn read(
     info: &mut jpeg_decompress_struct,
     streams: &[&[u8]],
     colors: Colors,
+    divisor: u32,
     too_large: &mut Option<crate::Error>,
 ) -> Option<Samples> {
     const HEADER_OK: i32 = 1;
@@ -184,7 +195,9 @@ unsafe fn read(
         if sys::jpeg_read_header(info, 1) != HEADER_OK {
             return None;
         }
-        if let Err(e) = crate::check_size(info.image_width as usize, info.image_height as usize) {
+        info.scale_denom = divisor;
+        let side = |n: u32| n.div_ceil(divisor) as usize;
+        if let Err(e) = crate::check_size(side(info.image_width), side(info.image_height)) {
             *too_large = Some(e);
             return None;
         }

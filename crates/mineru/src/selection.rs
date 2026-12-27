@@ -59,6 +59,11 @@ impl Selection {
         Ok(out)
     }
 
+    /// Whether nothing was asked for, not even `all`.
+    pub fn is_empty(&self) -> bool {
+        pyext::strip(&self.given).is_empty()
+    }
+
     fn error(&self, reason: &str) -> Error {
         Error::new(Code::PageRangeInvalid, format!("Invalid page range '{}': {reason}", self.given))
     }

@@ -167,8 +167,8 @@ fn pass(block: &mut [i32; 64], start: usize, step: usize, first: bool) {
     }
 }
 
-/// The three channels, the colours at half the size.
-fn planes(image: &Rgb) -> [Plane; 3] {
+/// The three channels, the colours at half the size if asked for.
+fn planes(image: &Rgb, is_halved: bool) -> [Plane; 3] {
     const HALF: i32 = 1 << 15;
     const CENTER: i32 = (128 << 16) + HALF - 1;
     let rows = |channel: usize| -> Vec<Vec<u8>> {
@@ -194,7 +194,8 @@ fn planes(image: &Rgb) -> [Plane; 3] {
         };
         rows.chunks(2).map(half).collect()
     };
-    [Plane::new(&rows(0)), Plane::new(&halved(rows(1))), Plane::new(&halved(rows(2)))]
+    let color = |channel| if is_halved { halved(rows(channel)) } else { rows(channel) };
+    [Plane::new(&rows(0)), Plane::new(&color(1)), Plane::new(&color(2))]
 }
 
 /// The compressed data, written bit by bit.
@@ -269,9 +270,18 @@ pub fn encode_jpeg(image: &Rgb) -> Vec<u8> {
 
 /// `image.save(..., "JPEG", quality=quality)`
 pub fn encode_jpeg_quality(image: &Rgb, quality: u32) -> Vec<u8> {
-    let [y, blue, red] = planes(image);
+    encode_rgb(image, quality, true)
+}
+
+/// `image.save(..., "JPEG", quality=quality, subsampling=0)`
+pub fn encode_full_jpeg(image: &Rgb, quality: u32) -> Vec<u8> {
+    encode_rgb(image, quality, false)
+}
+
+fn encode_rgb(image: &Rgb, quality: u32, is_halved: bool) -> Vec<u8> {
+    let [y, blue, red] = planes(image, is_halved);
     let channels = [
-        Channel { plane: y, id: 1, factor: 2, table: 0 },
+        Channel { plane: y, id: 1, factor: if is_halved { 2 } else { 1 }, table: 0 },
         Channel { plane: blue, id: 2, factor: 1, table: 1 },
         Channel { plane: red, id: 3, factor: 1, table: 1 },
     ];

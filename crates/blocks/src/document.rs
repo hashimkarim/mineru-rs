@@ -1,6 +1,8 @@
 //! What is known about a whole document, and the JSON that MinerU writes for
 //! it (`docvortex.middle`).
 
+use std::sync::Arc;
+
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
@@ -183,6 +185,15 @@ pub enum TextSource {
     Ocr,
 }
 
+/// The file with the pages that long ones were divided into, whose numbers the
+/// document has.
+#[derive(Clone, Debug)]
+pub struct Divided {
+    pub pdf: Arc<[u8]>,
+    /// Where its pages come from, as JSON.
+    pub plan: String,
+}
+
 /// A document as it is after all steps.
 #[derive(Clone, Debug)]
 pub struct Document {
@@ -197,6 +208,9 @@ pub struct Document {
     pub pages: Vec<Page>,
     /// Whether these are all pages of the file.
     pub is_full: bool,
+    /// How a picture was made a page, if it is one page.
+    pub image_plan: Option<serde_json::Value>,
+    pub divided: Option<Divided>,
 }
 
 impl Document {
@@ -230,6 +244,8 @@ impl Document {
             docvortex_layout: Option<Layout<'a>>,
             #[serde(skip_serializing_if = "<[_]>::is_empty", serialize_with = "transforms_as_map")]
             mineru_source_transforms: &'a [Transform],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            mineru_single_page_image_plan: Option<&'a serde_json::Value>,
         }
         map.serialize_entry(
             "metadata",
@@ -243,6 +259,7 @@ impl Document {
             mineru: Mineru { tier: self.tier, parse_mode: self.source },
             docvortex_layout: self.layout.as_deref().map(|pages| Layout { version: 1, pages }),
             mineru_source_transforms: &self.transforms,
+            mineru_single_page_image_plan: self.image_plan.as_ref(),
         };
         map.serialize_entry("extensions", &extensions)
     }

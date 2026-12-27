@@ -2,6 +2,7 @@
 //! where PDFium has no call for it, such as resources, structure trees and
 //! embedded fonts. Pages, text and rendering come from PDFium.
 
+pub mod build;
 mod crypt;
 mod file;
 mod filters;

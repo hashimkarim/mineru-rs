@@ -68,7 +68,7 @@ pub fn write(file: &File, page: &Dict, mut change: impl FnMut(Option<Id>, &mut O
     out
 }
 
-fn references(object: &mut Object, each: &mut impl FnMut(&mut Id)) {
+pub(crate) fn references(object: &mut Object, each: &mut impl FnMut(&mut Id)) {
     match object {
         Object::Ref(id) => each(id),
         Object::Array(items) => items.iter_mut().for_each(|item| references(item, each)),
@@ -79,7 +79,7 @@ fn references(object: &mut Object, each: &mut impl FnMut(&mut Id)) {
     }
 }
 
-fn serialize(object: &Object, out: &mut Vec<u8>) {
+pub(crate) fn serialize(object: &Object, out: &mut Vec<u8>) {
     match object {
         Object::Null => out.extend(b"null"),
         Object::Bool(value) => out.extend(value.to_string().as_bytes()),

@@ -1,5 +1,5 @@
-//! Magika: the language of a piece of code. The port of `magika.py` for text,
-//! with the model that comes with it.
+//! Magika: the language of a piece of code, or the kind of a file. The port of
+//! `magika.py`, with the model that comes with it.
 
 use crate::{Input, Result, Session, Tensor};
 
@@ -13,8 +13,11 @@ const LEAST: usize = 8;
 
 /// What code is called whose language is unknown.
 pub const UNKNOWN: &str = "txt";
+/// What a file is called that is no text and whose kind is unknown.
+pub const BINARY: &str = "unknown";
 
-/// Per output of the model: a name, and the least score for it.
+/// Per output of the model: a name, the least score for it, and `binary` if it
+/// is no text.
 const LABELS: &str = include_str!("../data/magika_v3_3.txt");
 
 pub struct Model {
@@ -28,13 +31,24 @@ impl Model {
 
     /// The name of the language, or [`UNKNOWN`].
     pub fn read(&self, code: &str) -> Result<&'static str> {
-        let Some(input) = features(code.as_bytes()) else { return Ok(UNKNOWN) };
+        self.name(code.as_bytes()).map(|name| if name == BINARY { UNKNOWN } else { name })
+    }
+
+    /// The kind of a file, [`UNKNOWN`] for other text and [`BINARY`] for
+    /// others that are no text.
+    pub fn name(&self, data: &[u8]) -> Result<&'static str> {
+        if data.is_empty() {
+            return Ok("empty");
+        }
+        let unknown = |is_text: bool| if is_text { UNKNOWN } else { BINARY };
+        let Some(input) = features(data) else { return Ok(unknown(std::str::from_utf8(data).is_ok())) };
         let mut out = self.session.run(&[("bytes", Input::I32(&Tensor::new(&[1, 2 * SIDE], input)))])?;
         let scores = out.f32(0).data;
         let best = scores.iter().enumerate().reduce(|a, b| if b.1 > a.1 { b } else { a });
         let (at, score) = best.ok_or("the language model gives nothing")?;
-        let (name, least) = LABELS.lines().nth(at).and_then(|l| l.split_once(' ')).ok_or("an unknown language")?;
-        Ok(if f64::from(*score) >= least.parse()? { name } else { UNKNOWN })
+        let mut label = LABELS.lines().nth(at).ok_or("an unknown language")?.split(' ');
+        let (Some(name), Some(least)) = (label.next(), label.next()) else { return Err("an unknown language".into()) };
+        Ok(if f64::from(*score) >= least.parse()? { name } else { unknown(label.next().is_none()) })
     }
 }
 

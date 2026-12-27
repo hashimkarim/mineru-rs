@@ -205,10 +205,10 @@ impl Instance {
     }
 }
 
-/// The threads of a model where nothing else is asked for.
+/// The threads of a model where nothing else is asked for. The threads that
+/// use it at the same time share those. More would change the last digits of
+/// results: from six on, ONNX Runtime divides products of matrices otherwise.
 const THREADS: usize = 4;
-/// The most threads that all users of a model have together.
-const MOST_POOL: usize = 8;
 
 thread_local!(static MOST_THREADS: Cell<usize> = const { Cell::new(THREADS) });
 
@@ -378,7 +378,7 @@ impl Session {
         if let Some(instance) = there {
             return Ok(instance.clone());
         }
-        let threads = if is_wide { cores::allowed().min(MOST_POOL) } else { 1 };
+        let threads = if is_wide { cores::allowed().min(THREADS) } else { 1 };
         let instance = cores::timed(&format!("loading {}", self.model), || {
             Instance::load(&self.model, self.reduced, threads, unpacked)
         })?;
