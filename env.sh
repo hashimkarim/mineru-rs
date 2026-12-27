@@ -1,0 +1,13 @@
+# Source this before any work on Prometheus: it keeps builds, downloads and
+# temporary files on the hard disk instead of the system disk.
+export MINERU_RS_DATA="${MINERU_RS_DATA:-/mnt/mir-project/cache/mineru-rs}"
+export CARGO_HOME="$MINERU_RS_DATA/cargo-home"
+export CARGO_TARGET_DIR="$MINERU_RS_DATA/target"
+export CARGO_BUILD_JOBS=12
+export UV_CACHE_DIR="$MINERU_RS_DATA/uv"
+export UV_PYTHON_INSTALL_DIR="$MINERU_RS_DATA/uv-python"
+export HF_HOME="$MINERU_RS_DATA/hf"
+export MODELSCOPE_CACHE="$MINERU_RS_DATA/modelscope"
+export XDG_CACHE_HOME="$MINERU_RS_DATA/xdg"
+export TMPDIR="$MINERU_RS_DATA/tmp"
+export PATH="$MINERU_RS_DATA/tools/bin:/mnt/mir-project/cache/marker-rs/tools/bin:$HOME/.cargo/bin:$PATH"
