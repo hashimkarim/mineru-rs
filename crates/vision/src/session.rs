@@ -6,8 +6,8 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ort::environment::Environment;
 use ort::ep::CPU;
-use ort::session::Session as OrtSession;
 use ort::session::builder::GraphOptimizationLevel;
+use ort::session::{OutputSelector, RunOptions, Session as OrtSession};
 use ort::value::TensorRef;
 
 use crate::Result;
@@ -92,8 +92,61 @@ impl Outputs {
 /// threads at once, so a second thread that needs the model loads its own copy.
 pub struct Session {
     path: PathBuf,
+    reduced: Option<Reduced>,
     /// The loaded copies that no thread is using.
     idle: Mutex<Vec<Instance>>,
+}
+
+/// Instead of its output, a model gives where this is greatest along an
+/// axis, and how great.
+#[derive(Clone, Copy)]
+pub struct Reduced {
+    pub output: &'static str,
+    pub axis: u8,
+}
+
+const GREATEST: [&str; 2] = ["greatest_at", "greatest"];
+
+/// A field of a protobuf message that holds bytes.
+fn field(number: u8, bytes: &[u8]) -> Vec<u8> {
+    let mut out = vec![number << 3 | 2];
+    let mut len = bytes.len();
+    while len >= 128 {
+        out.push(len as u8 | 128);
+        len >>= 7;
+    }
+    out.push(len as u8);
+    out.extend(bytes);
+    out
+}
+
+impl Reduced {
+    /// What to append to an ONNX file (up to opset 17). Protobuf adds the
+    /// nodes and outputs of a second graph to those of the first.
+    fn nodes(self) -> Vec<u8> {
+        const INT: u8 = 2;
+        const INTS: u8 = 7;
+        let number = |name: &str, field_number: u8, value: u8, kind: u8| {
+            let mut out = field(1, name.as_bytes());
+            out.extend([field_number << 3, value, 0xa0, 1, kind]);
+            field(5, &out)
+        };
+        let node = |kind: &str, name: &str, axis: Vec<u8>| {
+            let names = [field(1, self.output.as_bytes()), field(2, name.as_bytes()), field(4, kind.as_bytes())];
+            field(1, &[names.concat(), axis, number("keepdims", 3, 0, INT)].concat())
+        };
+        let output = |name: &str, element: u8| {
+            let kind = field(2, &field(1, &[1 << 3, element]));
+            field(12, &[field(1, name.as_bytes()), kind].concat())
+        };
+        let graph = [
+            node("ArgMax", GREATEST[0], number("axis", 3, self.axis, INT)),
+            node("ReduceMax", GREATEST[1], number("axes", 8, self.axis, INTS)),
+            output(GREATEST[0], 7),
+            output(GREATEST[1], 1),
+        ];
+        field(7, &graph.concat())
+    }
 }
 
 struct Instance {
@@ -122,7 +175,7 @@ pub fn disable_telemetry() {
 }
 
 impl Instance {
-    fn load(path: &Path, threads: usize) -> Result<Instance> {
+    fn load(path: &Path, reduced: Option<Reduced>, threads: usize) -> Result<Instance> {
         // a process has one environment
         static ENVIRONMENT: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
         let environment = ENVIRONMENT
@@ -131,7 +184,7 @@ impl Instance {
             .map_err(String::as_str)?;
         // builder errors hold the builder itself, which cannot change threads
         let session = (|| {
-            OrtSession::builder(environment)?
+            let mut builder = OrtSession::builder(environment)?
                 .with_execution_providers([CPU::default().with_arena_allocator(false).build()])
                 .map_err(ort::Error::<()>::from)?
                 .with_intra_threads(threads)
@@ -142,10 +195,13 @@ impl Instance {
                 .with_inter_threads(1)
                 .map_err(ort::Error::<()>::from)?
                 .with_optimization_level(GraphOptimizationLevel::All)
-                .map_err(ort::Error::<()>::from)?
-                .commit_from_file(path)
+                .map_err(ort::Error::<()>::from)?;
+            let Some(reduced) = reduced else { return Ok(builder.commit_from_file(path)?) };
+            let mut model = std::fs::read(path)?;
+            model.extend(reduced.nodes());
+            Ok(builder.commit_from_memory(&model)?)
         })()
-        .map_err(|e: ort::Error| format!("{}: {e}", path.display()))?;
+        .map_err(|e: crate::Error| format!("{}: {e}", path.display()))?;
         Ok(Instance { session, threads })
     }
 }
@@ -153,8 +209,17 @@ impl Instance {
 impl Session {
     /// Loads the first copy at once, so that a missing model is known early.
     pub fn open(path: &Path) -> Result<Session> {
-        let instance = Instance::load(path, MOST_THREADS.get())?;
-        Ok(Session { path: path.into(), idle: Mutex::new(vec![instance]) })
+        Self::load(path, None)
+    }
+
+    /// A model that gives two outputs in place of a large one.
+    pub fn reduced(path: &Path, reduced: Reduced) -> Result<Session> {
+        Self::load(path, Some(reduced))
+    }
+
+    fn load(path: &Path, reduced: Option<Reduced>) -> Result<Session> {
+        let instance = Instance::load(path, reduced, MOST_THREADS.get())?;
+        Ok(Session { path: path.into(), reduced, idle: Mutex::new(vec![instance]) })
     }
 
     /// A copy that uses as many threads as this thread may, or a loaded one
@@ -167,7 +232,7 @@ impl Session {
             return Ok(idle.swap_remove(at));
         }
         drop(idle);
-        Instance::load(&self.path, threads)
+        Instance::load(&self.path, self.reduced, threads)
     }
 
     pub fn run(&self, inputs: &[(&str, Input)]) -> Result<Outputs> {
@@ -180,7 +245,12 @@ impl Session {
             feed.push((name, value));
         }
         let mut instance = self.instance()?;
-        let outputs = instance.session.run(feed)?;
+        let [first, second] = GREATEST;
+        let reduced = RunOptions::new()?.with_outputs(OutputSelector::no_default().with(first).with(second));
+        let outputs = match self.reduced {
+            None => instance.session.run(feed)?,
+            Some(_) => instance.session.run_with_options(feed, &reduced)?,
+        };
         let mut out = Vec::with_capacity(outputs.len());
         for (_, value) in outputs.iter() {
             out.push(if let Ok((shape, data)) = value.try_extract_tensor::<f32>() {

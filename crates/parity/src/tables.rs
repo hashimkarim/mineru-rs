@@ -35,7 +35,7 @@ pub fn sources(path: &str) -> Result<Vec<Source>, Value> {
     let Ok(document) = Document::open(data.into()) else { return Err(json!({"file": path, "error": true})) };
     let (mut sources, mut images, mut has_links) = (Vec::new(), Vec::new(), Vec::new());
     for index in 0..document.page_count() {
-        let Ok(page) = read_page(&document, index) else { return Err(json!({"file": path, "page": index})) };
+        let Ok(page) = read_page(&document, index, None) else { return Err(json!({"file": path, "page": index})) };
         let mut source = page.source;
         source.ids = source.lines.extend(page.lines);
         sources.push(source);

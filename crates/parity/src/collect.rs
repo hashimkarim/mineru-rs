@@ -21,7 +21,7 @@ pub fn lines(path: &str) -> Vec<Value> {
     let Ok(document) = Document::open(data.into()) else { return vec![json!({"file": path, "error": true})] };
     let mut pages = Vec::new();
     for index in 0..document.page_count() {
-        let Ok(page) = read_page(&document, index) else { return vec![json!({"file": path, "page": index})] };
+        let Ok(page) = read_page(&document, index, None) else { return vec![json!({"file": path, "page": index})] };
         pages.push(page);
     }
     let mut output = Vec::new();

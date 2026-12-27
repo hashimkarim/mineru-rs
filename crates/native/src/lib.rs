@@ -41,6 +41,7 @@ pub mod prepared;
 pub mod rasters;
 pub mod recover;
 pub mod references;
+pub mod repair;
 pub mod risk;
 pub mod roles;
 pub mod scripts;

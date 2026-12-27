@@ -527,7 +527,10 @@ version = "4.5.6"
 dependencies = [
  "blocks",
  "imgops",
+ "native",
+ "pdfdoc",
  "pyext",
+ "vision",
 ]
 
 [[package]]
@@ -1124,6 +1127,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vision"
 version = "4.5.6"
 dependencies = [
+ "docvortex-core",
  "imgops",
  "ort",
  "pyext",

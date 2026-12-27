@@ -1,6 +1,6 @@
 """Stage `pages`: the pages of the document from the blocks of the native
 steps alone, without pictures and without models, and their Markdown."""
-import json, logging, sys
+import contextlib, json, logging, sys
 from docvortex.analyzers.native.pdf import pipeline
 from docvortex.content import normalize_pdf_model_text
 from docvortex.document.pdf import PDFDocument
@@ -9,21 +9,31 @@ from docvortex.render.contracts import RenderMode
 from docvortex.render.markdown import render_markdown
 from docvortex.schema import DocumentMetadata, MiddleJson, ModelJson, Producer
 from loguru import logger
+from mineru.backend.analysis.pdf.flash_unicode_repair import FlashUnicodeLineRepairer
 from mineru.backend.analysis.pdf.normalization import _normalize_pdf_model_list
 
 logging.disable(logging.CRITICAL)
 logger.remove()
 
 
-def main(path):
+def lacks_characters(document, index):
+    snapshot = document.get_page_snapshot(index, visible_only=True)
+    return bool(snapshot.unicode_map_error_indices)
+
+
+def main(path, repair=False):
     try:
         document = PDFDocument(open(path, "rb").read())
         document.page_count
     except Exception:
         print(json.dumps({"file": path, "error": True}))
         return
+    if repair and not any(lacks_characters(document, i) for i in range(document.page_count)):
+        print(json.dumps({"file": path, "complete": True}))
+        return
     try:
-        found = pipeline._analyze_native_document(document)
+        with FlashUnicodeLineRepairer(document) if repair else contextlib.nullcontext() as reader:
+            found = pipeline._analyze_native_document(document, unicode_error_line_repairer=reader)
     except Exception as error:
         print(json.dumps({"file": path, "stopped": type(error).__name__}))
         return

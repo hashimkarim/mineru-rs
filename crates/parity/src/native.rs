@@ -72,7 +72,7 @@ impl Watch for Record {
 pub fn lines(path: &str) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
     let Ok(document) = Document::open(data.into()) else { return vec![json!({"file": path, "error": true})] };
-    let inputs = pipeline::read(&document).expect("readable pages");
+    let inputs = pipeline::read(&document, None).expect("readable pages");
     let sources = pipeline::collect(inputs, &document);
     let mut record = Record(Vec::new());
     let pages = pipeline::analyze(sources, &[], &document, &mut record);

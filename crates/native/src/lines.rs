@@ -429,7 +429,7 @@ pub fn measure(line: &mut Line, size: Size) {
 }
 
 /// Ends with a full stop, or with one and small reference numbers.
-fn ends_sentence(line: &Line) -> bool {
+pub fn ends_sentence(line: &Line) -> bool {
     let text = pyext::rstrip(&line.text);
     if re!(r#"[.!?。！？][\]\)}）】》”’'"]*$"#).is_match(text) {
         return true;

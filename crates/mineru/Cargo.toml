@@ -9,4 +9,7 @@ publish.workspace = true
 [dependencies]
 blocks.workspace = true
 imgops.workspace = true
+native.workspace = true
+pdfdoc.workspace = true
 pyext.workspace = true
+vision.workspace = true

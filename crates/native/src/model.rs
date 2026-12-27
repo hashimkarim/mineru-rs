@@ -217,8 +217,9 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
     text.chars.into_iter().zip(spacing).map(char).collect()
 }
 
-/// What each character says about the spaces around it.
-fn spacing(text: &pdfdoc::text::TextSnapshot) -> Vec<(bool, bool, usize)> {
+/// What each character says about the spaces around it: whether one belongs
+/// before it, and [`Char::is_cjk_space`] and [`Char::ligature`].
+pub fn spacing(text: &pdfdoc::text::TextSnapshot) -> Vec<(bool, bool, usize)> {
     let mut letters = HashSet::new();
     let mut decimals = HashSet::new();
     for c in text.chars.iter().flat_map(|c| c.text.chars()) {

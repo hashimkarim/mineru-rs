@@ -14,6 +14,7 @@ mod native;
 mod page;
 mod pages;
 mod paragraphs;
+mod read;
 mod recover;
 mod render;
 mod risk;
@@ -47,6 +48,8 @@ fn main() {
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
+            "repair" => pages::repaired(&path),
+            "read" => read::lines(&path),
             "classify" => classify::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),

@@ -14,6 +14,7 @@ use crate::output::Output;
 use crate::overlays::Reader;
 use crate::page::Page;
 use crate::prepared::{Expansion, Prepared, Setting, prepare};
+use crate::repair::Transcriber;
 use crate::source::Source;
 use crate::tables::build::trailing_grid;
 use crate::titles::{Body, Styles};
@@ -35,9 +36,10 @@ pub struct Sources {
     pub evidence: Vec<Evidence>,
 }
 
-/// Reads all pages.
-pub fn read(document: &Document) -> pdfium::Result<Vec<PageInput>> {
-    (0..document.page_count()).map(|index| read_page(document, index)).collect()
+/// Reads all pages, with the lines that lack characters as `transcriber` reads
+/// them.
+pub fn read(document: &Document, transcriber: Option<&dyn Transcriber>) -> pdfium::Result<Vec<PageInput>> {
+    (0..document.page_count()).map(|index| read_page(document, index, transcriber)).collect()
 }
 
 /// Puts the pages together. Repeated images and watermarks are judged over the whole document.

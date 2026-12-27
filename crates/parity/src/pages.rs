@@ -1,6 +1,9 @@
 use ::native::pipeline;
+use ::native::repair::Transcriber;
 use blocks::block::Block;
+use mineru::transcribe::PageReader;
 use pdfdoc::Document;
+use pdfdoc::render::Options as RenderOptions;
 use render::Mode;
 use render::markdown::{self, Options};
 use serde_json::{Value, json};
@@ -9,10 +12,29 @@ use serde_json::{Value, json};
 /// their Markdown.
 pub fn lines(path: &str) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
+    match Document::open(data.into()) {
+        Ok(document) => pages(path, &document, None),
+        Err(_) => vec![json!({"file": path, "error": true})],
+    }
+}
+
+/// The same with the lines that lack characters read from the picture.
+/// Files without such lines are left out.
+pub fn repaired(path: &str) -> Vec<Value> {
+    let data = std::fs::read(path).expect("a readable file");
     let Ok(document) = Document::open(data.into()) else { return vec![json!({"file": path, "error": true})] };
-    let inputs = pipeline::read(&document).expect("readable pages");
-    let sources = pipeline::collect(inputs, &document);
-    let found = pipeline::analyze(sources, &[], &document, &mut ()).into_iter().map(|page| {
+    let lacks = |index| document.read_text(index).expect("a readable page").is_some_and(|t| !t.unmapped.is_empty());
+    if !(0..document.page_count()).any(lacks) {
+        return vec![json!({"file": path, "complete": true})];
+    }
+    let reader = PageReader::new(crate::read::model, RenderOptions::default());
+    pages(path, &document, Some(&reader))
+}
+
+fn pages(path: &str, document: &Document, transcriber: Option<&dyn Transcriber>) -> Vec<Value> {
+    let inputs = pipeline::read(document, transcriber).expect("readable pages");
+    let sources = pipeline::collect(inputs, document);
+    let found = pipeline::analyze(sources, &[], document, &mut ()).into_iter().map(|page| {
         let mut blocks: Vec<Block> = page.blocks.into_iter().map(Into::into).collect();
         blocks::normalize::normalize(&mut blocks);
         mineru::found::finish(&mut blocks);

@@ -2,7 +2,9 @@
 //! language of code. They run on the processor with ONNX Runtime.
 
 pub mod layout;
+pub mod sample;
 mod session;
+pub mod text;
 
 pub use session::{Input, Outputs, Session, Tensor, disable_telemetry, with_threads};
 

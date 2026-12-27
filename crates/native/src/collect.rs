@@ -11,6 +11,7 @@ use crate::evidence::{self, GrayPage, LinkLine, SpacingLine, StyleLine};
 use crate::geom::{self, BBox};
 use crate::model::{Char, Line, Rule, chars_of};
 use crate::overlays::Reader;
+use crate::repair::{self, Transcriber};
 use crate::risk::{Drawings, Summary};
 use crate::source::Source;
 use crate::{code, drop_caps, lines};
@@ -49,9 +50,16 @@ fn gray_page(document: &Document, index: usize) -> Option<GrayPage> {
     Some(GrayPage { scale, width: image.width, height: image.height, pixels: imgops::rgb_to_l(&image.rgb) })
 }
 
-pub fn read_page(document: &Document, index: usize) -> pdfium::Result<PageInput> {
-    let page = document.read_page(index)?;
+/// `transcriber` reads lines from the picture of the page if the file does
+/// not say which characters they hold.
+pub fn read_page(
+    document: &Document,
+    index: usize,
+    transcriber: Option<&dyn Transcriber>,
+) -> pdfium::Result<PageInput> {
+    let mut page = document.read_page(index)?;
     let (size, turn) = (page.size, page.rotation);
+    let unmapped = page.text.as_mut().map(|text| std::mem::take(&mut text.unmapped)).unwrap_or_default();
     let mut chars = page.text.map(|text| chars_of(text.snapshot)).unwrap_or_default();
     let drawings = Some(Summary::new(page.lines.len(), &page.paths));
     lines::drop_slanted(&mut chars, turn);
@@ -61,6 +69,9 @@ pub fn read_page(document: &Document, index: usize) -> pdfium::Result<PageInput>
     }
     let mut runs = code::split_panel_numbers(runs, &page.paths, size);
     drop_caps::mark_drop_caps(&mut runs);
+    if let Some(transcriber) = transcriber.filter(|_| !unmapped.is_empty()) {
+        repair::repair(&mut runs, &mut chars, document, index, size, &unmapped, transcriber)?;
+    }
     drop_caps::mark_lettered_paragraphs(&mut runs);
     let spacing = evidence::spacing(&runs);
     let mut rules = lines::rules_of(&page.lines);
