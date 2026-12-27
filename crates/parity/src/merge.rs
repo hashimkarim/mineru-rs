@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::{lines, tables};
 
-fn line(l: &Line) -> Value {
+pub fn line(l: &Line) -> Value {
     let mut value = lines::line(l);
     value["kind"] = json!(l.kind.map(Kind::name));
     value["compact"] = json!(l.is_compact_formula);

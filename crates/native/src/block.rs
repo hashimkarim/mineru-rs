@@ -1,5 +1,8 @@
 //! A block of a page, with what later steps need to know about it.
 
+use std::collections::BTreeSet;
+
+use crate::formulas::vectors::Shape;
 use crate::geom::BBox;
 use crate::glyphs::{self, Glyphs};
 use crate::model::{Id, Kind, Line, Signature};
@@ -42,6 +45,10 @@ pub struct Block {
     pub is_period_table: bool,
     /// The label on an image that serves as a card.
     pub card_label: Option<BBox>,
+    /// What a drawing at the edge of the page looks like.
+    pub decoration: Option<Shape>,
+    /// The sources of the lines between which this small formula stands.
+    pub prose_sources: BTreeSet<i64>,
 }
 
 impl Block {
@@ -67,7 +74,19 @@ impl Block {
             caption_rows: Vec::new(),
             is_period_table: false,
             card_label: None,
+            decoration: None,
+            prose_sources: BTreeSet::new(),
         }
+    }
+
+    /// The box of its ink if known, else its box.
+    pub fn core(&self) -> BBox {
+        self.tight.unwrap_or(self.bbox)
+    }
+
+    /// Takes in the glyphs of another block.
+    pub fn join_glyphs(&mut self, other: &Block) {
+        self.glyphs = glyphs::merge([std::mem::take(&mut self.glyphs), other.glyphs.clone()]);
     }
 
     pub fn image(bbox: BBox, content: String) -> Self {

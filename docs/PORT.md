@@ -102,6 +102,10 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   tier, on the same machine.
 - **Cost:** wall time, CPU time and peak memory against Python in alternating
   runs, with all cores and with 4 cores under an 8 GB limit; install size.
+- **Installed:** `tools/package.sh` makes a folder with the programs, the
+  libraries they load and all licences. It runs with `env -i` and an empty HOME,
+  without `env.sh`, and leaves no `Microsoft` folder there. The install size is
+  that of this folder.
 - **Robustness:** one bad or hostile file never takes down the process, a batch
   or the server. Sizes read from a file are checked before allocating, and
   unpacked bytes are limited as they are unpacked.
@@ -128,4 +132,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - Where Python's table recovery stops with an `IndexError` (some areas that
   hold no real table), the port finds no grid. Python then does the same,
   because its caller catches the error.
-- Usage data is never sent.
+- Usage data is never sent. ONNX Runtime 1.32 queues events with the CPU
+  model, the program's path and an installation ID while it loads, even with its
+  telemetry off; every program, worker and test sets `ORT_DISABLE_TELEMETRY=1`
+  before the library is loaded, and `env.sh` sets it for the reference.

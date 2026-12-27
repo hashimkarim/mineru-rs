@@ -16,6 +16,8 @@ export MINERU_HOME="$MINERU_RS_DATA/mineru-home"
 export MINERU_TELEMETRY_DISABLED=1
 export HF_HUB_DISABLE_TELEMETRY=1
 export DO_NOT_TRACK=1
+# ONNX Runtime reports to Microsoft while it loads unless this is set before.
+export ORT_DISABLE_TELEMETRY=1
 export MINERU_UPDATE_CHECK_ENABLED=false
 # Test documents, shared with marker-rs and read-only.
 export MINERU_RS_CORPORA="${MINERU_RS_CORPORA:-/mnt/mir-project/cache/marker-rs/bench}"

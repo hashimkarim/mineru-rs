@@ -10,7 +10,8 @@ pub struct Layout<'a> {
     pub lanes: Vec<Lane>,
     pub width: f64,
     pub em: f64,
-    items: Vec<Item>,
+    /// The lines with the boxes of their ink.
+    pub items: Vec<Item>,
 }
 
 /// Columns without lines that run across them, from left to right.

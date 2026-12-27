@@ -3,6 +3,7 @@
 
 mod collect;
 mod early;
+mod formulas;
 mod lines;
 mod marginals;
 mod materialize;
@@ -26,6 +27,7 @@ fn main() {
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
+            "formulas" => formulas::lines(&path),
             "early" => early::lines(&path),
             "marginals" => marginals::lines(&path),
             "merge" => merge::lines(&path),

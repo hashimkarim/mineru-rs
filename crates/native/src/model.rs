@@ -101,6 +101,16 @@ impl PartialEq for Signature {
     }
 }
 impl Eq for Signature {}
+impl Ord for Signature {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        (&self.name, self.flags).cmp(&(&other.name, other.flags))
+    }
+}
+impl PartialOrd for Signature {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
 impl Hash for Signature {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.name.hash(state);

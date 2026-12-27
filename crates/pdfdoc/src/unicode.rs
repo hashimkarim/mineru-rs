@@ -425,9 +425,9 @@ fn symbol_glyphs(file: &File, font: &Dict, codes: impl Iterator<Item = u8>) -> (
             let plain = *name != ".notdef" && !name.starts_with("glyph");
             // Letters rather than the signs that look like them.
             let letter = |c| match c {
-                'Ω' => 'Ω',
-                '∆' => 'Δ',
-                'µ' => 'μ',
+                '\u{2126}' => 'Ω',
+                '\u{2206}' => 'Δ',
+                '\u{b5}' => 'μ',
                 c => c,
             };
             plain.then(|| glyph_char(name)).flatten().map(|c| letter(c) as u32)
