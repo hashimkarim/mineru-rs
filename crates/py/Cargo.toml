@@ -1,0 +1,17 @@
+[package]
+name = "py"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "Python's semantics for the translated modules: values, exceptions, classes, builtins and the parts of the standard library they use"
+
+[dependencies]
+pyext = { path = "../pyext" }
+encoding_rs = "0.8"
+hashbrown = "0.16"
+num-bigint = "0.4"
+num-traits = "0.2"
+crc32fast = "1"
+smallvec = "1"
+unicode-normalization = "0.1"

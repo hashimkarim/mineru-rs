@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "4.5.6"
+edition = "2024"
+license-file = "LICENSE.md"
+publish = false
+
+[workspace.dependencies]
+libc = "0.2"
+pyext = { path = "crates/pyext" }
+py = { path = "crates/py" }
+
+[profile.release]
+codegen-units = 16
+debug = 1
+
+[profile.dev]
+opt-level = 1

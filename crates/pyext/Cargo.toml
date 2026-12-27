@@ -1,0 +1,10 @@
+[package]
+name = "pyext"
+description = "Python semantics the port depends on: round, repr, str predicates, numpy reductions"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
