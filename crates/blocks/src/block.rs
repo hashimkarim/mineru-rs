@@ -303,7 +303,22 @@ impl Serialize for Block {
             Content::Spans(spans) => map.serialize_entry("content", spans)?,
             Content::Blocks(blocks) => map.serialize_entry("content", blocks)?,
         }
-        // In the order of the fields of each type in Python.
+        self.put_traits(&mut map)?;
+        put!("guess_lang", self.language);
+        map.end()
+    }
+}
+
+impl Block {
+    /// Writes its smaller fields, in the order that each type has in Python.
+    pub fn put_traits<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+        macro_rules! put {
+            ($name:literal, $value:expr) => {
+                if let Some(value) = &$value {
+                    map.serialize_entry($name, value)?;
+                }
+            };
+        }
         if self.kind == Kind::List {
             put!("sub_type", self.sub_type);
             put!("continues_prev", self.continues);
@@ -314,7 +329,6 @@ impl Serialize for Block {
         put!("anchor", self.anchor);
         put!("level", self.level);
         put!("cell_merge", self.cell_merge);
-        put!("guess_lang", self.language);
-        map.end()
+        Ok(())
     }
 }

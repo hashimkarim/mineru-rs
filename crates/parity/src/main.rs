@@ -64,6 +64,8 @@ fn main() {
             "classify" => classify::lines(&path),
             "flash" => finals::lines(&path, blocks::document::Tier::Flash),
             "basic" => finals::lines(&path, blocks::document::Tier::Basic),
+            "archive" => finals::archives(&path, blocks::document::Tier::Flash),
+            "archive_basic" => finals::archives(&path, blocks::document::Tier::Basic),
             "fill" => fill::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),

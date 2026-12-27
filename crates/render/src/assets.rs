@@ -20,7 +20,7 @@ fn join(base: &str, path: &str) -> String {
 }
 
 /// Escapes all but what may stand in an address.
-fn quote(address: &str) -> String {
+pub fn quote(address: &str) -> String {
     if address.starts_with("data:") {
         return address.to_string();
     }

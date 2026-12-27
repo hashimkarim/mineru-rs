@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use blocks::block::Block;
 use blocks::document::{Document as Parsed, PageLayout, TextSource, Tier, whole_points};
+use blocks::post::Page;
 use native::geom::Size;
 use native::pipeline;
 use native::risk::{self, Proof};
@@ -19,6 +20,7 @@ use tagged::tree::Tree;
 
 use crate::error::{Code, Error, Result};
 use crate::language::Guesser;
+use crate::selection::Selection;
 use crate::transcribe::PageReader;
 use crate::{basic, found, inline_images, layout, properties, seals, visuals, window};
 
@@ -38,6 +40,7 @@ pub enum Ocr {
 pub struct Options {
     pub tier: Tier,
     pub ocr: Ocr,
+    pub pages: Selection,
     /// The folder with the models of this version.
     pub models: PathBuf,
     /// `flash` lays out pages anew that it trusts less than this.
@@ -54,6 +57,7 @@ impl Options {
         Self {
             tier,
             ocr: Ocr::Auto,
+            pages: Selection::default(),
             models,
             least_confidence: 0.90,
             drawing: Drawing::default(),
@@ -175,11 +179,21 @@ fn page_layouts(document: &Document, sizes: &[Option<Size>], rotations: Vec<Vec<
     rotations.into_iter().enumerate().filter_map(layout).collect()
 }
 
-/// Converts a whole PDF.
+/// Converts a PDF, or some of its pages.
 pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
-    let data: Arc<[u8]> = data.into();
-    let document = Document::open(data.clone())?;
+    let mut data: Arc<[u8]> = data.into();
+    let mut document = Document::open(data.clone())?;
     let properties = properties::read(&document);
+    let selected = options.pages.take(&document)?;
+    let is_full = selected.is_none();
+    let (numbers, broken) = match selected {
+        Some(selected) => {
+            data = selected.data.into();
+            document = Document::open(data.clone())?;
+            (selected.pages, selected.broken)
+        }
+        None => ((0..document.page_count()).collect(), Vec::new()),
+    };
     let is_scan = match options.ocr {
         Ocr::Auto => classify(&document) == Kind::Scan,
         Ocr::Txt => false,
@@ -193,7 +207,7 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
         let found = read_pictures(&data, document.page_count(), options, is_scan)?;
         let take = |(index, page): (usize, window::Found)| {
             sizes.push(page.straightened.as_ref().map(|s| s.size));
-            transforms.extend(page.straightened.map(|s| (index, s.to_source)));
+            transforms.extend(page.straightened.map(|s| (numbers[index], s.to_source)));
             page.blocks
         };
         found.into_iter().enumerate().map(take).collect()
@@ -205,16 +219,20 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
     let rotations = pages.iter_mut().map(found::finish).collect();
     let inline_images = window::take_inline_images(&mut pages);
     let languages = Guesser::default();
-    let mut pages = blocks::post::pages(pages.into_iter().enumerate().collect(), &|code| languages.guess(code));
+    let mut pages = blocks::post::pages(numbers.iter().copied().zip(pages).collect(), &|code| languages.guess(code));
     inline_images::link(&mut pages, &inline_images);
+    let mut layout = page_layouts(&document, &sizes, rotations);
+    layout.iter_mut().for_each(|page| page.index = numbers[page.index]);
+    pages.extend(broken.into_iter().map(|index| Page { index, blocks: Vec::new() }));
+    pages.sort_by_key(|page| page.index);
     Ok(Parsed {
         suffix: "pdf",
         properties,
         tier: options.tier,
         source: if is_scan { TextSource::Ocr } else { TextSource::Txt },
-        layout: Some(page_layouts(&document, &sizes, rotations)),
+        layout: Some(layout),
         transforms,
         pages,
-        is_full: true,
+        is_full,
     })
 }

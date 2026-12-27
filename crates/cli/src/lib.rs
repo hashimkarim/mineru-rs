@@ -1,7 +1,7 @@
 //! MinerU's commands.
 
 mod args;
-mod output;
+pub mod output;
 mod parse;
 
 use std::process::ExitCode;

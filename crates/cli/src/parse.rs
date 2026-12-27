@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use blocks::document::Tier;
 use mineru::error::{Code, Error, Result};
 use mineru::pdf::{self, Ocr, Options};
+use mineru::selection::Selection;
 
 use crate::args::{Args, Opt};
 use crate::{output, usage};
@@ -55,6 +56,7 @@ const EXTENSIONS: &[&str] = &["pdf"];
 enum Format {
     Markdown,
     MiddleJson,
+    Zip,
 }
 
 impl Format {
@@ -62,6 +64,7 @@ impl Format {
         match name {
             "markdown" => Ok(Self::Markdown),
             "middle_json" => Ok(Self::MiddleJson),
+            "zip" => Ok(Self::Zip),
             _ => Err(usage(format!("Unsupported format: {name}"))),
         }
     }
@@ -70,6 +73,7 @@ impl Format {
         match self {
             Self::Markdown => "markdown",
             Self::MiddleJson => "middle_json",
+            Self::Zip => "zip",
         }
     }
 
@@ -77,6 +81,7 @@ impl Format {
         match self {
             Self::Markdown => ".md",
             Self::MiddleJson => ".json",
+            Self::Zip => ".zip",
         }
     }
 }
@@ -189,11 +194,12 @@ fn convert(path: &Path, options: &Options) -> Result<blocks::document::Document>
 }
 
 fn save(document: blocks::document::Document, to: &Path, format: Format) -> Result<()> {
-    let text = match format {
-        Format::Markdown => render::markdown::render(&document.pages, &render::markdown::Options::default()),
-        Format::MiddleJson => output::middle_json(document).map_err(Error::failed)?,
+    let content = match format {
+        Format::Markdown => output::markdown(&document).into_bytes(),
+        Format::MiddleJson => output::middle_json(document).map_err(Error::failed)?.into_bytes(),
+        Format::Zip => output::zip(document).map_err(Error::failed)?,
     };
-    fs::write(to, text).map_err(|e| Error::failed(format!("{}: {e}", to.display())))
+    fs::write(to, content).map_err(|e| Error::failed(format!("{}: {e}", to.display())))
 }
 
 /// Whether the other files are still worth a try after this error.
@@ -217,8 +223,9 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         other => return Err(usage(format!("Unsupported OCR mode: {other}"))),
     };
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
-    if args.has("--pages") || args.has("--remote") || args.has("--remote-url") {
-        return Err(usage("--pages and remote services are not supported yet.".into()));
+    options.pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
+    if args.has("--remote") || args.has("--remote-url") {
+        return Err(usage("Remote services are not supported yet.".into()));
     }
     if args.rest.is_empty() {
         return Err(usage("At least one input path is required.".into()));

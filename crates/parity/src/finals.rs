@@ -1,8 +1,10 @@
+use std::io::{Cursor, Read};
 use std::path::PathBuf;
 
 use blocks::block::Block;
 use blocks::document::Tier;
 use mineru::pdf::{Options, convert};
+use mineru::selection::Selection;
 use render::markdown;
 use serde_json::{Value, json};
 
@@ -22,4 +24,37 @@ pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
     }
     document.pages.iter_mut().flat_map(|page| &mut page.blocks).for_each(forget_pictures);
     vec![json!({"file": path, "middle": document}), json!({"file": path, "markdown": markdown})]
+}
+
+/// Each file in the archives that the program writes, for the whole file and
+/// for some of its pages.
+pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
+    let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
+    let mut out = Vec::new();
+    for pages in ["all", "1,3-4,r2"] {
+        let mut options = Options::new(tier, models.clone());
+        options.pages = Selection::parse(pages).expect("a valid selection");
+        let data = std::fs::read(path).expect("a readable file");
+        let archive = match convert(data, &options) {
+            Ok(document) => mineru_cli::output::zip(document).expect("an archive"),
+            Err(e) => {
+                out.push(json!({"file": path, "pages": pages, "error": e.code.name()}));
+                continue;
+            }
+        };
+        let mut archive = zip::ZipArchive::new(Cursor::new(archive)).expect("a readable archive");
+        for index in 0..archive.len() {
+            let mut file = archive.by_index(index).expect("a file in it");
+            let name = file.name().to_string();
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).expect("a readable file in it");
+            let content = match name.rsplit('.').next() {
+                Some("json") => serde_json::from_slice(&data).expect("JSON"),
+                Some("md") => json!(String::from_utf8(data).expect("UTF-8")),
+                _ => json!({"size": data.len(), "digest": crate::digest(&data)}),
+            };
+            out.push(json!({"file": path, "pages": pages, "name": name, "content": content}));
+        }
+    }
+    out
 }

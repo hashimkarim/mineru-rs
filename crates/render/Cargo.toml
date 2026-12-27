@@ -9,4 +9,8 @@ publish.workspace = true
 [dependencies]
 blocks.workspace = true
 pyext.workspace = true
+serde.workspace = true
 soup.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -15,6 +15,7 @@ pub mod pdf;
 pub mod properties;
 pub mod rectify;
 pub mod seals;
+pub mod selection;
 pub mod transcribe;
 pub mod visuals;
 pub mod window;

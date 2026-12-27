@@ -1,8 +1,10 @@
 //! Writes documents: the port of DocVortex's `render` package.
 
 mod assets;
+pub mod files;
 pub mod markdown;
 mod plan;
+pub mod structured;
 
 /// The signs around formulas.
 #[derive(Clone, Debug, PartialEq)]

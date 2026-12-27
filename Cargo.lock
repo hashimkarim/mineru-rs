@@ -602,6 +602,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vision",
+ "zip",
 ]
 
 [[package]]
@@ -746,6 +747,7 @@ dependencies = [
  "encoding_rs",
  "imgops",
  "mineru",
+ "mineru-cli",
  "native",
  "pdfdoc",
  "pdfobj",
@@ -756,6 +758,7 @@ dependencies = [
  "tables",
  "tagged",
  "vision",
+ "zip",
 ]
 
 [[package]]
@@ -992,6 +995,8 @@ version = "4.5.6"
 dependencies = [
  "blocks",
  "pyext",
+ "serde",
+ "serde_json",
  "soup",
 ]
 

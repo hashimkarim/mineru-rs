@@ -1,6 +1,7 @@
 //! What is known about a whole document, and the JSON that MinerU writes for
 //! it (`docvortex.middle`).
 
+use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 use crate::post::Page;
@@ -198,9 +199,9 @@ pub struct Document {
     pub is_full: bool,
 }
 
-impl Serialize for Document {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
+impl Document {
+    /// Writes what is known about the file and how it was read.
+    pub fn put_head<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         #[derive(Serialize)]
         struct Producer {
             name: &'static str,
@@ -230,7 +231,6 @@ impl Serialize for Document {
             #[serde(skip_serializing_if = "<[_]>::is_empty", serialize_with = "transforms_as_map")]
             mineru_source_transforms: &'a [Transform],
         }
-        let mut map = serializer.serialize_map(None)?;
         map.serialize_entry(
             "metadata",
             &Metadata {
@@ -244,7 +244,14 @@ impl Serialize for Document {
             docvortex_layout: self.layout.as_deref().map(|pages| Layout { version: 1, pages }),
             mineru_source_transforms: &self.transforms,
         };
-        map.serialize_entry("extensions", &extensions)?;
+        map.serialize_entry("extensions", &extensions)
+    }
+}
+
+impl Serialize for Document {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        self.put_head(&mut map)?;
         map.serialize_entry("pages", &self.pages)?;
         map.serialize_entry("is_full_document", &self.is_full)?;
         map.serialize_entry("schema", "docvortex.middle")?;

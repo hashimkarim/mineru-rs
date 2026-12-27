@@ -309,6 +309,38 @@ impl Document {
         Ok(())
     }
 
+    /// A new PDF file with some of the pages.
+    pub fn copy_pages(&self, indices: &[usize]) -> Result<Vec<u8>> {
+        unsafe extern "C" fn write(this: *mut sys::FileWrite, data: *const c_void, size: c_ulong) -> c_int {
+            // SAFETY: PDFium hands back the struct that it was given, and as
+            // much data as it says.
+            unsafe { (*this).data.extend_from_slice(std::slice::from_raw_parts(data.cast(), size as usize)) };
+            1
+        }
+        let fns = self.fns();
+        let indices: Vec<c_int> = indices.iter().map(|i| *i as c_int).collect();
+        let mut file = sys::FileWrite { version: 1, write, data: Vec::new() };
+        // SAFETY: the new document lives until it is closed below, and the
+        // list has the length that is given.
+        unsafe {
+            let new = (fns.FPDF_CreateNewDocument)();
+            if new.is_null() {
+                return Err(Error::new("Failed to create a new document."));
+            }
+            let count = indices.len() as c_ulong;
+            let is_copied = (fns.FPDF_ImportPagesByIndex)(new, self.raw(), indices.as_ptr(), count, 0) != 0;
+            let is_saved = is_copied && (fns.FPDF_SaveAsCopy)(new, &mut file, 0) != 0;
+            (fns.FPDF_CloseDocument)(new);
+            if !is_copied {
+                return Err(Error::new("Failed to import pages."));
+            }
+            if !is_saved {
+                return Err(Error::new("Failed to save document."));
+            }
+        }
+        Ok(file.data)
+    }
+
     /// The size of a page, without loading it.
     pub fn page_size(&self, index: usize) -> Result<(f64, f64)> {
         let mut size = sys::SizeF::default();

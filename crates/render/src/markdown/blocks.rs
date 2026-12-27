@@ -7,13 +7,14 @@ use blocks::span::{self, Span};
 use pyext::re;
 
 use super::{Options, anchor, escape, inline, is_annotation, table};
+use crate::Delimiters;
 use crate::assets;
 use crate::plan::Planned;
 
 pub struct Writer<'a> {
     pub options: &'a Options<'a>,
-    /// The names that links can lead to.
-    pub targets: HashSet<String>,
+    /// The names that links can lead to; `None` if they are not known.
+    pub targets: Option<HashSet<String>>,
     /// Those that stand in the text already.
     pub written: HashSet<String>,
 }
@@ -140,22 +141,43 @@ impl Writer<'_> {
                 continue;
             }
             let anchor = child.anchor.as_deref().map_or("", pyext::strip);
-            let has_target = !anchor.is_empty() && self.targets.contains(anchor);
+            let has_target = !anchor.is_empty() && self.targets.as_ref().is_none_or(|t| t.contains(anchor));
             let label = if has_target { inline::link_inside(label, anchor) } else { label.to_string() };
             lines.push(format!("{}- {label}", "    ".repeat(depth)));
         }
         lines.join("\n")
     }
 
+    /// What the body of a figure, table, chart or listing says.
+    pub fn reading(&self, block: &Block, body: &Block) -> String {
+        match body.kind {
+            Kind::ImageBody => self.embedded(&body.plain()),
+            Kind::ChartBody => self.chart(&body.plain()),
+            Kind::TableBody => {
+                let content = self.without_pictures(body.plain());
+                if content.is_empty() {
+                    return content;
+                }
+                table::render(&content, &self.options.base, &self.options.delimiters)
+                    .unwrap_or_else(|| escape::fenced(&content, ""))
+            }
+            Kind::AlgorithmBody => self.algorithm(body.spans(), inline::render),
+            _ => {
+                let language = pyext::strip(block.language.as_deref().unwrap_or_default());
+                let is_valid = re!(r"^[A-Za-z0-9_.+#-]+\Z").is_match(language);
+                escape::fenced(&body.plain(), if is_valid { language } else { "txt" })
+            }
+        }
+    }
+
     fn body(&self, block: &Block, body: &Block) -> String {
         match body.kind {
             Kind::ImageBody => {
-                let content = self.embedded(&body.plain());
-                let parts = [self.picture(block, body), details(&content, block, "image content")];
+                let parts = [self.picture(block, body), details(&self.reading(block, body), block, "image content")];
                 parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
             }
             Kind::ChartBody => {
-                let content = self.chart(&body.plain());
+                let content = self.reading(block, body);
                 let picture = self.picture(block, body);
                 if content.is_empty() || picture.is_empty() {
                     return content + &picture;
@@ -163,19 +185,19 @@ impl Writer<'_> {
                 format!("{picture}\n\n{}", details(&content, block, "chart content"))
             }
             Kind::TableBody => {
-                let content = self.without_pictures(body.plain());
-                if content.is_empty() {
-                    return self.picture(block, body);
+                let content = self.reading(block, body);
+                if content.is_empty() { self.picture(block, body) } else { content }
+            }
+            Kind::AlgorithmBody => {
+                let text = self.algorithm(body.spans(), inline::render_html);
+                if pyext::strip(&text).is_empty() {
+                    return String::new();
                 }
-                table::render(&content, &self.options.base, &self.options.delimiters)
-                    .unwrap_or_else(|| escape::fenced(&content, ""))
+                const LOOK: &str =
+                    r#"class="docvortex-algorithm" style="white-space: pre-wrap; font-family:monospace;""#;
+                format!("<div {LOOK}>\n{text}\n</div>")
             }
-            Kind::AlgorithmBody => self.algorithm(body.spans()),
-            _ => {
-                let language = pyext::strip(block.language.as_deref().unwrap_or_default());
-                let is_valid = re!(r"^[A-Za-z0-9_.+#-]+\Z").is_match(language);
-                escape::fenced(&body.plain(), if is_valid { language } else { "txt" })
-            }
+            _ => self.reading(block, body),
         }
     }
 
@@ -196,20 +218,16 @@ impl Writer<'_> {
             .unwrap_or_else(|| table::with_formulas(content, &self.options.base, &self.options.delimiters))
     }
 
-    fn algorithm(&self, spans: &[Span]) -> String {
-        let mut body = String::new();
+    fn algorithm(&self, spans: &[Span], write: fn(&[Span], &Delimiters) -> String) -> String {
+        let mut text = String::new();
         let is_formula = |span: &Span| matches!(span, Span::Equation { .. });
         for (i, span) in spans.iter().enumerate() {
             if i > 0 && is_formula(span) && is_formula(&spans[i - 1]) {
-                body.push(' ');
+                text.push(' ');
             }
-            body += &inline::render_html(std::slice::from_ref(span), &self.options.delimiters);
+            text += &write(std::slice::from_ref(span), &self.options.delimiters);
         }
-        if pyext::strip(&body).is_empty() {
-            return String::new();
-        }
-        const LOOK: &str = r#"class="docvortex-algorithm" style="white-space: pre-wrap; font-family:monospace;""#;
-        format!("<div {LOOK}>\n{body}\n</div>")
+        text
     }
 }
 

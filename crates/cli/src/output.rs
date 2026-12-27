@@ -1,11 +1,14 @@
 //! What the programs write.
 
-use std::io;
+use std::io::{self, Write};
 
 use blocks::block::Block;
 use blocks::document::Document;
+use render::files::take_pictures;
+use render::structured::Structured;
 use serde::Serialize;
 use serde_json::ser::{Formatter, PrettyFormatter};
+use zip::write::SimpleFileOptions;
 
 /// JSON as Python's `json.dumps(…, ensure_ascii=False, indent=2)` writes it.
 #[derive(Default)]
@@ -53,6 +56,25 @@ pub fn middle_json(mut document: Document) -> serde_json::Result<String> {
         document.pages.iter_mut().flat_map(|page| &mut page.blocks).for_each(forget_pictures);
     }
     python_json(&document)
+}
+
+pub fn markdown(document: &Document) -> String {
+    render::markdown::render(&document.pages, &render::markdown::Options::default())
+}
+
+/// All formats and the pictures in one archive.
+pub fn zip(mut document: Document) -> io::Result<Vec<u8>> {
+    let mut files = take_pictures(&mut document);
+    let mut add = |name: &str, text: String| files.insert(name.into(), text.into_bytes().into());
+    add("markdown.md", markdown(&document));
+    add("structured_content.json", python_json(&Structured(&document))?);
+    add("middle_json.json", middle_json(document)?);
+    let mut archive = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    for (name, data) in &files {
+        archive.start_file(name.as_str(), SimpleFileOptions::default())?;
+        archive.write_all(data)?;
+    }
+    Ok(archive.finish()?.into_inner())
 }
 
 #[cfg(test)]
