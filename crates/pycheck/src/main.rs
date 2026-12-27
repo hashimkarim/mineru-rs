@@ -5,6 +5,7 @@ fn main() {
     let run = move || {
         let r = match &*name {
             "language" => pycheck::language::run(),
+            "regex" => pycheck::regex::run(),
             "values" => pycheck::values::run(),
             _ => panic!("no such check: {name}"),
         };

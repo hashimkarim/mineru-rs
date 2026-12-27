@@ -56,6 +56,7 @@ macro_rules! shown_name {
 mod attr;
 pub mod builtins;
 mod class;
+mod casefix;
 pub mod codecs;
 pub mod collections;
 pub mod copy;
@@ -78,6 +79,8 @@ pub mod math;
 pub mod methods;
 pub mod names;
 mod ops;
+pub mod re;
+mod regex;
 mod set;
 pub mod strs;
 mod sym;

@@ -423,6 +423,7 @@ types! {
     ValueError: Exception,
     BinasciiError = "Error" in "binascii": ValueError,
     JsonDecodeError = "JSONDecodeError" in "json.decoder": ValueError,
+    ReError = "error" in "re": Exception,
     StatisticsError in "statistics": ValueError,
     UnicodeError: ValueError,
     UnicodeDecodeError: UnicodeError,

@@ -432,6 +432,8 @@ pub fn construct(t: T, mut args: Args) -> R {
             *o.base.borrow_mut() = Val::tuple(args.pos.to_vec());
             if t == T::JsonDecodeError {
                 json::fill_error(&o, &args)?;
+            } else if t == T::ReError {
+                re::fill_error(&o, &args)?;
             }
             v
         }

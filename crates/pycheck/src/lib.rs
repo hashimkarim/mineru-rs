@@ -2,6 +2,7 @@
 #![allow(warnings, clippy::all)]
 #![recursion_limit = "512"]
 pub mod language;
+pub mod regex;
 pub mod values;
 
 use py as p;
