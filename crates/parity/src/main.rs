@@ -5,6 +5,7 @@ mod classify;
 mod collect;
 mod early;
 mod formulas;
+mod layout;
 mod lines;
 mod marginals;
 mod materialize;
@@ -25,6 +26,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 fn main() {
+    vision::disable_telemetry();
     let mut args = std::env::args().skip(1);
     let stage = args.next().expect("a stage");
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
@@ -46,6 +48,7 @@ fn main() {
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
             "classify" => classify::lines(&path),
+            "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
             "risk" => risk::lines(&path),
             "page" => page::lines(&path),

@@ -1,0 +1,12 @@
+[package]
+name = "vision"
+description = "The models that look at pages, run with ONNX Runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+imgops.workspace = true
+ort.workspace = true
+pyext.workspace = true

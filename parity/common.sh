@@ -11,6 +11,7 @@ PY=$D/envs/mineru/bin/python
 # The folder with the port's programs. The self-test puts broken ones there.
 PROGRAMS=${PARITY_PROGRAMS:-$CARGO_TARGET_DIR/release}
 STAGES=$D/stages
+export MODELS=$D/mineru-home/models/MinerU-4.5_models_onnx
 export PYTHONHASHSEED=0 MINERU_MODEL_ONNX_DEVICE=cpu
 export PDFIUM_LIB=${PDFIUM_LIB:-$D/envs/mineru/lib/python3.12/site-packages/pypdfium2_raw/libpdfium.so}
 

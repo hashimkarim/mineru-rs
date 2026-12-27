@@ -18,6 +18,8 @@ export HF_HUB_DISABLE_TELEMETRY=1
 export DO_NOT_TRACK=1
 # ONNX Runtime reports to Microsoft while it loads unless this is set before.
 export ORT_DISABLE_TELEMETRY=1
+# The port uses the same builds of PDFium and ONNX Runtime as the reference.
+export ORT_DYLIB_PATH="${ORT_DYLIB_PATH:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.so.1.32.0}"
 export MINERU_UPDATE_CHECK_ENABLED=false
 # Test documents, shared with marker-rs and read-only.
 export MINERU_RS_CORPORA="${MINERU_RS_CORPORA:-/mnt/mir-project/cache/marker-rs/bench}"

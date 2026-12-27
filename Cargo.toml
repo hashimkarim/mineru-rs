@@ -28,6 +28,7 @@ pdfobj = { path = "crates/pdfobj" }
 mineru = { path = "crates/mineru" }
 native = { path = "crates/native" }
 # pictures = { path = "crates/pictures" }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 png = "0.18"
 pyext = { path = "crates/pyext" }
 sha2 = "0.10"
@@ -38,6 +39,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
+vision = { path = "crates/vision" }
 
 [profile.release]
 lto = "thin"
