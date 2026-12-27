@@ -88,6 +88,11 @@ pub trait Native: Any {
     fn call(&self, args: Args) -> R {
         raise(T::TypeError, format!("'{}' object is not callable", self.class().name.as_ref_str()))
     }
+    /// The bytes behind an object that has a buffer, in C order, and the
+    /// format of its items.
+    fn buffer(&self) -> Option<(std::borrow::Cow<'_, [u8]>, char)> {
+        None
+    }
     fn len(&self) -> Option<R<usize>> {
         None
     }

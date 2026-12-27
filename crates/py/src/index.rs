@@ -237,7 +237,10 @@ pub fn setitem(v: &Val, key: &Val, value: Val) -> R<()> {
         Val::ByteArray(b) => {
             if let Val::Slice(s) = key {
                 let Some(new) = buffer(&value).map(|b| b.into_owned()) else {
-                    return raise(T::TypeError, "can assign only bytes, buffers, or iterables of ints in range(0, 256)");
+                    return raise(
+                        T::TypeError,
+                        "can assign only bytes, buffers, or iterables of ints in range(0, 256)",
+                    );
                 };
                 let mut b = b.borrow_mut();
                 let bounds = slice_bounds(&s[0], &s[1], &s[2], b.len())?;

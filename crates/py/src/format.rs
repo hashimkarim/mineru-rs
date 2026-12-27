@@ -1,7 +1,8 @@
 //! `format`, f-strings, `str.format` and `%`.
 
 use crate::*;
-use pyext::{float_repr, str_repr};
+pub use pyext::float_repr;
+use pyext::str_repr;
 
 /// `repr(v)`
 pub fn repr(v: &Val) -> R<Str> {

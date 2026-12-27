@@ -4,7 +4,9 @@ fn main() {
     let name = std::env::args().nth(1).unwrap_or_default();
     let run = move || {
         pystd::register();
+        np::register();
         let r = match &*name {
+            "arrays" => pycheck::arrays::run(),
             "language" => pycheck::language::run(),
             "library" => pycheck::library::run(),
             "regex" => pycheck::regex::run(),

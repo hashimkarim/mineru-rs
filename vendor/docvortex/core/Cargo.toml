@@ -1,0 +1,6 @@
+[package]
+name = "docvortex-core"
+version = "0.10.0"
+edition = "2021"
+license = "MIT"
+publish = false

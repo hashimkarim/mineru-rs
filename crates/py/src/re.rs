@@ -80,7 +80,10 @@ fn text_of(v: &Val) -> R<Text> {
             p => match buffer(&p) {
                 Some(b) => Text::Bytes(Rc::new(b.into_owned())),
                 None => {
-                    return raise(T::TypeError, format!("expected string or bytes-like object, got '{}'", type_name(v)));
+                    return raise(
+                        T::TypeError,
+                        format!("expected string or bytes-like object, got '{}'", type_name(v)),
+                    );
                 }
             },
         },

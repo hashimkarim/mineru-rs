@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "vendor/docvortex/core", "vendor/docvortex/pdfium", "vendor/docvortex/python"]
 resolver = "3"
 
 [workspace.package]
@@ -10,8 +10,11 @@ publish = false
 
 [workspace.dependencies]
 libc = "0.2"
+np = { path = "crates/np" }
 py = { path = "crates/py" }
+pyo3 = { path = "crates/pyo3" }
 pystd = { path = "crates/pystd" }
+docvortex-native = { path = "vendor/docvortex/python" }
 
 [profile.release]
 codegen-units = 16

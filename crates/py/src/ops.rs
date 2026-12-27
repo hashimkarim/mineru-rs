@@ -1100,7 +1100,8 @@ pub fn buffer(v: &Val) -> Option<std::borrow::Cow<'_, [u8]>> {
         Val::Bytes(b) => Some(b[..].into()),
         Val::ByteArray(b) => Some(b.borrow().clone().into()),
         Val::Obj(o) if o.cls.payload.get() == Some(T::Bytes) => buffer(&v.plain()).map(|b| b.into_owned().into()),
-        v => v.as_native::<io::MemoryView>().map(|m| m.bytes().into()),
+        Val::Native(n) => n.buffer().map(|b| b.0),
+        _ => None,
     }
 }
 

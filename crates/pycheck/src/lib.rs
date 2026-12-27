@@ -1,6 +1,7 @@
 //! `checks`
 #![allow(warnings, clippy::all)]
 #![recursion_limit = "512"]
+pub mod arrays;
 pub mod language;
 pub mod library;
 pub mod regex;
@@ -50,6 +51,7 @@ static __SLOTS: &[&str] = &[];
 /// Makes the modules known by name.
 pub fn register() {
     py::os::register("checks", module);
+    py::os::register("checks.arrays", arrays::module);
     py::os::register("checks.language", language::module);
     py::os::register("checks.library", library::module);
     py::os::register("checks.regex", regex::module);

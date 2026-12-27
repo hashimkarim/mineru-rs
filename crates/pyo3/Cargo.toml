@@ -1,0 +1,11 @@
+[package]
+name = "pyo3"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "The part of PyO3's interface that DocVortex's native module uses, over the runtime in crates/py"
+
+[dependencies]
+py.workspace = true
+pyo3-macros = { path = "../pyo3-macros" }

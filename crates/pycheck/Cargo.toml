@@ -9,3 +9,4 @@ description = "The programs of tools/pyrs/checks after translation, to compare t
 [dependencies]
 py.workspace = true
 pystd.workspace = true
+np.workspace = true

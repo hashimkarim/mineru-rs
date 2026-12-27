@@ -32,6 +32,9 @@ pub fn memoryview(v: &Val) -> R {
 }
 
 impl Native for MemoryView {
+    fn buffer(&self) -> Option<(std::borrow::Cow<'_, [u8]>, char)> {
+        Some((self.bytes().into(), 'B'))
+    }
     fn class(&self) -> Rc<Class> {
         cls(T::MemoryView)
     }

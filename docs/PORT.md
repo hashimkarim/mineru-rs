@@ -122,6 +122,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Reference environment, models | done | `parity/requirements.lock`; models by `mineru-kit models download --tier standard` |
 | Translator and runtime (`tools/pyrs`, `crates/py`) | works; grows with what the modules need | `tools/pyrs/check.sh`: the output of its programs is the same in CPython and Rust: language (46 lines), values (1,062), regex (34,708) |
 | Python's own library (`crates/pystd`) | works; not every module is covered by the check | `tools/pyrs/check.sh library`: same (221 lines) |
+| NumPy (`crates/np`), the part that is used | works; no `load`, `random`, arrays of text or products of more than two axes yet | `tools/pyrs/check.sh arrays`: same (6,334 lines), among them rounding of sums, products of matrices, inverses, `exp`, `log`, `sin` |
+| DocVortex's native core (`vendor/docvortex`) with a stand-in for PyO3 (`crates/pyo3`) | compiles; not yet run | |
 | Everything else | not started | |
 
 ## Deliberate differences
