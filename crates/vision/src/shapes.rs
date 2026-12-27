@@ -241,9 +241,7 @@ pub fn invert(m: &Matrix) -> Option<Matrix> {
         a.swap(i, pivot);
         out.swap(i, pivot);
         scale[i] = 1.0 / a[i][i];
-        for r in i + 1..3 {
-            a[r][i] *= scale[i];
-        }
+        a[i + 1..].iter_mut().for_each(|row| row[i] *= scale[i]);
         match i {
             0 => (1..3).for_each(|r| a[r][1] -= a[r][0] * a[0][1]),
             1 => {
