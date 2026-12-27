@@ -22,7 +22,10 @@ fn l_shaped_component_is_rejected() {
 fn reversed_and_touching_intervals() {
     let values = tables::coverage_batch(
         vec![(0, 1.0, 5.0, 0.0), (0, 1.0, 5.0, 10.0)],
-        vec![(0, vec![1.0], 0.0, 10.0, 0.0), (0, vec![1.0], 2.0, 2.0, 0.0)],
+        vec![
+            (0, vec![1.0], 0.0, 10.0, 0.0),
+            (0, vec![1.0], 2.0, 2.0, 0.0),
+        ],
     );
     assert_eq!(values, Some(vec![1.0, 0.0]));
 }
@@ -30,7 +33,9 @@ fn reversed_and_touching_intervals() {
 /// 叠层达到保护上限后，后续字形不得再产生删除候选。
 #[test]
 fn paint_bucket_limit_preserves_later_glyphs() {
-    let records = (0..80).map(|i| (Some([0.0, 0.0, 5.0, 10.0]), Some([0.0, 9.0]), 0, i, true)).collect();
+    let records = (0..80)
+        .map(|i| (Some([0.0, 0.0, 5.0, 10.0]), Some([0.0, 9.0]), 0, i, true))
+        .collect();
     let (pairs, offsets) = dedup::paint_pairs(records).unwrap();
     assert_eq!(pairs.len(), 64 * 63 / 2);
     assert!(pairs.iter().all(|p| p.1 < 64));
@@ -41,9 +46,27 @@ fn paint_bucket_limit_preserves_later_glyphs() {
 #[test]
 fn raised_digit_follows_body_baseline() {
     let records = vec![
-        ([0.0, 0.0, 5.0, 10.0], Some([0.0, 1.0, 5.0, 9.0]), Some([0.0, 9.0]), 4 | 16 | 256, 0),
-        ([5.0, 0.0, 10.0, 10.0], Some([5.0, 1.0, 10.0, 9.0]), Some([5.0, 9.0]), 4 | 16 | 256, 0),
-        ([10.0, -2.0, 13.0, 4.0], Some([10.0, -1.0, 13.0, 3.0]), Some([10.0, 3.0]), 4 | 8 | 16 | 256, 0),
+        (
+            [0.0, 0.0, 5.0, 10.0],
+            Some([0.0, 1.0, 5.0, 9.0]),
+            Some([0.0, 9.0]),
+            4 | 16 | 256,
+            0,
+        ),
+        (
+            [5.0, 0.0, 10.0, 10.0],
+            Some([5.0, 1.0, 10.0, 9.0]),
+            Some([5.0, 9.0]),
+            4 | 16 | 256,
+            0,
+        ),
+        (
+            [10.0, -2.0, 13.0, 4.0],
+            Some([10.0, -1.0, 13.0, 3.0]),
+            Some([10.0, 3.0]),
+            4 | 8 | 16 | 256,
+            0,
+        ),
     ];
     assert_eq!(scripts::classify(records), Some(vec![0, 0, 1]));
 }
@@ -67,7 +90,10 @@ fn baseline_keeps_original_source_branch() {
 fn inline_ties_are_stable() {
     let a = ([10.0, 0.0, 12.0, 4.0], 4.0, 4.0, 1, false, 0, 0);
     let b = ([0.0, 2.0, 10.0, 12.0], 10.0, 10.0, 1, false, 1, 0);
-    assert_eq!(docvortex_core::inline_pairs::matches(vec![a, b, a, b]), Some(vec![(0, 1, false, false)]));
+    assert_eq!(
+        docvortex_core::inline_pairs::matches(vec![a, b, a, b]),
+        Some(vec![(0, 1, false, false)])
+    );
 }
 
 /// 聚合平局选择首坐标来源，重复来源不改变输出成员顺序。

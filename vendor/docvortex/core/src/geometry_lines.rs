@@ -1,5 +1,8 @@
 //! 在自有样本上连续计算行字形、主基线与最终 Y 风险，避免 Python 字符往返。
-use crate::{geometry::Box4, geometry_risk::quantile, geometry_style::Prepared, median, statistics::ordered_clusters};
+use crate::{
+    geometry::Box4, geometry_risk::quantile, geometry_style::Prepared, median,
+    statistics::ordered_clusters,
+};
 use std::collections::HashMap;
 
 pub struct World {
@@ -30,20 +33,30 @@ fn width_sum(values: impl Iterator<Item = f64>, compensated: bool) -> Option<f64
     for value in values {
         let next = hi + value;
         if compensated {
-            lo += if hi.abs() >= value.abs() { (hi - next) + value } else { (value - next) + hi };
+            lo += if hi.abs() >= value.abs() {
+                (hi - next) + value
+            } else {
+                (value - next) + hi
+            };
         }
         hi = next;
         if !hi.is_finite() || !lo.is_finite() {
             return None;
         }
     }
-    let total = if compensated && lo != 0.0 { hi + lo } else { hi };
+    let total = if compensated && lo != 0.0 {
+        hi + lo
+    } else {
+        hi
+    };
     total.is_finite().then_some(total)
 }
 
 /// 共享基线聚类，但 canonical 按宽度优先、Y 风险按成员数优先，保留不同裁决语义。
 pub fn summarize(prepared: &Prepared, world: &[World], compensated: bool) -> Option<Summary> {
-    if world.len() != prepared.samples.len() || world.iter().any(|w| w.tight.iter().any(|v| !v.is_finite())) {
+    if world.len() != prepared.samples.len()
+        || world.iter().any(|w| w.tight.iter().any(|v| !v.is_finite()))
+    {
         return None;
     }
     let samples = &prepared.samples;
@@ -57,15 +70,27 @@ pub fn summarize(prepared: &Prepared, world: &[World], compensated: bool) -> Opt
             continue;
         };
         inks.push((*key, union(line.iter().map(|i| world[*i].tight))?));
-        let anchors: Vec<_> = line.iter().copied().filter(|i| samples[*i].anchor).collect();
+        let anchors: Vec<_> = line
+            .iter()
+            .copied()
+            .filter(|i| samples[*i].anchor)
+            .collect();
         let canonical = world[first].canonical && anchors.len() >= 2;
         let risk = !y_risk && world[first].y_eligible && anchors.len() >= 4;
         if !canonical && !risk {
             continue;
         }
-        let heights: Vec<_> = anchors.iter().map(|i| samples[*i].tight[3] - samples[*i].tight[1]).collect();
+        let heights: Vec<_> = anchors
+            .iter()
+            .map(|i| samples[*i].tight[3] - samples[*i].tight[1])
+            .collect();
         let tolerance = 0.5_f64.max(0.25 * quantile(heights, 0.75));
-        let groups = ordered_clusters(anchors.iter().map(|i| samples[*i].origin[1]).collect(), tolerance, 0.0, false)?;
+        let groups = ordered_clusters(
+            anchors.iter().map(|i| samples[*i].origin[1]).collect(),
+            tolerance,
+            0.0,
+            false,
+        )?;
         if canonical {
             let mut best = None;
             for group in &groups {
@@ -83,14 +108,27 @@ pub fn summarize(prepared: &Prepared, world: &[World], compensated: bool) -> Opt
             }
             if let Some((_, dominant)) = best {
                 if dominant.len() as f64 / anchors.len() as f64 >= 0.5 {
-                    baselines.push((*key, median(dominant.iter().map(|i| samples[anchors[*i]].origin[1]).collect())));
+                    baselines.push((
+                        *key,
+                        median(
+                            dominant
+                                .iter()
+                                .map(|i| samples[anchors[*i]].origin[1])
+                                .collect(),
+                        ),
+                    ));
                 }
             }
         }
         if !risk {
             continue;
         }
-        if groups.iter().filter(|g| g.len() >= 3 && g.len() as f64 / anchors.len() as f64 >= 0.20).count() >= 2 {
+        if groups
+            .iter()
+            .filter(|g| g.len() >= 3 && g.len() as f64 / anchors.len() as f64 >= 0.20)
+            .count()
+            >= 2
+        {
             y_risk = true;
             continue;
         }
@@ -130,7 +168,8 @@ pub fn summarize(prepared: &Prepared, world: &[World], compensated: bool) -> Opt
             *extremes.entry(run).or_default() += 1;
         }
     }
-    y_risk |= !ratios.is_empty() && (quantile(ratios, 0.95) >= 2.20 || extremes.values().any(|n| *n >= 3));
+    y_risk |= !ratios.is_empty()
+        && (quantile(ratios, 0.95) >= 2.20 || extremes.values().any(|n| *n >= 3));
     Some((inks, baselines, y_risk))
 }
 
@@ -142,7 +181,10 @@ mod tests {
     /// 保留 Python 3.11 与 3.12+ 的不同求和结果，避免并列主基线改变。
     fn width_sum_matches_python_versions() {
         assert_eq!(width_sum([1e16, 1.0, 1.0].into_iter(), false), Some(1e16));
-        assert_eq!(width_sum([1e16, 1.0, 1.0].into_iter(), true), Some(1e16 + 2.0));
+        assert_eq!(
+            width_sum([1e16, 1.0, 1.0].into_iter(), true),
+            Some(1e16 + 2.0)
+        );
         assert_eq!(width_sum([f64::MAX, f64::MAX].into_iter(), true), None);
     }
 

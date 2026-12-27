@@ -1,0 +1,9 @@
+# DocVortex's workspace without its Python binding.
+[workspace]
+members = ["core", "pdfium"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT AND Apache-2.0 AND BSD-3-Clause"

@@ -17,7 +17,11 @@ pub struct Character {
 /// 与 Python 的有限 bbox 校验一致，空白字符额外允许零面积 advance point。
 fn valid(b: Box4, zero: bool) -> bool {
     b.iter().all(|value| value.is_finite())
-        && if zero { b[2] >= b[0] && b[3] >= b[1] } else { b[2] > b[0] && b[3] > b[1] }
+        && if zero {
+            b[2] >= b[0] && b[3] >= b[1]
+        } else {
+            b[2] > b[0] && b[3] > b[1]
+        }
 }
 
 /// 保持原有中轴阈值及起止标点边界规则，双重标点优先按行尾规则处理。
@@ -62,10 +66,15 @@ struct Grid {
 impl Grid {
     /// 常见范围使用网格；巨大范围改为等价区间扫描，不截断任何候选。
     fn new(spans: &[Box4], size: f64, ratio: f64) -> Self {
-        let ranges: Vec<_> = spans.iter().map(|b| ((b[1] / size).trunc(), (b[3] / size).trunc())).collect();
+        let ranges: Vec<_> = spans
+            .iter()
+            .map(|b| ((b[1] / size).trunc(), (b[3] / size).trunc()))
+            .collect();
         let count: f64 = ranges.iter().map(|(a, b)| (b - a + 1.0).max(0.0)).sum();
-        let ordinary =
-            count <= 1_000_000.0 && ranges.iter().all(|(a, b)| a.abs() < i64::MAX as f64 && b.abs() < i64::MAX as f64);
+        let ordinary = count <= 1_000_000.0
+            && ranges
+                .iter()
+                .all(|(a, b)| a.abs() < i64::MAX as f64 && b.abs() < i64::MAX as f64);
         let cells = ordinary.then(|| {
             let mut cells: HashMap<i64, Vec<usize>> = HashMap::new();
             for (index, (a, b)) in ranges.iter().enumerate() {
@@ -75,7 +84,12 @@ impl Grid {
             }
             cells
         });
-        Self { size, ratio, ranges, cells }
+        Self {
+            size,
+            ratio,
+            ranges,
+            cells,
+        }
     }
 
     /// 候选顺序保持 span 输入顺序，空白按首个命中而非最小距离归属。
@@ -119,7 +133,12 @@ impl Grid {
 }
 
 /// 一次完成可见字符匹配、断行隔离、标点补归属与空白修复，输出原字符顺序的 span 索引。
-pub fn assign(chars: &[Character], spans: &[Box4], median_height: f64, ratio: f64) -> Vec<Option<usize>> {
+pub fn assign(
+    chars: &[Character],
+    spans: &[Box4],
+    median_height: f64,
+    ratio: f64,
+) -> Vec<Option<usize>> {
     let grid = Grid::new(spans, median_height.max(1.0), ratio);
     let mut assigned = vec![None; chars.len()];
     for (index, ch) in chars.iter().enumerate() {
@@ -204,7 +223,11 @@ mod tests {
 
     /// 构造不依赖 PDFium 的真实几何输入，测试归属边界而非绑定实现。
     fn character(bbox: Box4, flags: u8) -> Character {
-        Character { bbox, tight: None, flags }
+        Character {
+            bbox,
+            tight: None,
+            flags,
+        }
     }
 
     #[test]
@@ -229,7 +252,10 @@ mod tests {
             character([0.0, -10.0, 0.0, -10.0], SPACE | BREAK),
             character([7.0, 0.0, 7.0, 0.0], SPACE),
         ];
-        assert_eq!(assign(&chars, &span, 10.0, 0.33), [Some(0), Some(0), Some(0), Some(0), None, None]);
+        assert_eq!(
+            assign(&chars, &span, 10.0, 0.33),
+            [Some(0), Some(0), Some(0), Some(0), None, None]
+        );
     }
 
     #[test]

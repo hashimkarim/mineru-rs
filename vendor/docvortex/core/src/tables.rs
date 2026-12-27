@@ -28,7 +28,12 @@ fn maximum(first: f64, second: f64) -> f64 {
 
 /// 取得矩形交集，边界相接仍视为无面积。
 fn intersection(a: Box4, b: Box4) -> Option<Box4> {
-    let c = [maximum(a[0], b[0]), maximum(a[1], b[1]), minimum(a[2], b[2]), minimum(a[3], b[3])];
+    let c = [
+        maximum(a[0], b[0]),
+        maximum(a[1], b[1]),
+        minimum(a[2], b[2]),
+        minimum(a[3], b[3]),
+    ];
     if c[2] > c[0] && c[3] > c[1] {
         Some(c)
     } else {
@@ -37,7 +42,11 @@ fn intersection(a: Box4, b: Box4) -> Option<Box4> {
 }
 
 /// 批量筛出中心落在表格内的源框，并预先计算局部坐标。
-pub fn select_boxes(values: Vec<Option<Box4>>, table: Box4, angle: i32) -> Vec<(usize, Box4, Option<Box4>)> {
+pub fn select_boxes(
+    values: Vec<Option<Box4>>,
+    table: Box4,
+    angle: i32,
+) -> Vec<(usize, Box4, Option<Box4>)> {
     let mut result = Vec::new();
     for (i, b) in values.into_iter().enumerate() {
         let Some(mut b) = b else {
@@ -59,7 +68,12 @@ pub fn select_boxes(values: Vec<Option<Box4>>, table: Box4, angle: i32) -> Vec<(
         }
         let local = intersection(b, table).map(|b| {
             geometry::rotate(
-                [b[0] - table[0], b[1] - table[1], b[2] - table[0], b[3] - table[1]],
+                [
+                    b[0] - table[0],
+                    b[1] - table[1],
+                    b[2] - table[0],
+                    b[3] - table[1],
+                ],
                 [table[2] - table[0], table[3] - table[1]],
                 angle,
             )
@@ -111,11 +125,18 @@ pub fn coverage_batch(rules: Vec<Rule>, queries: Vec<Query>) -> Option<Vec<f64>>
         queries
             .into_iter()
             .map(|(orientation, aliases, start, end, tolerance)| {
-                let key = (orientation, aliases.iter().map(|v| v.to_bits()).collect(), tolerance.to_bits());
+                let key = (
+                    orientation,
+                    aliases.iter().map(|v| v.to_bits()).collect(),
+                    tolerance.to_bits(),
+                );
                 let intervals = cache.entry(key).or_insert_with(|| {
                     rules
                         .iter()
-                        .filter(|r| r.0 == orientation && aliases.iter().any(|a| (r.1 - *a).abs() <= tolerance))
+                        .filter(|r| {
+                            r.0 == orientation
+                                && aliases.iter().any(|a| (r.1 - *a).abs() <= tolerance)
+                        })
                         .map(|r| (r.2, r.3))
                         .collect()
                 });
@@ -126,9 +147,19 @@ pub fn coverage_batch(rules: Vec<Rule>, queries: Vec<Query>) -> Option<Vec<f64>>
 }
 
 /// 使用 Python 已计算的簇均值合并整批线段，保持求和/舍入的版本语义。
-pub fn merge_rules(rules: Vec<Rule>, coordinates: Vec<(u8, Vec<f64>)>, tolerance: f64, join: f64) -> Option<Vec<Rule>> {
-    if rules.iter().any(|r| ![r.1, r.2, r.3].iter().all(|v| v.is_finite()))
-        || coordinates.iter().flat_map(|r| &r.1).any(|v| !v.is_finite())
+pub fn merge_rules(
+    rules: Vec<Rule>,
+    coordinates: Vec<(u8, Vec<f64>)>,
+    tolerance: f64,
+    join: f64,
+) -> Option<Vec<Rule>> {
+    if rules
+        .iter()
+        .any(|r| ![r.1, r.2, r.3].iter().all(|v| v.is_finite()))
+        || coordinates
+            .iter()
+            .flat_map(|r| &r.1)
+            .any(|v| !v.is_finite())
     {
         return None;
     }
@@ -202,7 +233,9 @@ pub fn assign_cells(
         if x.len() < 2
             || y.len() < 2
             || owners.len() != y.len() - 1
-            || owners.iter().any(|row| row.len() != x.len() - 1 || row.iter().any(|i| *i >= specs.len()))
+            || owners
+                .iter()
+                .any(|row| row.len() != x.len() - 1 || row.iter().any(|i| *i >= specs.len()))
         {
             return None;
         }
@@ -219,28 +252,51 @@ pub fn assign_cells(
                     if left == right && top == bottom {
                         let i = owners[top][left];
                         return (
-                            if overlap(glyph, specs[i]) > 0.0 || contains(specs[i], glyph) { Some(i) } else { None },
+                            if overlap(glyph, specs[i]) > 0.0 || contains(specs[i], glyph) {
+                                Some(i)
+                            } else {
+                                None
+                            },
                             false,
                         );
                     }
-                    let mut indices: Vec<_> =
-                        (top..=bottom).flat_map(|r| (left..=right).map(move |c| owners[r][c])).collect();
+                    let mut indices: Vec<_> = (top..=bottom)
+                        .flat_map(|r| (left..=right).map(move |c| owners[r][c]))
+                        .collect();
                     indices.sort_unstable();
                     indices.dedup();
                     indices
                 } else {
                     (0..specs.len()).collect()
                 };
-                let mut overlaps: Vec<_> = candidates.iter().map(|i| (overlap(glyph, specs[*i]), *i)).collect();
+                let mut overlaps: Vec<_> = candidates
+                    .iter()
+                    .map(|i| (overlap(glyph, specs[*i]), *i))
+                    .collect();
                 overlaps.sort_by(|a, b| b.partial_cmp(a).unwrap());
                 let Some(&(ratio, i)) = overlaps.first() else {
                     return (None, false);
                 };
                 if ratio <= 0.0 {
-                    let containing: Vec<_> = candidates.into_iter().filter(|j| contains(specs[*j], glyph)).collect();
-                    return (if containing.len() == 1 { Some(containing[0]) } else { None }, false);
+                    let containing: Vec<_> = candidates
+                        .into_iter()
+                        .filter(|j| contains(specs[*j], glyph))
+                        .collect();
+                    return (
+                        if containing.len() == 1 {
+                            Some(containing[0])
+                        } else {
+                            None
+                        },
+                        false,
+                    );
                 }
-                (Some(i), overlaps.len() > 1 && overlaps[1].0 >= 0.45 && (ratio - overlaps[1].0).abs() <= 0.02)
+                (
+                    Some(i),
+                    overlaps.len() > 1
+                        && overlaps[1].0 >= 0.45
+                        && (ratio - overlaps[1].0).abs() <= 0.02,
+                )
             })
             .collect(),
     )
@@ -300,10 +356,17 @@ pub fn component_specs(mut parents: Vec<usize>, rows: usize, cols: usize) -> Com
 }
 
 /// 保持反向候选遍历、严格距离平局与前缀下界提前停止的视觉组行。
-pub fn visual_rows(boxes: Vec<Box4>, ids: Vec<usize>, median_height: f64) -> Option<Vec<Vec<usize>>> {
+pub fn visual_rows(
+    boxes: Vec<Box4>,
+    ids: Vec<usize>,
+    median_height: f64,
+) -> Option<Vec<Vec<usize>>> {
     if boxes.len() != ids.len()
         || !median_height.is_finite()
-        || boxes.iter().flatten().any(|v| !v.is_finite() || v.abs() > 1e150)
+        || boxes
+            .iter()
+            .flatten()
+            .any(|v| !v.is_finite() || v.abs() > 1e150)
     {
         return None;
     }
@@ -332,7 +395,11 @@ pub fn visual_rows(boxes: Vec<Box4>, ids: Vec<usize>, median_height: f64) -> Opt
             let distance = (cy - ry).abs();
             let overlap = g[3].min(r[3]) - g[1].max(r[1]);
             let height = (g[3] - g[1]).min(r[3] - r[1]);
-            let ratio = if overlap <= 0.0 || height <= 0.0 { 0.0 } else { 1.0_f64.min(overlap / height) };
+            let ratio = if overlap <= 0.0 || height <= 0.0 {
+                0.0
+            } else {
+                1.0_f64.min(overlap / height)
+            };
             if (ratio >= 0.45 || distance <= tolerance) && distance < best_distance {
                 best = Some(i);
                 best_distance = distance;
@@ -344,9 +411,18 @@ pub fn visual_rows(boxes: Vec<Box4>, ids: Vec<usize>, median_height: f64) -> Opt
         if let Some(i) = best {
             rows[i].push(index);
             let r = bounds[i];
-            bounds[i] = [r[0].min(g[0]), r[1].min(g[1]), r[2].max(g[2]), r[3].max(g[3])];
+            bounds[i] = [
+                r[0].min(g[0]),
+                r[1].min(g[1]),
+                r[2].max(g[2]),
+                r[3].max(g[3]),
+            ];
             for j in i..bounds.len() {
-                prefix[j] = if j == 0 { bounds[j][3] } else { prefix[j - 1].max(bounds[j][3]) };
+                prefix[j] = if j == 0 {
+                    bounds[j][3]
+                } else {
+                    prefix[j - 1].max(bounds[j][3])
+                };
             }
         } else {
             rows.push(vec![index]);
@@ -356,7 +432,10 @@ pub fn visual_rows(boxes: Vec<Box4>, ids: Vec<usize>, median_height: f64) -> Opt
     }
     let mut row_order: Vec<_> = (0..rows.len()).collect();
     row_order.sort_by(|&a, &b| {
-        bounds[a][1].partial_cmp(&bounds[b][1]).unwrap().then_with(|| bounds[a][0].partial_cmp(&bounds[b][0]).unwrap())
+        bounds[a][1]
+            .partial_cmp(&bounds[b][1])
+            .unwrap()
+            .then_with(|| bounds[a][0].partial_cmp(&bounds[b][0]).unwrap())
     });
     Some(
         row_order
@@ -383,11 +462,18 @@ pub fn row_occupancy(rows: Vec<Vec<f64>>, tracks: Vec<f64>) -> Option<Vec<Vec<us
             .map(|row| {
                 let mut occupied = vec![false; tracks.len().saturating_sub(1)];
                 for center in row {
-                    if let Some(i) = tracks.windows(2).position(|t| t[0] <= center && center <= t[1]) {
+                    if let Some(i) = tracks
+                        .windows(2)
+                        .position(|t| t[0] <= center && center <= t[1])
+                    {
                         occupied[i] = true;
                     }
                 }
-                occupied.into_iter().enumerate().filter_map(|(i, yes)| yes.then_some(i)).collect()
+                occupied
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, yes)| yes.then_some(i))
+                    .collect()
             })
             .collect(),
     )
@@ -403,7 +489,10 @@ pub fn cell_visual_groups(
     if boxes.len() != ids.len()
         || boxes.len() != visual.len()
         || !median_height.is_finite()
-        || boxes.iter().flatten().any(|v| !v.is_finite() || v.abs() > 1e100)
+        || boxes
+            .iter()
+            .flatten()
+            .any(|v| !v.is_finite() || v.abs() > 1e100)
     {
         return None;
     }
@@ -449,7 +538,11 @@ pub fn cell_visual_groups(
                 row.len() >= 2 && 0.85 * median_height <= height && height <= 1.25 * median_height
             })
         {
-            refined.extend(local.into_iter().map(|row| row.into_iter().map(|i| original[i]).collect()));
+            refined.extend(
+                local
+                    .into_iter()
+                    .map(|row| row.into_iter().map(|i| original[i]).collect()),
+            );
         } else {
             refined.push(original);
         }

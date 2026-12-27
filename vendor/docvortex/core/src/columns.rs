@@ -20,7 +20,12 @@ pub struct Columns {
 impl Columns {
     /// 首个锚点的均值保持原值；累计器模拟 Python 整数零加首个浮点值。
     pub fn new(compensated: bool) -> Self {
-        Self { groups: Default::default(), row_count: 0, compensated, valid: true }
+        Self {
+            groups: Default::default(),
+            row_count: 0,
+            compensated,
+            valid: true,
+        }
     }
 
     /// 单调追加行并保持每簇去重后的行覆盖量，溢出后丢弃整个原生状态。
@@ -34,7 +39,11 @@ impl Columns {
     }
 
     /// 两种传输形式共用完全相同的累计与稳定聚类实现，保留浮点求和顺序。
-    fn extend_rows<T: AsRef<[(f64, f64)]>>(&mut self, rows: &[T], tolerance: f64) -> Option<(usize, f64)> {
+    fn extend_rows<T: AsRef<[(f64, f64)]>>(
+        &mut self,
+        rows: &[T],
+        tolerance: f64,
+    ) -> Option<(usize, f64)> {
         if !self.valid || !tolerance.is_finite() || tolerance < 0.0 {
             return None;
         }
@@ -52,7 +61,10 @@ impl Columns {
                         self.valid = false;
                         return None;
                     }
-                    if let Some(cluster) = clusters.iter_mut().find(|c| (anchor - c.mean).abs() <= tolerance) {
+                    if let Some(cluster) = clusters
+                        .iter_mut()
+                        .find(|c| (anchor - c.mean).abs() <= tolerance)
+                    {
                         let t = cluster.hi + anchor;
                         if self.compensated {
                             cluster.lo += if cluster.hi.abs() >= anchor.abs() {
@@ -63,13 +75,17 @@ impl Columns {
                         }
                         cluster.hi = t;
                         cluster.count += 1;
-                        let sum = if self.compensated && cluster.lo != 0.0 && cluster.lo.is_finite() {
+                        let sum = if self.compensated && cluster.lo != 0.0 && cluster.lo.is_finite()
+                        {
                             cluster.hi + cluster.lo
                         } else {
                             cluster.hi
                         };
                         cluster.mean = sum / cluster.count as f64;
-                        if !cluster.mean.is_finite() || !cluster.hi.is_finite() || !cluster.lo.is_finite() {
+                        if !cluster.mean.is_finite()
+                            || !cluster.hi.is_finite()
+                            || !cluster.lo.is_finite()
+                        {
                             self.valid = false;
                             return None;
                         }

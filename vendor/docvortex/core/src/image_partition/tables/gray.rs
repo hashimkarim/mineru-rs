@@ -4,7 +4,13 @@ use super::{charge, explains_component, geometry, pixel, text_cells, Component, 
 use crate::image_partition::RunComponents;
 
 /// 从每列最长的连续前景中提取细竖线，共同区间仍要求逐像素连续而非百分比覆盖。
-fn core(mask: &[u8], width: usize, region: &Component, minimum: usize, thickness: usize) -> Option<Component> {
+fn core(
+    mask: &[u8],
+    width: usize,
+    region: &Component,
+    minimum: usize,
+    thickness: usize,
+) -> Option<Component> {
     let mut tracks = Vec::new();
     for x in region.x0..region.x1 {
         let mut best = [0, 0];
@@ -46,7 +52,13 @@ fn core(mask: &[u8], width: usize, region: &Component, minimum: usize, thickness
     if y1.saturating_sub(y0) < minimum || x1 - x0 < width / 2 {
         return None;
     }
-    Some(Component { x0, y0, x1, y1, pixels: 0 })
+    Some(Component {
+        x0,
+        y0,
+        x1,
+        y1,
+        pixels: 0,
+    })
 }
 
 /// 有限均匀采样的Boyer-Moore候选必须通过绝对多数复核，复杂背景不会被猜成空白。
@@ -75,7 +87,8 @@ fn background(rgb: &[u8], width: usize, rect: [usize; 4]) -> Option<[u8; 3]> {
             }
         }
     }
-    (samples.iter().filter(|&&value| value == candidate).count() * 2 > samples.len()).then_some(candidate)
+    (samples.iter().filter(|&&value| value == candidate).count() * 2 > samples.len())
+        .then_some(candidate)
 }
 
 /// 逐行重建规则线与相对单元格背景的实际字形，不保留第二幅全尺寸掩码。
@@ -106,7 +119,11 @@ fn cleaned_components(
             if cell_count > 250_000 {
                 return Err("resource_limit: table cell budget exceeded".into());
             }
-            let Some(color) = background(rgb, width, [columns[0][1], rows[0][1], columns[1][0], rows[1][0]]) else {
+            let Some(color) = background(
+                rgb,
+                width,
+                [columns[0][1], rows[0][1], columns[1][0], rows[1][0]],
+            ) else {
                 return Ok(None);
             };
             cells.push(([rows[0][1], rows[1][0]], color));
@@ -148,8 +165,9 @@ fn cleaned_components(
                 for x in pair[0][1]..pair[1][0] {
                     if line[x - region.x0] == 0 {
                         let value = pixel(rgb, width, x, y);
-                        line[x - region.x0] =
-                            u8::from((0..3).any(|channel| value[channel].abs_diff(color[channel]) > 4));
+                        line[x - region.x0] = u8::from(
+                            (0..3).any(|channel| value[channel].abs_diff(color[channel]) > 4),
+                        );
                     }
                 }
             } else if line[pair[0][1] - region.x0..pair[1][0] - region.x0].contains(&0) {
@@ -185,20 +203,23 @@ pub(super) fn refined_grid(
     max_runs: usize,
     remaining: &mut usize,
 ) -> Result<Option<(Component, Grid)>, String> {
-    charge(remaining, (region.x1 - region.x0) * (region.y1 - region.y0) * 8)?;
+    charge(
+        remaining,
+        (region.x1 - region.x0) * (region.y1 - region.y0) * 8,
+    )?;
     let Some(region) = core(mask, width, region, minimum, thickness) else {
         return Ok(None);
     };
     let Some((grid, horizontal)) = geometry(mask, width, &region, thickness)? else {
         return Ok(None);
     };
-    let Some(components) = cleaned_components(rgb, width, &region, &grid, &horizontal, max_runs)? else {
+    let Some(components) = cleaned_components(rgb, width, &region, &grid, &horizontal, max_runs)?
+    else {
         return Ok(None);
     };
-    let Some(component) = components
-        .iter()
-        .find(|item| item.x0 == region.x0 && item.x1 == region.x1 && item.y0 == region.y0 && item.y1 == region.y1)
-    else {
+    let Some(component) = components.iter().find(|item| {
+        item.x0 == region.x0 && item.x1 == region.x1 && item.y0 == region.y0 && item.y1 == region.y1
+    }) else {
         return Ok(None);
     };
     charge(remaining, components.len())?;

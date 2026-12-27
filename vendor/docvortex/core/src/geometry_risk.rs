@@ -53,7 +53,9 @@ impl Risk {
         entries: Vec<Entry>,
     ) -> Option<bool> {
         if !height.is_finite()
-            || entries.iter().any(|e| !e.4.is_finite() || e.1.iter().chain(&e.2).chain(&e.3).any(|v| !v.is_finite()))
+            || entries.iter().any(|e| {
+                !e.4.is_finite() || e.1.iter().chain(&e.2).chain(&e.3).any(|v| !v.is_finite())
+            })
         {
             return None;
         }
@@ -64,7 +66,10 @@ impl Risk {
         if !q75.is_finite() {
             return None;
         }
-        let anchors: Vec<_> = entries.into_iter().filter(|e| e.2[3] - e.2[1] >= 0.38 * q75).collect();
+        let anchors: Vec<_> = entries
+            .into_iter()
+            .filter(|e| e.2[3] - e.2[1] >= 0.38 * q75)
+            .collect();
         // 先验证相邻对；任何后续拒绝都会要求边界丢弃整个累积器。
         let pairs = anchor_pairs(anchors.clone(), false)?;
         for (index, _, ratio, overlap) in pairs {
@@ -79,7 +84,10 @@ impl Risk {
         for (id, group) in by_run {
             let run = self.runs.entry(id).or_default();
             run.line_count += 1;
-            let fonts: Vec<_> = group.iter().filter_map(|e| (e.4 > 0.0).then_some(e.4)).collect();
+            let fonts: Vec<_> = group
+                .iter()
+                .filter_map(|e| (e.4 > 0.0).then_some(e.4))
+                .collect();
             let tight = quantile(group.iter().map(|e| e.2[3] - e.2[1]).collect(), 0.75);
             let scale = median(fonts).max(tight);
             if scale >= 4.0 && height > 1.50 * scale && height > 1.80 * 0.1_f64.max(tight) {
@@ -89,8 +97,18 @@ impl Risk {
         if anchors.len() < 4 || skip_y {
             return Some(false);
         }
-        let groups = ordered_clusters(anchors.iter().map(|e| e.3[1]).collect(), 0.5_f64.max(0.25 * q75), 0.0, true)?;
-        if groups.iter().filter(|g| g.len() >= 3 && g.len() as f64 / anchors.len() as f64 >= 0.20).count() >= 2 {
+        let groups = ordered_clusters(
+            anchors.iter().map(|e| e.3[1]).collect(),
+            0.5_f64.max(0.25 * q75),
+            0.0,
+            true,
+        )?;
+        if groups
+            .iter()
+            .filter(|g| g.len() >= 3 && g.len() as f64 / anchors.len() as f64 >= 0.20)
+            .count()
+            >= 2
+        {
             self.split = true;
             return Some(true);
         }
@@ -154,7 +172,8 @@ impl Risk {
                 && r.ratios.iter().filter(|v| **v > 1.35).count() as f64 / n as f64 >= 0.30
                 && r.overlaps as f64 / n as f64 >= 0.30
         }) || (!self.y_ratios.is_empty()
-            && (quantile(self.y_ratios.clone(), 0.95) >= 2.20 || self.runs.values().any(|r| r.extreme >= 3)));
+            && (quantile(self.y_ratios.clone(), 0.95) >= 2.20
+                || self.runs.values().any(|r| r.extreme >= 3)));
         let style = self.runs.values().any(|r| {
             r.line_count >= 3
                 && r.inflated.len() >= 3

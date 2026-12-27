@@ -14,7 +14,9 @@ struct Grid {
 
 /// 扣除明确的扫描/比较预算，不能把未完成的分析当作没有安全边界。
 fn charge(remaining: &mut usize, amount: usize) -> Result<(), String> {
-    *remaining = remaining.checked_sub(amount).ok_or("resource_limit: table evidence budget exceeded")?;
+    *remaining = remaining
+        .checked_sub(amount)
+        .ok_or("resource_limit: table evidence budget exceeded")?;
     Ok(())
 }
 
@@ -116,8 +118,10 @@ fn explains_component(
     horizontals: &[[usize; 4]],
 ) -> bool {
     let mut count = 0;
-    for [x0, y0, x1, y1] in
-        columns.iter().map(|&[a, b]| [a, region.y0, b, region.y1]).chain(horizontals.iter().copied())
+    for [x0, y0, x1, y1] in columns
+        .iter()
+        .map(|&[a, b]| [a, region.y0, b, region.y1])
+        .chain(horizontals.iter().copied())
     {
         for y in y0..y1 {
             for value in &mut mask[y * width + x0..y * width + x1] {
@@ -198,7 +202,13 @@ fn blank(rgb: &[u8], width: usize, y: usize, a: usize, b: usize, color: &[u8]) -
 }
 
 /// 只认证表外在整个表高内逐像素不变的竖向背景边界，不用局部同色条带豁免文字。
-fn stable_outer_edges(rgb: &[u8], width: usize, height: usize, region: &Component, divisor: usize) -> Vec<bool> {
+fn stable_outer_edges(
+    rgb: &[u8],
+    width: usize,
+    height: usize,
+    region: &Component,
+    divisor: usize,
+) -> Vec<bool> {
     let y0 = (region.y0 * divisor).min(height - 1);
     let y1 = (region.y1 * divisor).min(height);
     let left = (region.x0 * divisor + divisor + 1).min(width);
@@ -208,12 +218,15 @@ fn stable_outer_edges(rgb: &[u8], width: usize, height: usize, region: &Componen
         let color = pixel(rgb, width, x, y0);
         columns[x] = (y0..y1).all(|y| pixel(rgb, width, x, y) == color);
     }
-    (0..width).map(|x| x > 0 && columns[x - 1] && columns[x]).collect()
+    (0..width)
+        .map(|x| x > 0 && columns[x - 1] && columns[x])
+        .collect()
 }
 
 /// 表外横向变化只有经过全表高认证的背景边缘可通过，局部细字仍按原图精确比较。
 fn outer_blank(rgb: &[u8], width: usize, y: usize, a: usize, b: usize, stable: &[bool]) -> bool {
-    (a.saturating_add(1)..b).all(|x| pixel(rgb, width, x, y) == pixel(rgb, width, x - 1, y) || stable[x])
+    (a.saturating_add(1)..b)
+        .all(|x| pixel(rgb, width, x, y) == pixel(rgb, width, x - 1, y) || stable[x])
 }
 
 /// 在原分辨率定位完整横线及两侧竖线，逐像素检查上下净空，切点只取横线顶边。
@@ -258,7 +271,9 @@ fn original_boundary(
         while right < width && near(pixel(rgb, width, right, first), color) {
             right += 1;
         }
-        if left.abs_diff(projected_left) > divisor + 1 || right.abs_diff(projected_right) > divisor + 1 {
+        if left.abs_diff(projected_left) > divisor + 1
+            || right.abs_diff(projected_right) > divisor + 1
+        {
             return None;
         }
         let upper = first - guard;
@@ -267,7 +282,8 @@ fn original_boundary(
         for &[a, b] in &grid.columns {
             let search_left = (a * divisor).saturating_sub(divisor + 1);
             let search_right = (b * divisor + divisor + 1).min(width);
-            let point = (search_left..search_right).find(|&x| near(pixel(rgb, width, x, upper), color))?;
+            let point =
+                (search_left..search_right).find(|&x| near(pixel(rgb, width, x, upper), color))?;
             let mut x0 = point;
             while x0 > 0 && near(pixel(rgb, width, x0 - 1, upper), color) {
                 x0 -= 1;
@@ -333,7 +349,9 @@ pub(super) fn table_boundaries(
     let regions: Vec<_> = components
         .iter()
         .copied()
-        .filter(|item| item.x1 - item.x0 >= aw / 2 && (item.y1 - item.y0) * divisor > target * 3 / 2)
+        .filter(|item| {
+            item.x1 - item.x0 >= aw / 2 && (item.y1 - item.y0) * divisor > target * 3 / 2
+        })
         .collect();
     if regions.is_empty() {
         return Ok(Vec::new());
@@ -350,11 +368,17 @@ pub(super) fn table_boundaries(
     for region in regions {
         charge(&mut remaining, pictures.len() + components.len())?;
         if pictures.iter().any(|picture| {
-            picture.x0 < region.x1 && picture.x1 > region.x0 && picture.y0 < region.y1 && picture.y1 > region.y0
+            picture.x0 < region.x1
+                && picture.x1 > region.x0
+                && picture.y0 < region.y1
+                && picture.y1 > region.y0
         }) {
             continue;
         }
-        charge(&mut remaining, (region.x1 - region.x0) * (region.y1 - region.y0) * 4)?;
+        charge(
+            &mut remaining,
+            (region.x1 - region.x0) * (region.y1 - region.y0) * 4,
+        )?;
         let exact = geometry(&mask, aw, region, thickness)?.and_then(|(grid, horizontal)| {
             (explains_component(&mut mask, aw, region, &grid.columns, &horizontal)
                 && text_cells(components, region, &grid, aw))
@@ -376,11 +400,26 @@ pub(super) fn table_boundaries(
         let Some((region, grid)) = resolved else {
             continue;
         };
-        charge(&mut original_remaining, (region.y1 - region.y0) * divisor * width)?;
+        charge(
+            &mut original_remaining,
+            (region.y1 - region.y0) * divisor * width,
+        )?;
         let outer_edges = stable_outer_edges(rgb, width, height, &region, divisor);
         for &band in &grid.rows[1..grid.rows.len() - 1] {
-            charge(&mut original_remaining, ((band[1] - band[0] + 1) * divisor * 2 + 20) * width * 2)?;
-            if let Some(boundary) = original_boundary(rgb, width, height, &region, &grid, band, divisor, &outer_edges) {
+            charge(
+                &mut original_remaining,
+                ((band[1] - band[0] + 1) * divisor * 2 + 20) * width * 2,
+            )?;
+            if let Some(boundary) = original_boundary(
+                rgb,
+                width,
+                height,
+                &region,
+                &grid,
+                band,
+                divisor,
+                &outer_edges,
+            ) {
                 boundaries.push(boundary);
             }
         }
@@ -409,7 +448,11 @@ mod tests {
             black(&mut rgb, width, [x, 101, x + 1, 2902]);
         }
         for (index, y) in (101..=2901).step_by(100).enumerate() {
-            let left = if merged && index % 3 != 0 && y != 2901 { 221 } else { 41 };
+            let left = if merged && index % 3 != 0 && y != 2901 {
+                221
+            } else {
+                41
+            };
             black(&mut rgb, width, [left, y, 762, y + 1]);
             if text && y < 2901 {
                 for start_x in [70, 270] {
@@ -432,7 +475,17 @@ mod tests {
 
     /// 使用完整生产入口，取得实际采用的表格边界而非孤立分类结果。
     fn plan(rgb: &[u8], width: usize, height: usize) -> super::super::PartitionPlan {
-        super::super::plan_rgb(rgb, width, height, 2f64.sqrt(), 8_000_000, 20_000, 2_000_000, 1000).unwrap()
+        super::super::plan_rgb(
+            rgb,
+            width,
+            height,
+            2f64.sqrt(),
+            8_000_000,
+            20_000,
+            2_000_000,
+            1000,
+        )
+        .unwrap()
     }
 
     #[test]
@@ -441,7 +494,11 @@ mod tests {
         for merged in [false, true] {
             let (rgb, width, height) = fixture(merged, true);
             let result = plan(&rgb, width, height);
-            assert!(result.table_boundaries.len() >= 2, "{merged}: {:?}", result.cuts);
+            assert!(
+                result.table_boundaries.len() >= 2,
+                "{merged}: {:?}",
+                result.cuts
+            );
             for [start, end] in result.table_boundaries {
                 assert_eq!(end, start + 1);
                 assert_eq!((start - 101) % if merged { 300 } else { 100 }, 0);
@@ -470,17 +527,55 @@ mod tests {
     /// 原图校验可看见缩略几何之外的边界笔画，也明确拒绝缺失一列横线的合并边界。
     fn original_check_rejects_partial_rule_and_nearby_ink() {
         let (mut rgb, width, height) = fixture(false, true);
-        let region = Component { x0: 41, y0: 101, x1: 762, y1: 2902, pixels: 0 };
-        let grid = Grid { columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]], rows: vec![] };
+        let region = Component {
+            x0: 41,
+            y0: 101,
+            x1: 762,
+            y1: 2902,
+            pixels: 0,
+        };
+        let grid = Grid {
+            columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]],
+            rows: vec![],
+        };
         assert_eq!(
-            original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &vec![false; width]),
+            original_boundary(
+                &rgb,
+                width,
+                height,
+                &region,
+                &grid,
+                [1101, 1102],
+                1,
+                &vec![false; width]
+            ),
             Some([1101, 1102])
         );
         black(&mut rgb, width, [300, 1100, 304, 1101]);
-        assert!(original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &vec![false; width]).is_none());
+        assert!(original_boundary(
+            &rgb,
+            width,
+            height,
+            &region,
+            &grid,
+            [1101, 1102],
+            1,
+            &vec![false; width]
+        )
+        .is_none());
         let (mut rgb, _, _) = fixture(false, true);
         rgb[(1101 * width + 42) * 3..(1101 * width + 221) * 3].fill(255);
-        assert!(original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &vec![false; width]).is_none());
+        assert!(original_boundary(
+            &rgb,
+            width,
+            height,
+            &region,
+            &grid,
+            [1101, 1102],
+            1,
+            &vec![false; width]
+        )
+        .is_none());
     }
 
     #[test]
@@ -492,7 +587,12 @@ mod tests {
         for y in 0..height * factor {
             for x in 0..width * factor {
                 let offset = (y * width * factor + x) * 3;
-                enlarged[offset..offset + 3].copy_from_slice(pixel(&rgb, width, x / factor, y / factor));
+                enlarged[offset..offset + 3].copy_from_slice(pixel(
+                    &rgb,
+                    width,
+                    x / factor,
+                    y / factor,
+                ));
             }
         }
         let result = plan(&enlarged, width * factor, height * factor);
@@ -524,7 +624,8 @@ mod tests {
                 for x in 41..762 {
                     let offset = (y * width + x) * 3;
                     let rule = [41, 221, 501, 761].contains(&x)
-                        || ((y - 101) % 100 == 0 && (!merged || x >= 221 || (y - 101) % 300 == 0 || y == 2901));
+                        || ((y - 101) % 100 == 0
+                            && (!merged || x >= 221 || (y - 101) % 300 == 0 || y == 2901));
                     if rule {
                         rgb[offset..offset + 3].copy_from_slice(&[162, 169, 177]);
                     } else if (y < 201 || x < 221) && rgb[offset..offset + 3] == [255, 255, 255] {
@@ -533,7 +634,11 @@ mod tests {
                 }
             }
             let result = plan(&rgb, width, height);
-            assert!(result.table_boundaries.len() >= 2, "{merged}: {:?}", result.cuts);
+            assert!(
+                result.table_boundaries.len() >= 2,
+                "{merged}: {:?}",
+                result.cuts
+            );
             for [start, end] in result.table_boundaries {
                 assert_eq!(end, start + 1);
                 assert_eq!((start - 101) % if merged { 300 } else { 100 }, 0);
@@ -550,23 +655,57 @@ mod tests {
                 rgb[(y * width + x) * 3..(y * width + x + 1) * 3].copy_from_slice(&[248, 249, 250]);
             }
         }
-        let region = Component { x0: 41, y0: 101, x1: 762, y1: 2902, pixels: 0 };
-        let grid = Grid { columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]], rows: vec![] };
+        let region = Component {
+            x0: 41,
+            y0: 101,
+            x1: 762,
+            y1: 2902,
+            pixels: 0,
+        };
+        let grid = Grid {
+            columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]],
+            rows: vec![],
+        };
         let edges = stable_outer_edges(&rgb, width, height, &region, 1);
-        assert_eq!(original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &edges), Some([1101, 1102]));
+        assert_eq!(
+            original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &edges),
+            Some([1101, 1102])
+        );
         black(&mut rgb, width, [790, 1090, 793, 1110]);
         let edges = stable_outer_edges(&rgb, width, height, &region, 1);
-        assert!(original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &edges).is_none());
+        assert!(
+            original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &edges)
+                .is_none()
+        );
     }
 
     #[test]
     /// 缩略图可能吞掉近白的细笔画，原图净空检查仍不能将8档对比的笔画当成背景。
     fn original_check_rejects_faint_ink() {
         let (mut rgb, width, height) = fixture(false, true);
-        let region = Component { x0: 41, y0: 101, x1: 762, y1: 2902, pixels: 0 };
-        let grid = Grid { columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]], rows: vec![] };
+        let region = Component {
+            x0: 41,
+            y0: 101,
+            x1: 762,
+            y1: 2902,
+            pixels: 0,
+        };
+        let grid = Grid {
+            columns: vec![[41, 42], [221, 222], [501, 502], [761, 762]],
+            rows: vec![],
+        };
         rgb[(1100 * width + 300) * 3..(1100 * width + 304) * 3].fill(247);
-        assert!(original_boundary(&rgb, width, height, &region, &grid, [1101, 1102], 1, &vec![false; width]).is_none());
+        assert!(original_boundary(
+            &rgb,
+            width,
+            height,
+            &region,
+            &grid,
+            [1101, 1102],
+            1,
+            &vec![false; width]
+        )
+        .is_none());
     }
     const W: usize = 320;
     const H: usize = 1500;
@@ -594,7 +733,11 @@ mod tests {
                 }
             }
             if dy < 2 {
-                let left = if rowspan && band % 3 != 0 && band != 13 { 74 } else { 20 };
+                let left = if rowspan && band % 3 != 0 && band != 13 {
+                    74
+                } else {
+                    20
+                };
                 row[left..302].fill([ink; 3]);
             }
             if text && (35..51).contains(&dy) {
@@ -616,7 +759,9 @@ mod tests {
     ) -> Result<Vec<[usize; 2]>, String> {
         use super::super::RunComponents;
         let mut scanner = RunComponents::new(W, W * H, 250_000)?;
-        visit_foreground_rows(pixels.as_flattened(), W, H, W / 32, 8, |_, row| scanner.push(row))?;
+        visit_foreground_rows(pixels.as_flattened(), W, H, W / 32, 8, |_, row| {
+            scanner.push(row)
+        })?;
         let components = scanner.finish();
         let mut rules = Vec::new();
         tall_table_row_boundaries(
@@ -640,14 +785,21 @@ mod tests {
         let expected: Vec<_> = (200..1400).step_by(100).map(|y| [y, y + 2]).collect();
         for ink in [237, 0] {
             let pixels = two_columns(ink, false, true);
-            assert_eq!(original_rules(&pixels, &[], W * H * 32, 200).unwrap(), expected);
+            assert_eq!(
+                original_rules(&pixels, &[], W * H * 32, 200).unwrap(),
+                expected
+            );
             let result = plan(pixels.as_flattened(), W, H);
             assert!(result.table_boundaries.len() >= 2);
             assert!(result.table_boundaries.iter().all(|r| expected.contains(r)));
             assert!(result.soft_boundaries.is_empty());
             assert_eq!(
                 result.cuts[1..result.cuts.len() - 1],
-                result.table_boundaries.iter().map(|r| r[0]).collect::<Vec<_>>()
+                result
+                    .table_boundaries
+                    .iter()
+                    .map(|r| r[0])
+                    .collect::<Vec<_>>()
             );
         }
     }
@@ -727,7 +879,9 @@ mod tests {
         assert!(rules.contains(&[300, 302]) && rules.contains(&[1100, 1102]));
         assert!(!rules.contains(&[700, 702]));
         for (budget, capacity) in [(5, 200), (W * H * 32, 1)] {
-            assert!(original_rules(&p, &[], budget, capacity).unwrap_err().starts_with("resource_limit:"));
+            assert!(original_rules(&p, &[], budget, capacity)
+                .unwrap_err()
+                .starts_with("resource_limit:"));
         }
     }
 }

@@ -34,7 +34,11 @@ pub fn group(samples: &[Sample], families: &[usize]) -> Option<Vec<Run>> {
     if samples.iter().any(|s| {
         s.run >= families.len()
             || !s.size.is_finite()
-            || s.source.iter().chain(&s.tight).chain(&s.origin).any(|v| !v.is_finite())
+            || s.source
+                .iter()
+                .chain(&s.tight)
+                .chain(&s.origin)
+                .any(|v| !v.is_finite())
     }) {
         return None;
     }
@@ -51,15 +55,26 @@ pub fn group(samples: &[Sample], families: &[usize]) -> Option<Vec<Run>> {
 }
 
 /// 在最终 source 确定后计算相邻对与同族传播，避免样式恢复前后重复计算。
-pub fn complete(samples: &[Sample], lines: &[Vec<usize>], families: &[usize], runs: &mut [Run]) -> Option<()> {
+pub fn complete(
+    samples: &[Sample],
+    lines: &[Vec<usize>],
+    families: &[usize],
+    runs: &mut [Run],
+) -> Option<()> {
     if runs.len() != families.len()
         || lines.iter().flatten().any(|i| *i >= samples.len())
-        || samples.iter().any(|s| s.run >= runs.len() || s.source.iter().any(|v| !v.is_finite()))
+        || samples
+            .iter()
+            .any(|s| s.run >= runs.len() || s.source.iter().any(|v| !v.is_finite()))
     {
         return None;
     }
     for line in lines {
-        let mut anchors: Vec<_> = line.iter().copied().filter(|i| samples[*i].anchor).collect();
+        let mut anchors: Vec<_> = line
+            .iter()
+            .copied()
+            .filter(|i| samples[*i].anchor)
+            .collect();
         anchors.sort_by_key(|i| samples[*i].position);
         let rows = anchors
             .iter()
@@ -86,13 +101,18 @@ pub fn complete(samples: &[Sample], lines: &[Vec<usize>], families: &[usize], ru
             && run.ratios.iter().filter(|v| **v > 1.35).count() as f64 / count as f64 >= 0.30
             && run.overlaps.iter().filter(|v| **v).count() as f64 / count as f64 >= 0.30;
     }
-    let bad: HashSet<_> = runs.iter().enumerate().filter_map(|(i, r)| r.strong.then_some(families[i])).collect();
+    let bad: HashSet<_> = runs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| r.strong.then_some(families[i]))
+        .collect();
     for (i, run) in runs.iter_mut().enumerate() {
         if run.strong || !bad.contains(&families[i]) || run.ratios.len() < 10 {
             continue;
         }
         run.sibling = (median(run.ratios.clone()) >= 1.15
-            && run.overlaps.iter().filter(|v| **v).count() as f64 / run.overlaps.len() as f64 >= 0.50)
+            && run.overlaps.iter().filter(|v| **v).count() as f64 / run.overlaps.len() as f64
+                >= 0.50)
             || quantile(run.ratios.clone(), 0.9) >= 1.50;
     }
     Some(())

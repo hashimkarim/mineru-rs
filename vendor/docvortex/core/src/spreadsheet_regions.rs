@@ -73,7 +73,11 @@ struct PreparedInput<'a> {
 impl<'a> PreparedInput<'a> {
     /// 一次建立连通性、语义行和跨度索引，三个 gap 候选复用同一份只读证据。
     fn new(input: &'a RegionInput) -> Result<Self, &'static str> {
-        if input.content_rectangles.iter().any(|rect| rect[0] > rect[1] || rect[2] > rect[3]) {
+        if input
+            .content_rectangles
+            .iter()
+            .any(|rect| rect[0] > rect[1] || rect[2] > rect[3])
+        {
             return Err("spreadsheet content rectangles must use ordered closed bounds");
         }
         let mut semantic_rows: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
@@ -88,7 +92,10 @@ impl<'a> PreparedInput<'a> {
         let mut rectangles = Vec::new();
         for &rectangle in &input.content_rectangles {
             if rectangle[0] == rectangle[1] {
-                content_rows.entry(rectangle[0]).or_default().push((rectangle[2], rectangle[3]));
+                content_rows
+                    .entry(rectangle[0])
+                    .or_default()
+                    .push((rectangle[2], rectangle[3]));
             } else {
                 rectangles.push(rectangle);
             }
@@ -111,7 +118,11 @@ impl<'a> PreparedInput<'a> {
             content_rows,
             content_rectangles: RectangleIndex::new(rectangles),
             semantic_rows,
-            spans: input.spans.iter().map(|&(row, col, rows, cols)| ((row, col), (rows, cols))).collect(),
+            spans: input
+                .spans
+                .iter()
+                .map(|&(row, col, rows, cols)| ((row, col), (rows, cols)))
+                .collect(),
         })
     }
 
@@ -165,7 +176,8 @@ impl<'a> PreparedInput<'a> {
         let mut queue = VecDeque::from([start]);
         let mut members = HashSet::from([start]);
         let mut cells = vec![start];
-        let (mut row_start, mut row_end, mut col_start, mut col_end) = (start.0, start.0, start.1, start.1);
+        let (mut row_start, mut row_end, mut col_start, mut col_end) =
+            (start.0, start.0, start.1, start.1);
         let last_step = i128::from(gap_tolerance) + 1;
         while let Some((row, col)) = queue.pop_front() {
             row_start = row_start.min(row);
@@ -200,7 +212,13 @@ impl<'a> PreparedInput<'a> {
                 }
             }
         }
-        ConnectedRegion { cells, row_start, row_end, col_start, col_end }
+        ConnectedRegion {
+            cells,
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+        }
     }
 
     /// 用稀疏跨度矩形统计一组候选，浮点累加顺序与 Python 区域顺序完全一致。
@@ -216,28 +234,42 @@ impl<'a> PreparedInput<'a> {
         let mut row_intervals = Vec::with_capacity(regions.len());
         for region in regions {
             let (rows, cols) = dimensions(region)?;
-            let area = rows.checked_mul(cols).ok_or("spreadsheet region area overflows")?;
+            let area = rows
+                .checked_mul(cols)
+                .ok_or("spreadsheet region area overflows")?;
             exact_integer(area)?;
             let rectangles = self.semantic_rectangles(region);
             let content_area = rectangle_union_area(&rectangles)?;
             let blank_ratio = 1.0 - exact_ratio(content_area, area.max(1))?;
             let row_cover: Vec<_> = rectangles.iter().map(|rect| (rect[0], rect[1])).collect();
             let col_cover: Vec<_> = rectangles.iter().map(|rect| (rect[2], rect[3])).collect();
-            let (blank_rows, longest_rows) =
-                blank_interval_statistics(row_cover, i128::from(region.row_start) + 1, i128::from(region.row_end));
-            let (blank_cols, longest_cols) =
-                blank_interval_statistics(col_cover, i128::from(region.col_start) + 1, i128::from(region.col_end));
+            let (blank_rows, longest_rows) = blank_interval_statistics(
+                row_cover,
+                i128::from(region.row_start) + 1,
+                i128::from(region.row_end),
+            );
+            let (blank_cols, longest_cols) = blank_interval_statistics(
+                col_cover,
+                i128::from(region.col_start) + 1,
+                i128::from(region.col_end),
+            );
             total_area = checked_sum(total_area, area)?;
             // 必须先计算每个区域的比例，再乘面积并逐项相加，不能代数改写为空格计数。
             weighted_blank_numerator += (area as f64) * blank_ratio;
-            total_interior_blank_lines = checked_sum(total_interior_blank_lines, checked_sum(blank_rows, blank_cols)?)?;
+            total_interior_blank_lines = checked_sum(
+                total_interior_blank_lines,
+                checked_sum(blank_rows, blank_cols)?,
+            )?;
             total_possible_interior_lines = checked_sum(
                 total_possible_interior_lines,
                 checked_sum(rows.saturating_sub(2), cols.saturating_sub(2))?,
             )?;
             total_row_coverage = checked_sum(total_row_coverage, rows)?;
             row_intervals.push((i128::from(region.row_start), i128::from(region.row_end) + 1));
-            if rows == 1 && cols == 1 && self.span_at((region.row_start, region.col_start)) == (1, 1) {
+            if rows == 1
+                && cols == 1
+                && self.span_at((region.row_start, region.col_start)) == (1, 1)
+            {
                 real_singletons += 1;
             }
             if area >= 6 && blank_ratio > 0.35 {
@@ -248,13 +280,17 @@ impl<'a> PreparedInput<'a> {
             }
         }
         let occupied_rows = union_interval_length(row_intervals);
-        let overlap_excess =
-            total_row_coverage.checked_sub(occupied_rows).ok_or("spreadsheet row coverage is inconsistent")?;
+        let overlap_excess = total_row_coverage
+            .checked_sub(occupied_rows)
+            .ok_or("spreadsheet row coverage is inconsistent")?;
         let table_count = (regions.len() as u128).max(1);
         Ok(RegionSummary {
             real_singleton_ratio: exact_ratio(real_singletons, table_count)?,
             weighted_blank_ratio: weighted_blank_numerator / exact_integer(total_area.max(1))?,
-            interior_blank_line_ratio: exact_ratio(total_interior_blank_lines, total_possible_interior_lines.max(1))?,
+            interior_blank_line_ratio: exact_ratio(
+                total_interior_blank_lines,
+                total_possible_interior_lines.max(1),
+            )?,
             sparse_large_table_ratio: exact_ratio(sparse_large_tables, table_count)?,
             severe_separator_count,
             row_overlap_excess_ratio: exact_ratio(overlap_excess, occupied_rows.max(1))?,
@@ -313,15 +349,21 @@ impl RectangleIndex {
             bounds[3] = bounds[3].max(rectangle[3]);
         }
         let node = self.nodes.len();
-        self.nodes.push(RectangleNode { bounds, children: None });
+        self.nodes.push(RectangleNode {
+            bounds,
+            children: None,
+        });
         if rectangles.len() > 1 {
-            let axis = if i128::from(bounds[1]) - i128::from(bounds[0]) >= i128::from(bounds[3]) - i128::from(bounds[2])
+            let axis = if i128::from(bounds[1]) - i128::from(bounds[0])
+                >= i128::from(bounds[3]) - i128::from(bounds[2])
             {
                 0
             } else {
                 2
             };
-            rectangles.sort_unstable_by_key(|rectangle| i128::from(rectangle[axis]) + i128::from(rectangle[axis + 1]));
+            rectangles.sort_unstable_by_key(|rectangle| {
+                i128::from(rectangle[axis]) + i128::from(rectangle[axis + 1])
+            });
             let middle = rectangles.len() / 2;
             let (first, second) = rectangles.split_at_mut(middle);
             let left = self.build(first);
@@ -344,7 +386,9 @@ impl RectangleIndex {
             return false;
         }
         match node.children {
-            Some((left, right)) => self.contains_node(left, row, col) || self.contains_node(right, row, col),
+            Some((left, right)) => {
+                self.contains_node(left, row, col) || self.contains_node(right, row, col)
+            }
             None => true,
         }
     }
@@ -376,7 +420,9 @@ fn exact_ratio(numerator: u128, denominator: u128) -> Result<f64, &'static str> 
 
 /// 为累计形态统计提供有检查的整数加法，并限制后续浮点转换的精确范围。
 fn checked_sum(first: u128, second: u128) -> Result<u128, &'static str> {
-    let sum = first.checked_add(second).ok_or("spreadsheet summary integer overflows")?;
+    let sum = first
+        .checked_add(second)
+        .ok_or("spreadsheet summary integer overflows")?;
     exact_integer(sum)?;
     Ok(sum)
 }
@@ -400,7 +446,11 @@ fn union_interval_length(mut intervals: Vec<Interval>) -> u128 {
 }
 
 /// 在内部行或列的半开范围内统计空线总量及最长连续空档，不枚举空白位置。
-fn blank_interval_statistics(mut intervals: Vec<Interval>, lower: i128, upper: i128) -> (u128, u128) {
+fn blank_interval_statistics(
+    mut intervals: Vec<Interval>,
+    lower: i128,
+    upper: i128,
+) -> (u128, u128) {
     if lower >= upper {
         return (0, 0);
     }
@@ -440,14 +490,27 @@ impl CoverageTree {
     fn new(mut coordinates: Vec<i128>) -> Result<Self, &'static str> {
         coordinates.sort_unstable();
         coordinates.dedup();
-        let size = coordinates.len().checked_mul(4).ok_or("spreadsheet coverage tree overflows")?;
-        Ok(Self { coordinates, counts: vec![0; size], lengths: vec![0; size] })
+        let size = coordinates
+            .len()
+            .checked_mul(4)
+            .ok_or("spreadsheet coverage tree overflows")?;
+        Ok(Self {
+            coordinates,
+            counts: vec![0; size],
+            lengths: vec![0; size],
+        })
     }
 
     /// 增减一个半开列区间，矩形的加入和移除使用相同的端点分割。
     fn change(&mut self, lower: i128, upper: i128, delta: i64) -> Result<(), &'static str> {
-        let first = self.coordinates.binary_search(&lower).map_err(|_| "missing coverage endpoint")?;
-        let end = self.coordinates.binary_search(&upper).map_err(|_| "missing coverage endpoint")?;
+        let first = self
+            .coordinates
+            .binary_search(&lower)
+            .map_err(|_| "missing coverage endpoint")?;
+        let end = self
+            .coordinates
+            .binary_search(&upper)
+            .map_err(|_| "missing coverage endpoint")?;
         self.update(1, 0, self.coordinates.len() - 1, first, end, delta)
     }
 
@@ -465,7 +528,9 @@ impl CoverageTree {
             return Ok(());
         }
         if first <= left && right <= end {
-            self.counts[node] = self.counts[node].checked_add(delta).ok_or("spreadsheet coverage count overflows")?;
+            self.counts[node] = self.counts[node]
+                .checked_add(delta)
+                .ok_or("spreadsheet coverage count overflows")?;
             if self.counts[node] < 0 {
                 return Err("spreadsheet coverage count became negative");
             }
@@ -513,7 +578,9 @@ fn rectangle_union_area(rectangles: &[Rectangle]) -> Result<u128, &'static str> 
             .covered_length()
             .checked_mul((row - previous_row) as u128)
             .ok_or("spreadsheet covered area overflows")?;
-        area = area.checked_add(strip).ok_or("spreadsheet covered area overflows")?;
+        area = area
+            .checked_add(strip)
+            .ok_or("spreadsheet covered area overflows")?;
         while index < events.len() && events[index].0 == row {
             let (_, lower, upper, delta) = events[index];
             tree.change(lower, upper, delta)?;
@@ -562,7 +629,11 @@ pub fn choose_candidates(candidates: &[GapCandidate]) -> Result<usize, &'static 
     }) {
         return Err("spreadsheet candidates require finite scores and gap 0, 1 or 2");
     }
-    let minimum = candidates.iter().map(|candidate| candidate.penalty).reduce(f64::min).unwrap();
+    let minimum = candidates
+        .iter()
+        .map(|candidate| candidate.penalty)
+        .reduce(f64::min)
+        .unwrap();
     let near_limit = minimum + PREFERENCE_MARGIN;
     let mut selected = None;
     for (index, candidate) in candidates.iter().enumerate() {
@@ -580,7 +651,9 @@ pub fn choose_candidates(candidates: &[GapCandidate]) -> Result<usize, &'static 
             selected = Some((index, key));
         }
     }
-    selected.map(|(index, _)| index).ok_or("spreadsheet candidate selection has no finite minimum")
+    selected
+        .map(|(index, _)| index)
+        .ok_or("spreadsheet candidate selection has no finite minimum")
 }
 
 /// 对排序后的坐标序列执行严格子集检查，相等集合明确不成立。
@@ -620,16 +693,24 @@ pub fn keep_maximal_by_semantic_sets(semantic_sets: &[Vec<Position>]) -> Vec<usi
         .iter()
         .enumerate()
         .filter_map(|(index, positions)| {
-            let contained = by_size
-                .range((Excluded(positions.len()), Unbounded))
-                .any(|(_, candidates)| candidates.iter().any(|other| is_strict_subset(positions, other)));
+            let contained =
+                by_size
+                    .range((Excluded(positions.len()), Unbounded))
+                    .any(|(_, candidates)| {
+                        candidates
+                            .iter()
+                            .any(|other| is_strict_subset(positions, other))
+                    });
             (!contained).then_some(index)
         })
         .collect()
 }
 
 /// 在一次纯数值调用中完成发现、评分、自动或固定 gap 选择以及 bbox 语义子集筛选。
-pub fn analyze_regions(input: RegionInput, gap_tolerance: Option<i64>) -> Result<Selection, &'static str> {
+pub fn analyze_regions(
+    input: RegionInput,
+    gap_tolerance: Option<i64>,
+) -> Result<Selection, &'static str> {
     select_regions(input, gap_tolerance, true, true)
 }
 
@@ -647,9 +728,18 @@ pub fn select_regions(
         let regions = prepared.discover(gap);
         let summary = prepared.summarize(&regions)?;
         let penalty = gap_candidate_penalty(&summary);
-        candidates.push(GapCandidate { gap_tolerance: gap, penalty, regions, summary });
+        candidates.push(GapCandidate {
+            gap_tolerance: gap,
+            penalty,
+            regions,
+            summary,
+        });
     }
-    let selected = if gap_tolerance.is_some() { 0 } else { choose_candidates(&candidates)? };
+    let selected = if gap_tolerance.is_some() {
+        0
+    } else {
+        choose_candidates(&candidates)?
+    };
     let gap_tolerance = candidates[selected].gap_tolerance;
     let penalty = candidates[selected].penalty;
     let regions = if diagnostics {
@@ -660,12 +750,21 @@ pub fn select_regions(
         best.regions
     };
     let kept_indices = if include_kept {
-        let semantic_sets: Vec<_> = regions.iter().map(|region| prepared.semantic_positions(region)).collect();
+        let semantic_sets: Vec<_> = regions
+            .iter()
+            .map(|region| prepared.semantic_positions(region))
+            .collect();
         keep_maximal_by_semantic_sets(&semantic_sets)
     } else {
         Vec::new()
     };
-    Ok(Selection { gap_tolerance, penalty, regions, kept_indices, candidates })
+    Ok(Selection {
+        gap_tolerance,
+        penalty,
+        regions,
+        kept_indices,
+        candidates,
+    })
 }
 
 #[cfg(test)]
@@ -678,7 +777,10 @@ mod tests {
             gap_tolerance: gap,
             penalty,
             regions: Vec::new(),
-            summary: RegionSummary { severe_separator_count: severe, ..RegionSummary::default() },
+            summary: RegionSummary {
+                severe_separator_count: severe,
+                ..RegionSummary::default()
+            },
         }
     }
 
@@ -722,7 +824,10 @@ mod tests {
         assert_eq!(regions[1].cells, vec![(0, 3), (0, 2), (0, 0)]);
         let negative = discover_connected_regions(&input, -1).unwrap();
         assert_eq!(
-            negative.iter().map(|region| region.cells.clone()).collect::<Vec<_>>(),
+            negative
+                .iter()
+                .map(|region| region.cells.clone())
+                .collect::<Vec<_>>(),
             vec![vec![(0, 1)], vec![(0, 3)], vec![(0, 2)]]
         );
     }
@@ -764,10 +869,9 @@ mod tests {
                 let expected = (0..=11).contains(&row)
                     && (0..=11).contains(&col)
                     && (input.content_points.contains(&(row, col))
-                        || input
-                            .content_rectangles
-                            .iter()
-                            .any(|rect| rect[0] <= row && row <= rect[1] && rect[2] <= col && col <= rect[3]));
+                        || input.content_rectangles.iter().any(|rect| {
+                            rect[0] <= row && row <= rect[1] && rect[2] <= col && col <= rect[3]
+                        }));
                 assert_eq!(prepared.has_content(row, col), expected, "({row}, {col})");
             }
         }
@@ -776,8 +880,13 @@ mod tests {
     /// 语义矩形按 bbox 内原点取样，跨界裁剪并对重叠跨度只计一次覆盖。
     #[test]
     fn summaries_cover_bbox_semantics_and_union_spans() {
-        let region =
-            ConnectedRegion { cells: vec![(0, 0), (2, 2)], row_start: 0, row_end: 2, col_start: 0, col_end: 2 };
+        let region = ConnectedRegion {
+            cells: vec![(0, 0), (2, 2)],
+            row_start: 0,
+            row_end: 2,
+            col_start: 0,
+            col_end: 2,
+        };
         let input = RegionInput {
             semantic_positions: vec![(0, 0), (1, 1), (8, 8)],
             spans: vec![(0, 0, 3, 2), (1, 1, 8, 8)],
@@ -793,14 +902,31 @@ mod tests {
     /// 空语义单格也需查跨度；零或负跨度不应被强制当作 1×1 可见内容。
     #[test]
     fn nonsemantic_singleton_and_nonpositive_spans_are_preserved() {
-        let region = ConnectedRegion { cells: vec![(5, 9)], row_start: 5, row_end: 5, col_start: 9, col_end: 9 };
-        let input = RegionInput { spans: vec![(5, 9, 3, 4)], ..RegionInput::default() };
+        let region = ConnectedRegion {
+            cells: vec![(5, 9)],
+            row_start: 5,
+            row_end: 5,
+            col_start: 9,
+            col_end: 9,
+        };
+        let input = RegionInput {
+            spans: vec![(5, 9, 3, 4)],
+            ..RegionInput::default()
+        };
         let summary = summarize_connected_regions(&input, std::slice::from_ref(&region)).unwrap();
         assert_eq!(summary.real_singleton_ratio, 0.0);
         assert_eq!(summary.weighted_blank_ratio, 1.0);
-        let empty_span =
-            RegionInput { semantic_positions: vec![(5, 9)], spans: vec![(5, 9, 0, 1)], ..RegionInput::default() };
-        assert_eq!(summarize_connected_regions(&empty_span, &[region]).unwrap().weighted_blank_ratio, 1.0);
+        let empty_span = RegionInput {
+            semantic_positions: vec![(5, 9)],
+            spans: vec![(5, 9, 0, 1)],
+            ..RegionInput::default()
+        };
+        assert_eq!(
+            summarize_connected_regions(&empty_span, &[region])
+                .unwrap()
+                .weighted_blank_ratio,
+            1.0
+        );
     }
 
     /// 巨大稀疏包围盒的空线和面积由区间统计得出，不分配逐格或逐行布尔矩阵。
@@ -813,9 +939,15 @@ mod tests {
             col_start: 0,
             col_end: 999_999,
         };
-        let input = RegionInput { semantic_positions: region.cells.clone(), ..RegionInput::default() };
+        let input = RegionInput {
+            semantic_positions: region.cells.clone(),
+            ..RegionInput::default()
+        };
         let summary = summarize_connected_regions(&input, &[region]).unwrap();
-        assert_eq!(summary.weighted_blank_ratio, 1.0 - 2.0 / 1_000_000_000_000.0);
+        assert_eq!(
+            summary.weighted_blank_ratio,
+            1.0 - 2.0 / 1_000_000_000_000.0
+        );
         assert_eq!(summary.interior_blank_line_ratio, 1.0);
         assert_eq!(summary.severe_separator_count, 1);
         assert_eq!(summary.sparse_large_table_ratio, 1.0);
@@ -825,8 +957,20 @@ mod tests {
     #[test]
     fn row_overlap_counts_full_bounding_intervals() {
         let regions = vec![
-            ConnectedRegion { cells: Vec::new(), row_start: 0, row_end: 2, col_start: 0, col_end: 0 },
-            ConnectedRegion { cells: Vec::new(), row_start: 1, row_end: 3, col_start: 5, col_end: 5 },
+            ConnectedRegion {
+                cells: Vec::new(),
+                row_start: 0,
+                row_end: 2,
+                col_start: 0,
+                col_end: 0,
+            },
+            ConnectedRegion {
+                cells: Vec::new(),
+                row_start: 1,
+                row_end: 3,
+                col_start: 5,
+                col_end: 5,
+            },
         ];
         let summary = summarize_connected_regions(&RegionInput::default(), &regions).unwrap();
         assert_eq!(summary.row_overlap_excess_ratio, 0.5);
@@ -836,12 +980,36 @@ mod tests {
     #[test]
     fn candidate_margin_uses_exact_ulps_and_stable_preferences() {
         let boundary = 0.15_f64;
-        assert_eq!(choose_candidates(&[candidate(0, 0.0, 0), candidate(1, boundary, 0), candidate(2, 0.0, 0)]), Ok(1));
+        assert_eq!(
+            choose_candidates(&[
+                candidate(0, 0.0, 0),
+                candidate(1, boundary, 0),
+                candidate(2, 0.0, 0)
+            ]),
+            Ok(1)
+        );
         let outside = f64::from_bits(boundary.to_bits() + 1);
-        assert_eq!(choose_candidates(&[candidate(0, 0.0, 0), candidate(1, outside, 0), candidate(2, 0.0, 0)]), Ok(0));
+        assert_eq!(
+            choose_candidates(&[
+                candidate(0, 0.0, 0),
+                candidate(1, outside, 0),
+                candidate(2, 0.0, 0)
+            ]),
+            Ok(0)
+        );
         let inside = f64::from_bits(boundary.to_bits() - 1);
-        assert_eq!(choose_candidates(&[candidate(0, 0.0, 0), candidate(1, inside, 1), candidate(2, 0.0, 0)]), Ok(0));
-        assert_eq!(choose_candidates(&[candidate(2, 0.0, 0), candidate(0, 0.0, 0)]), Ok(1));
+        assert_eq!(
+            choose_candidates(&[
+                candidate(0, 0.0, 0),
+                candidate(1, inside, 1),
+                candidate(2, 0.0, 0)
+            ]),
+            Ok(0)
+        );
+        assert_eq!(
+            choose_candidates(&[candidate(2, 0.0, 0), candidate(0, 0.0, 0)]),
+            Ok(1)
+        );
     }
 
     /// 严格包含会删除空集和真子集，重复最大集合与空空集合都按原序保留。
@@ -849,7 +1017,12 @@ mod tests {
     fn equal_semantic_sets_are_never_deduplicated() {
         assert_eq!(keep_maximal_by_semantic_sets(&[vec![], vec![]]), vec![0, 1]);
         assert_eq!(
-            keep_maximal_by_semantic_sets(&[vec![], vec![(1, 1)], vec![(1, 1), (2, 2)], vec![(2, 2), (1, 1), (1, 1)],]),
+            keep_maximal_by_semantic_sets(&[
+                vec![],
+                vec![(1, 1)],
+                vec![(1, 1), (2, 2)],
+                vec![(2, 2), (1, 1), (1, 1)],
+            ]),
             vec![2, 3]
         );
     }
@@ -859,7 +1032,10 @@ mod tests {
     fn equal_size_singletons_keep_original_order() {
         let mut sets: Vec<_> = (0..1024).rev().map(|index| vec![(index, index)]).collect();
         sets.extend([vec![(7, 7)], vec![(1, 1)]]);
-        assert_eq!(keep_maximal_by_semantic_sets(&sets), (0..sets.len()).collect::<Vec<_>>());
+        assert_eq!(
+            keep_maximal_by_semantic_sets(&sets),
+            (0..sets.len()).collect::<Vec<_>>()
+        );
     }
 
     /// 空起点保持三个空候选并优先 gap=1，高坐标不影响小范围整数统计。
@@ -884,8 +1060,13 @@ mod tests {
     /// 超出精确整数范围必须显式拒绝，而非因有界实现改变 Python 的评分舍入。
     #[test]
     fn summary_rejects_inexact_integer_ranges() {
-        let region =
-            ConnectedRegion { cells: Vec::new(), row_start: 0, row_end: 0, col_start: 0, col_end: (1_i64 << 53) };
+        let region = ConnectedRegion {
+            cells: Vec::new(),
+            row_start: 0,
+            row_end: 0,
+            col_start: 0,
+            col_end: (1_i64 << 53),
+        };
         assert_eq!(
             summarize_connected_regions(&RegionInput::default(), &[region]),
             Err("spreadsheet summary integer exceeds exact f64 range (2^53)")

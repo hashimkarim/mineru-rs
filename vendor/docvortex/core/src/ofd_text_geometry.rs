@@ -15,7 +15,14 @@ pub struct GlyphGeometry {
 fn compose(outer: Matrix, inner: Matrix) -> Matrix {
     let [a, b, c, d, e, f] = outer;
     let [ia, ib, ic, id, ie, if_] = inner;
-    [a * ia + c * ib, b * ia + d * ib, a * ic + c * id, b * ic + d * id, (a * ie + c * if_) + e, (b * ie + d * if_) + f]
+    [
+        a * ia + c * ib,
+        b * ia + d * ib,
+        a * ic + c * id,
+        b * ic + d * id,
+        (a * ie + c * if_) + e,
+        (b * ie + d * if_) + f,
+    ]
 }
 
 /// 保留两次加法的左结合顺序，包括原点变换中乘零后的符号。
@@ -77,7 +84,11 @@ fn glyph_geometry(
     if !(bbox[2] > bbox[0] && bbox[3] > bbox[1]) {
         return None;
     }
-    Some(GlyphGeometry { bbox, quad, origin: apply(transform, [0.0, 0.0]) })
+    Some(GlyphGeometry {
+        bbox,
+        quad,
+        origin: apply(transform, [0.0, 0.0]),
+    })
 }
 
 /// 批量大小固定受限，临时数值记录不随整份文档的字形预算无限增长。
@@ -124,12 +135,35 @@ mod tests {
     #[test]
     fn degenerate_and_nonfinite_geometry_is_discarded() {
         for (direction, origin, bbox, clip) in [
-            ([0.0; 6], [0.0, 0.0], [0.0, 0.0, 1.0, 1.0], [-10.0, -10.0, 10.0, 10.0]),
-            (IDENTITY, [0.0, 0.0], [0.0, 0.0, 1.0, 1.0], [1.0, 0.0, 2.0, 1.0]),
-            (IDENTITY, [f64::INFINITY, 0.0], [0.0, 0.0, 1.0, 1.0], [-10.0, -10.0, 10.0, 10.0]),
-            (IDENTITY, [0.0, 0.0], [0.0, f64::NAN, 1.0, 1.0], [-10.0, -10.0, 10.0, 10.0]),
+            (
+                [0.0; 6],
+                [0.0, 0.0],
+                [0.0, 0.0, 1.0, 1.0],
+                [-10.0, -10.0, 10.0, 10.0],
+            ),
+            (
+                IDENTITY,
+                [0.0, 0.0],
+                [0.0, 0.0, 1.0, 1.0],
+                [1.0, 0.0, 2.0, 1.0],
+            ),
+            (
+                IDENTITY,
+                [f64::INFINITY, 0.0],
+                [0.0, 0.0, 1.0, 1.0],
+                [-10.0, -10.0, 10.0, 10.0],
+            ),
+            (
+                IDENTITY,
+                [0.0, 0.0],
+                [0.0, f64::NAN, 1.0, 1.0],
+                [-10.0, -10.0, 10.0, 10.0],
+            ),
         ] {
-            assert!(glyph_geometries(direction, IDENTITY, &[origin], &[bbox], clip).unwrap()[0].is_none());
+            assert!(
+                glyph_geometries(direction, IDENTITY, &[origin], &[bbox], clip).unwrap()[0]
+                    .is_none()
+            );
         }
     }
 
@@ -146,8 +180,17 @@ mod tests {
     /// 严格限制批次和并列数组长度，空批次仍可安全返回。
     #[test]
     fn batch_size_is_bounded() {
-        assert!(glyph_geometries(IDENTITY, IDENTITY, &[], &[], [0.0; 4]).unwrap().is_empty());
+        assert!(glyph_geometries(IDENTITY, IDENTITY, &[], &[], [0.0; 4])
+            .unwrap()
+            .is_empty());
         assert!(glyph_geometries(IDENTITY, IDENTITY, &[[0.0; 2]], &[], [0.0; 4]).is_err());
-        assert!(glyph_geometries(IDENTITY, IDENTITY, &[[0.0; 2]; 257], &[[0.0; 4]; 257], [0.0; 4]).is_err());
+        assert!(glyph_geometries(
+            IDENTITY,
+            IDENTITY,
+            &[[0.0; 2]; 257],
+            &[[0.0; 4]; 257],
+            [0.0; 4]
+        )
+        .is_err());
     }
 }

@@ -162,8 +162,14 @@ fn token(data: &[u8], cursor: &mut usize, depth: usize) -> Option<(u8, usize, us
             if first.is_ascii_digit() || matches!(first, b'+' | b'-' | b'.') {
                 // pypdf 分块读取在第四个 16 字节块前触发长度限制，长数字保守交回参考解析器。
                 if word.len() >= 48
-                    || !word.iter().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
-                    || std::str::from_utf8(word).ok()?.parse::<f64>().ok().is_none_or(|v| !v.is_finite())
+                    || !word
+                        .iter()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
+                    || std::str::from_utf8(word)
+                        .ok()?
+                        .parse::<f64>()
+                        .ok()
+                        .is_none_or(|v| !v.is_finite())
                 {
                     return None;
                 }
@@ -216,7 +222,14 @@ pub fn form_state_events(data: &[u8]) -> Option<Vec<FormEvent>> {
             _ => None,
         };
         if let Some(kind) = event {
-            events.push((kind, if kind < 2 { vec![] } else { operands.iter().map(|o| (o.1, o.2)).collect() }));
+            events.push((
+                kind,
+                if kind < 2 {
+                    vec![]
+                } else {
+                    operands.iter().map(|o| (o.1, o.2)).collect()
+                },
+            ));
         }
         operands.clear();
     }
@@ -234,7 +247,11 @@ pub fn form_state_program(data: &[u8]) -> Option<Vec<FormProgramEvent>> {
                     .map(|(a, b)| {
                         let word = &data[a..b];
                         let value = std::str::from_utf8(word).ok()?.parse::<f64>().ok()?;
-                        Some(if value == 0.0 && !word.contains(&b'.') { 0.0 } else { value })
+                        Some(if value == 0.0 && !word.contains(&b'.') {
+                            0.0
+                        } else {
+                            value
+                        })
                     })
                     .collect::<Option<Vec<_>>>()?;
                 Some((kind, values, None))

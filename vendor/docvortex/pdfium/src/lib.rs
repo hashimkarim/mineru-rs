@@ -30,8 +30,19 @@ struct RectF {
 
 pub type Box4 = (f64, f64, f64, f64);
 pub type Point = (f64, f64);
-pub type Record =
-    (u32, f64, Option<Box4>, Option<Box4>, usize, f64, i32, usize, Option<i32>, Option<Point>, Option<bool>);
+pub type Record = (
+    u32,
+    f64,
+    Option<Box4>,
+    Option<Box4>,
+    usize,
+    f64,
+    i32,
+    usize,
+    Option<i32>,
+    Option<Point>,
+    Option<bool>,
+);
 pub type Fonts = Vec<(Vec<u8>, i32)>;
 
 /// 只在文本页存活期间把字符对象地址转换为宿主分配的 Form 编号。
@@ -45,13 +56,22 @@ pub unsafe fn read_char_form_owners(
     owners: HashMap<usize, usize>,
 ) -> Result<Vec<Option<usize>>, ReadError> {
     if function == 0 || handle == 0 || count > c_int::MAX as usize || owners.contains_key(&0) {
-        return Err(ReadError::InvalidInput("invalid PDFium character ownership arguments"));
+        return Err(ReadError::InvalidInput(
+            "invalid PDFium character ownership arguments",
+        ));
     }
-    let getter: unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void = std::mem::transmute(function);
+    let getter: unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void =
+        std::mem::transmute(function);
     let mut output = Vec::new();
-    output.try_reserve(count).map_err(|_| ReadError::Allocation("character ownership allocation failed"))?;
+    output
+        .try_reserve(count)
+        .map_err(|_| ReadError::Allocation("character ownership allocation failed"))?;
     for index in 0..count {
-        output.push(owners.get(&(getter(handle as *mut c_void, index as c_int) as usize)).copied());
+        output.push(
+            owners
+                .get(&(getter(handle as *mut c_void, index as c_int) as usize))
+                .copied(),
+        );
     }
     Ok(output)
 }
@@ -131,15 +151,19 @@ pub unsafe fn read_characters(
                 .pop()
                 .filter(|&a| a != 0)
                 .ok_or(ReadError::InvalidInput("missing PDFium map error function"))?;
-            let check: unsafe extern "system" fn(*mut c_void, c_int) -> c_int = std::mem::transmute(address);
+            let check: unsafe extern "system" fn(*mut c_void, c_int) -> c_int =
+                std::mem::transmute(address);
             Some((check, errors))
         } else {
             None
         };
         let functions = CharacterFunctions::from_addresses(&addresses)?;
         let page = handle as *mut c_void;
-        let mut font_weights =
-            font_weight::FontWeights::new(functions.object_font, functions.is_embedded, functions.font_data);
+        let mut font_weights = font_weight::FontWeights::new(
+            functions.object_font,
+            functions.is_embedded,
+            functions.font_data,
+        );
         let mut records = Vec::with_capacity(count);
         let mut fonts: Fonts = Vec::new();
         let mut font_ids: HashMap<Vec<u8>, HashMap<i32, usize>> = HashMap::new();
@@ -153,8 +177,15 @@ pub unsafe fn read_characters(
             let i = index as c_int;
             let code = (functions.unicode)(page, i);
             let rotation = (functions.angle)(page, i) as f64;
-            let loose = if (rotation == 0.0 || extended) && (functions.loose_box)(page, i, &mut rect) != 0 {
-                Some((rect.left as f64, rect.bottom as f64, rect.right as f64, rect.top as f64))
+            let loose = if (rotation == 0.0 || extended)
+                && (functions.loose_box)(page, i, &mut rect) != 0
+            {
+                Some((
+                    rect.left as f64,
+                    rect.bottom as f64,
+                    rect.right as f64,
+                    rect.top as f64,
+                ))
             } else {
                 None
             };
@@ -168,7 +199,8 @@ pub unsafe fn read_characters(
             if (rotation == 0.0 && loose.is_none()) || (rotation != 0.0 && tight.is_none()) {
                 return Err(ReadError::Pdfium("Failed to get charbox."));
             }
-            let length = (functions.font_info)(page, i, font_buffer.as_mut_ptr().cast(), 256, &mut flags);
+            let length =
+                (functions.font_info)(page, i, font_buffer.as_mut_ptr().cast(), 256, &mut flags);
             let mut long_buffer = Vec::new();
             let bytes: &[u8] = if length > 256 {
                 long_buffer
@@ -184,14 +216,18 @@ pub unsafe fn read_characters(
             };
             let name = &bytes[..bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len())];
             let font_flags = if length > 0 { flags } else { 0 };
-            let font_id = if let Some(id) = font_ids.get(name).and_then(|items| items.get(&font_flags)) {
-                *id
-            } else {
-                let id = fonts.len();
-                fonts.push((name.to_vec(), font_flags));
-                font_ids.entry(name.to_vec()).or_default().insert(font_flags, id);
-                id
-            };
+            let font_id =
+                if let Some(id) = font_ids.get(name).and_then(|items| items.get(&font_flags)) {
+                    *id
+                } else {
+                    let id = fonts.len();
+                    fonts.push((name.to_vec(), font_flags));
+                    font_ids
+                        .entry(name.to_vec())
+                        .or_default()
+                        .insert(font_flags, id);
+                    id
+                };
             let size = (functions.font_size)(page, i);
             let object = (functions.text_object)(page, i);
             let weight = font_weights.resolve((functions.font_weight)(page, i), object);
@@ -202,9 +238,17 @@ pub unsafe fn read_characters(
             let mode = if object.is_null() {
                 None
             } else {
-                Some(*modes.entry(address).or_insert_with(|| (functions.render_mode)(object)))
+                Some(
+                    *modes
+                        .entry(address)
+                        .or_insert_with(|| (functions.render_mode)(object)),
+                )
             };
-            let origin = if (functions.char_origin)(page, i, &mut x, &mut y) != 0 { Some((x, y)) } else { None };
+            let origin = if (functions.char_origin)(page, i, &mut x, &mut y) != 0 {
+                Some((x, y))
+            } else {
+                None
+            };
             let generated = (functions.is_generated)(page, i);
             if let Some((check, errors)) = &mut map_errors {
                 if generated == 0 && check(page, i) == 1 {

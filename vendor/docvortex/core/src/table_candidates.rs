@@ -17,10 +17,15 @@ pub struct RuleCandidates {
 
 impl RuleCandidates {
     /// 一次验证并保存有限纯数值走廊；横线必须严格递增，不删除或重排任何行。
-    pub fn new(centers: Vec<f64>, rows: Vec<(f64, usize, [f64; 4], Vec<i64>)>) -> Result<Self, &'static str> {
+    pub fn new(
+        centers: Vec<f64>,
+        rows: Vec<(f64, usize, [f64; 4], Vec<i64>)>,
+    ) -> Result<Self, &'static str> {
         if centers.iter().any(|v| !v.is_finite())
             || centers.windows(2).any(|pair| pair[0] >= pair[1])
-            || rows.iter().any(|row| !row.0.is_finite() || row.2.iter().any(|v| !v.is_finite()))
+            || rows
+                .iter()
+                .any(|row| !row.0.is_finite() || row.2.iter().any(|v| !v.is_finite()))
         {
             return Err("nonfinite or unordered rule candidate geometry");
         }
@@ -68,24 +73,46 @@ impl RuleCandidates {
     }
 
     /// 按原横线中心完整核验短区间条件，不改变任何列统计或候选认领结果。
-    pub fn short_intervals(&self, first: usize, count: usize, height: f64) -> Result<bool, &'static str> {
-        if first.checked_add(count).is_none_or(|end| end > self.centers.len()) || !height.is_finite() {
+    pub fn short_intervals(
+        &self,
+        first: usize,
+        count: usize,
+        height: f64,
+    ) -> Result<bool, &'static str> {
+        if first
+            .checked_add(count)
+            .is_none_or(|end| end > self.centers.len())
+            || !height.is_finite()
+        {
             return Err("invalid interval height range");
         }
-        Ok(count >= 2 && self.centers[first..first + count].windows(2).all(|pair| pair[1] - pair[0] <= 6.0 * height))
+        Ok(count >= 2
+            && self.centers[first..first + count]
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] <= 6.0 * height))
     }
 
     /// 同一不可变走廊内稳定按行中心排序并分段，所有成员仍保留且不缓存最终候选。
-    pub fn segments(&self, start: usize, end: usize, height: f64) -> Result<Vec<Vec<usize>>, &'static str> {
+    pub fn segments(
+        &self,
+        start: usize,
+        end: usize,
+        height: f64,
+    ) -> Result<Vec<Vec<usize>>, &'static str> {
         if start > end || end > self.boxes.len() || !height.is_finite() {
             return Err("invalid row segment range");
         }
         let mut ordered: Vec<_> = (start..end).collect();
-        ordered.sort_by(|a, b| self.row_centers[*a].partial_cmp(&self.row_centers[*b]).unwrap());
+        ordered.sort_by(|a, b| {
+            self.row_centers[*a]
+                .partial_cmp(&self.row_centers[*b])
+                .unwrap()
+        });
         let mut output: Vec<Vec<usize>> = Vec::new();
         for index in ordered {
             if output.last().is_none_or(|group| {
-                (self.boxes[index][1] - self.boxes[*group.last().unwrap()][3]).max(0.0) > 3.0 * height
+                (self.boxes[index][1] - self.boxes[*group.last().unwrap()][3]).max(0.0)
+                    > 3.0 * height
             }) {
                 output.push(vec![index]);
             } else {
@@ -106,7 +133,9 @@ impl RuleCandidates {
     ) -> Result<(Vec<Vec<usize>>, bool), &'static str> {
         if start > end
             || end > self.bands.len()
-            || first.checked_add(rule_count).is_none_or(|last| last > self.centers.len())
+            || first
+                .checked_add(rule_count)
+                .is_none_or(|last| last > self.centers.len())
             || !height.is_finite()
         {
             return Err("invalid rule candidate interval");
@@ -138,8 +167,16 @@ impl RuleCandidates {
     }
 
     /// 按首次出现顺序收集成员，并返回核心并集四个坐标的来源，保留 Python 坐标对象与负零。
-    pub fn core(&self, start: usize, end: usize, rules: &[[f64; 4]]) -> Result<(Vec<i64>, [usize; 4]), &'static str> {
-        if start >= end || end > self.boxes.len() || rules.is_empty() || rules.iter().flatten().any(|v| !v.is_finite())
+    pub fn core(
+        &self,
+        start: usize,
+        end: usize,
+        rules: &[[f64; 4]],
+    ) -> Result<(Vec<i64>, [usize; 4]), &'static str> {
+        if start >= end
+            || end > self.boxes.len()
+            || rules.is_empty()
+            || rules.iter().flatten().any(|v| !v.is_finite())
         {
             return Err("invalid rule candidate core");
         }
@@ -163,9 +200,16 @@ impl RuleCandidates {
                 }
             }
         }
-        let rows = self.geometry.union_indices(start, end).ok_or("empty candidate core")?;
+        let rows = self
+            .geometry
+            .union_indices(start, end)
+            .ok_or("empty candidate core")?;
         for axis in 0..4 {
-            if better(self.boxes[rows[axis]][axis], rules[sources[axis]][axis], axis) {
+            if better(
+                self.boxes[rows[axis]][axis],
+                rules[sources[axis]][axis],
+                axis,
+            ) {
                 sources[axis] = rules.len() + rows[axis];
             }
         }
@@ -192,7 +236,11 @@ pub fn repeated_fill_bands(boxes: &[[f64; 4]], rule: [f64; 4], em: f64) -> usize
         let center = (b[1] + b[3]) / 2.0;
         let overlap = 0.0_f64.max(b[2].min(rule[2]) - b[0].max(rule[0]));
         let shorter = width.min(rule[2] - rule[0]);
-        let ratio = if shorter > 0.0 { overlap / shorter } else { 0.0 };
+        let ratio = if shorter > 0.0 {
+            overlap / shorter
+        } else {
+            0.0
+        };
         if width < minimum_width
             || !(0.25 * em <= height && height <= 3.0 * em)
             || center < rule[1]

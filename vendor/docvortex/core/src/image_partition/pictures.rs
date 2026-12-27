@@ -75,7 +75,12 @@ fn supported_edges(rgb: &[u8], width: usize, region: &Component, background: &[u
     let mut total = [0usize; 4];
     for y in region.y0..region.y1 {
         for x in region.x0..region.x1 {
-            let edges = [x < region.x0 + 2, x + 2 >= region.x1, y < region.y0 + 2, y + 2 >= region.y1];
+            let edges = [
+                x < region.x0 + 2,
+                x + 2 >= region.x1,
+                y < region.y0 + 2,
+                y + 2 >= region.y1,
+            ];
             if !edges.iter().any(|&value| value) {
                 continue;
             }
@@ -105,7 +110,10 @@ fn graphic_evidence(
     let area = rw * rh;
     let canvas = rw * 5 >= width * 4 && rh * 5 >= height * 4;
     // 局部阈值会在矩形外形成光晕；允许少量外溢，但扣除边缘带后仍需有主体像素。
-    let inset = (width / 32).clamp(4, 24).min((rw - 1) / 3).min((rh - 1) / 3);
+    let inset = (width / 32)
+        .clamp(4, 24)
+        .min((rw - 1) / 3)
+        .min((rh - 1) / 3);
     let mut wide = 0usize;
     let mut wide_first = usize::MAX;
     let mut wide_last = 0usize;
@@ -117,13 +125,25 @@ fn graphic_evidence(
         *remaining_checks -= 1;
         let w = item.x1 - item.x0;
         let h = item.y1 - item.y0;
-        let overlap = item.x1.min(region.x1).saturating_sub(item.x0.max(region.x0))
-            * item.y1.min(region.y1).saturating_sub(item.y0.max(region.y0));
+        let overlap = item
+            .x1
+            .min(region.x1)
+            .saturating_sub(item.x0.max(region.x0))
+            * item
+                .y1
+                .min(region.y1)
+                .saturating_sub(item.y0.max(region.y0));
         if overlap * 5 < w * h * 4 {
             continue;
         }
-        let inner = item.x1.min(region.x1 - inset).saturating_sub(item.x0.max(region.x0 + inset))
-            * item.y1.min(region.y1 - inset).saturating_sub(item.y0.max(region.y0 + inset));
+        let inner = item
+            .x1
+            .min(region.x1 - inset)
+            .saturating_sub(item.x0.max(region.x0 + inset))
+            * item
+                .y1
+                .min(region.y1 - inset)
+                .saturating_sub(item.y0.max(region.y0 + inset));
         let interior_pixels = item.pixels.saturating_sub(w * h - inner);
         // 棋盘等周期纹理可能只留下稀疏连通轮廓；它必须明显离开至少一侧边框，
         // 且像素量超过普通矩形轮廓，不能靠一圈面板边缘获得图片资格。
@@ -131,7 +151,8 @@ fn graphic_evidence(
             || item.x1 + inset * 2 <= region.x1
             || item.y0 >= region.y0 + inset * 2
             || item.y1 + inset * 2 <= region.y1;
-        let complex_interior = !canvas && separated && item.pixels >= 4 * (w + h) && item.pixels * 64 >= w * h;
+        let complex_interior =
+            !canvas && separated && item.pixels >= 4 * (w + h) && item.pixels * 64 >= w * h;
         if w * 6 >= width
             && h * 8 >= width
             && (interior_pixels * 12 >= w * h || complex_interior)
@@ -183,10 +204,12 @@ pub(super) fn picture_regions(
             {
                 continue;
             }
-            if !result
-                .iter()
-                .any(|old| old.x0 == region.x0 && old.y0 == region.y0 && old.x1 == region.x1 && old.y1 == region.y1)
-            {
+            if !result.iter().any(|old| {
+                old.x0 == region.x0
+                    && old.y0 == region.y0
+                    && old.x1 == region.x1
+                    && old.y1 == region.y1
+            }) {
                 result.push(region);
             }
         }
@@ -241,12 +264,20 @@ mod tests {
     fn keeps_flat_part_with_graphic_subject() {
         for dark in [false, true] {
             let (rgb, components) = fixture(false, dark, false);
-            let regions =
-                picture_regions(&rgb, 240, 900, &components, 240 * 900, &backgrounds(&rgb, 240, 900)).unwrap();
+            let regions = picture_regions(
+                &rgb,
+                240,
+                900,
+                &components,
+                240 * 900,
+                &backgrounds(&rgb, 240, 900),
+            )
+            .unwrap();
             assert!(
-                regions
-                    .iter()
-                    .any(|region| region.x0 == 20 && region.x1 == 220 && region.y0 == 100 && region.y1 == 700),
+                regions.iter().any(|region| region.x0 == 20
+                    && region.x1 == 220
+                    && region.y0 == 100
+                    && region.y1 == 700),
                 "dark={dark}, backgrounds={:?}, regions={regions:?}, components={components:?}",
                 backgrounds(&rgb, 240, 900),
             );
@@ -259,12 +290,22 @@ mod tests {
         for dark in [false, true] {
             for framed in [false, true] {
                 let (rgb, components) = fixture(true, dark, framed);
-                let regions =
-                    picture_regions(&rgb, 240, 900, &components, 240 * 900, &backgrounds(&rgb, 240, 900)).unwrap();
+                let regions = picture_regions(
+                    &rgb,
+                    240,
+                    900,
+                    &components,
+                    240 * 900,
+                    &backgrounds(&rgb, 240, 900),
+                )
+                .unwrap();
                 assert!(
                     regions.is_empty(),
                     "dark={dark}, framed={framed}, regions={regions:?}, large={:?}",
-                    components.iter().filter(|item| item.x1 - item.x0 > 40).collect::<Vec<_>>()
+                    components
+                        .iter()
+                        .filter(|item| item.x1 - item.x0 > 40)
+                        .collect::<Vec<_>>()
                 );
             }
         }

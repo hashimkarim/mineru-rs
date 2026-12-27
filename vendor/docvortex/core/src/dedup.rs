@@ -60,14 +60,17 @@ pub fn mapping_runs(records: Vec<MappingRecord>) -> Option<Vec<(usize, usize)>> 
 
 /// 数值缺失、非有限或超出容差时不得作为相同位置的证据。
 fn close<const N: usize>(a: [f64; N], b: [f64; N], epsilon: f64) -> bool {
-    a.iter().zip(b).all(|(x, y)| x.is_finite() && y.is_finite() && (*x - y).abs() <= epsilon)
+    a.iter()
+        .zip(b)
+        .all(|(x, y)| x.is_finite() && y.is_finite() && (*x - y).abs() <= epsilon)
 }
 
 /// 计算覆盖较小矩形的比例，与 Python 的减法、乘除次序一致。
 fn overlap(a: Box4, b: Box4) -> f64 {
     let area = ((a[2] - a[0]) * (a[3] - a[1])).min((b[2] - b[0]) * (b[3] - b[1]));
     if area > 0.0 {
-        0.0_f64.max(a[2].min(b[2]) - a[0].max(b[0])) * 0.0_f64.max(a[3].min(b[3]) - a[1].max(b[1])) / area
+        0.0_f64.max(a[2].min(b[2]) - a[0].max(b[0])) * 0.0_f64.max(a[3].min(b[3]) - a[1].max(b[1]))
+            / area
     } else {
         0.0
     }
@@ -152,15 +155,24 @@ pub fn components(count: usize, pairs: &[Pair]) -> Vec<usize> {
 pub type EvidenceRecord = (Option<Box4>, f64, usize, usize, bool);
 /// 连续证据中间仅允许空白或两端字形的副本。
 fn endpoints(records: &[EvidenceRecord], roots: &[usize], start: usize, end: usize) -> bool {
-    end - start <= 128 && (start + 1..end).all(|i| records[i].4 || roots[i] == roots[start] || roots[i] == roots[end])
+    end - start <= 128
+        && (start + 1..end)
+            .all(|i| records[i].4 || roots[i] == roots[start] || roots[i] == roots[end])
 }
 
 /// 保留字典插入次序聚类平移证据，再以连续三字形、两种文本确认阴影。
-pub fn confirmed_offsets(records: Vec<EvidenceRecord>, pairs: Vec<Offset>, exact: Vec<Pair>) -> Vec<Pair> {
+pub fn confirmed_offsets(
+    records: Vec<EvidenceRecord>,
+    pairs: Vec<Offset>,
+    exact: Vec<Pair>,
+) -> Vec<Pair> {
     if pairs.is_empty() {
         return Vec::new();
     }
-    let all: Vec<_> = exact.into_iter().chain(pairs.iter().map(|p| (p.0, p.1))).collect();
+    let all: Vec<_> = exact
+        .into_iter()
+        .chain(pairs.iter().map(|p| (p.0, p.1)))
+        .collect();
     let roots = components(records.len(), &all);
     let mut bins: HashMap<(usize, u64, u64, u64), Vec<usize>> = HashMap::new();
     let mut key_order = Vec::new();
@@ -168,7 +180,12 @@ pub fn confirmed_offsets(records: Vec<EvidenceRecord>, pairs: Vec<Offset>, exact
     for p in pairs {
         let r = &records[p.0];
         let normal = r.1;
-        let key = (r.2, bucket(p.2 / 0.1), bucket(p.3 / 0.1), bucket(normal / 0.1));
+        let key = (
+            r.2,
+            bucket(p.2 / 0.1),
+            bucket(p.3 / 0.1),
+            bucket(normal / 0.1),
+        );
         let mut found = None;
         'search: for x in neighbors(key.1) {
             for y in neighbors(key.2) {
@@ -223,8 +240,10 @@ pub fn confirmed_offsets(records: Vec<EvidenceRecord>, pairs: Vec<Offset>, exact
                 runs.last_mut().unwrap().push(p);
             }
             for run in runs {
-                let unique_roots: std::collections::HashSet<_> = run.iter().map(|p| roots[p.0]).collect();
-                let unique_text: std::collections::HashSet<_> = run.iter().map(|p| records[p.0].3).collect();
+                let unique_roots: std::collections::HashSet<_> =
+                    run.iter().map(|p| roots[p.0]).collect();
+                let unique_text: std::collections::HashSet<_> =
+                    run.iter().map(|p| records[p.0].3).collect();
                 if unique_roots.len() >= 3 && unique_text.len() >= 2 {
                     confirmed.extend(run.into_iter().map(|p| (p.0, p.1)));
                 }
@@ -236,16 +255,32 @@ pub fn confirmed_offsets(records: Vec<EvidenceRecord>, pairs: Vec<Offset>, exact
 
 /// 用 Python 预计算的 sin/cos 投影，避免跨平台三角函数差异。
 pub fn project(b: Box4, co: f64, si: f64) -> Box4 {
-    let points =
-        [(b[0], b[1]), (b[0], b[3]), (b[2], b[1]), (b[2], b[3])].map(|(x, y)| (co * x + si * y, -si * x + co * y));
+    let points = [(b[0], b[1]), (b[0], b[3]), (b[2], b[1]), (b[2], b[3])]
+        .map(|(x, y)| (co * x + si * y, -si * x + co * y));
     let mut out = [points[0].0, points[0].1, points[0].0, points[0].1];
     for (x, y) in &points[1..] {
-        out = [out[0].min(*x), out[1].min(*y), out[2].max(*x), out[3].max(*y)];
+        out = [
+            out[0].min(*x),
+            out[1].min(*y),
+            out[2].max(*x),
+            out[3].max(*y),
+        ];
     }
     out
 }
 
-pub type HiddenRecord = (Option<Box4>, Option<Size>, usize, i8, bool, bool, f64, f64, f64, usize);
+pub type HiddenRecord = (
+    Option<Box4>,
+    Option<Size>,
+    usize,
+    i8,
+    bool,
+    bool,
+    f64,
+    f64,
+    f64,
+    usize,
+);
 
 /// 产生隐藏文本和可见文本的几何配对；Unicode 文本判据仍由 Python 执行。
 pub fn hidden_candidates(records: Vec<HiddenRecord>) -> Option<Vec<(Vec<usize>, Vec<usize>)>> {
@@ -260,7 +295,10 @@ pub fn hidden_candidates(records: Vec<HiddenRecord>) -> Option<Vec<(Vec<usize>, 
             continue;
         }
         if [0, 1, 2, 4, 5, 6].contains(&r.3) && r.4 {
-            let key = (bucket((b[0] + b[2]) / 2.0 / 32.0), bucket((b[1] + b[3]) / 2.0 / 32.0));
+            let key = (
+                bucket((b[0] + b[2]) / 2.0 / 32.0),
+                bucket((b[1] + b[3]) / 2.0 / 32.0),
+            );
             if !grid.contains_key(&key) {
                 key_order.push(key);
             }
@@ -295,7 +333,9 @@ pub fn hidden_candidates(records: Vec<HiddenRecord>) -> Option<Vec<(Vec<usize>, 
         let x1 = ((b[2] + margin) / 32.0).floor();
         let y0 = ((b[1] - margin) / 32.0).floor();
         let y1 = ((b[3] + margin) / 32.0).floor();
-        let keys: Vec<_> = if [x0, x1, y0, y1].iter().any(|v| v.abs() >= (1_u64 << 52) as f64)
+        let keys: Vec<_> = if [x0, x1, y0, y1]
+            .iter()
+            .any(|v| v.abs() >= (1_u64 << 52) as f64)
             || (x1 - x0 + 1.0) * (y1 - y0 + 1.0) > 4.0 * grid.len() as f64
         {
             key_order
@@ -308,7 +348,9 @@ pub fn hidden_candidates(records: Vec<HiddenRecord>) -> Option<Vec<(Vec<usize>, 
                 .collect()
         } else {
             ((x0 as i64)..=(x1 as i64))
-                .flat_map(|x| ((y0 as i64)..=(y1 as i64)).map(move |y| (bucket(x as f64), bucket(y as f64))))
+                .flat_map(|x| {
+                    ((y0 as i64)..=(y1 as i64)).map(move |y| (bucket(x as f64), bucket(y as f64)))
+                })
                 .collect()
         };
         let mut candidates = Vec::new();
@@ -336,9 +378,14 @@ pub fn hidden_candidates(records: Vec<HiddenRecord>) -> Option<Vec<(Vec<usize>, 
         candidates.sort_by(|a, b| {
             let x = project(records[*a].0.unwrap(), first.7, first.8)[0];
             let y = project(records[*b].0.unwrap(), first.7, first.8)[0];
-            x.partial_cmp(&y).unwrap().then(records[*a].9.cmp(&records[*b].9))
+            x.partial_cmp(&y)
+                .unwrap()
+                .then(records[*a].9.cmp(&records[*b].9))
         });
-        let projected: Vec<_> = candidates.iter().map(|i| project(records[*i].0.unwrap(), first.7, first.8)).collect();
+        let projected: Vec<_> = candidates
+            .iter()
+            .map(|i| project(records[*i].0.unwrap(), first.7, first.8))
+            .collect();
         let v = crate::geometry::union(&projected).unwrap();
         let axis = 0.0_f64.max(p[2].min(v[2]) - p[0].max(v[0]));
         let normal = 0.0_f64.max(p[3].min(v[3]) - p[1].max(v[1]));

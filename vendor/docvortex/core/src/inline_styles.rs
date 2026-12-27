@@ -71,16 +71,27 @@ fn candidate(mut line: Line, chars: &[Character], min_bold: usize) -> Option<Can
     if height <= 0.0 {
         return None;
     }
-    let body: Vec<_> =
-        visible.iter().map(|&i| chars[line.members[i]].bbox).filter(|b| b[3] - b[1] >= 0.8 * height).collect();
+    let body: Vec<_> = visible
+        .iter()
+        .map(|&i| chars[line.members[i]].bbox)
+        .filter(|b| b[3] - b[1] >= 0.8 * height)
+        .collect();
     if body.is_empty() {
         return None;
     }
     let center = median(body.iter().map(|b| (b[1] + b[3]) / 2.0).collect());
     let bottom = median(body.iter().map(|b| b[3]).collect());
-    let mut styles: Vec<u8> = line.members.iter().map(|&i| u8::from(chars[i].bold)).collect();
-    let comparable: Vec<_> =
-        line.members.iter().enumerate().filter_map(|(i, &m)| (!chars[m].fragment.is_empty()).then_some(i)).collect();
+    let mut styles: Vec<u8> = line
+        .members
+        .iter()
+        .map(|&i| u8::from(chars[i].bold))
+        .collect();
+    let comparable: Vec<_> = line
+        .members
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &m)| (!chars[m].fragment.is_empty()).then_some(i))
+        .collect();
     let mut start = 0;
     while start < comparable.len() {
         if styles[comparable[start]] & 1 == 0 {
@@ -91,12 +102,16 @@ fn candidate(mut line: Line, chars: &[Character], min_bold: usize) -> Option<Can
         while end < comparable.len() && styles[comparable[end]] & 1 != 0 {
             end += 1;
         }
-        let short =
-            comparable[start..end].iter().map(|&i| chars[line.members[i]].fragment.chars().count()).sum::<usize>()
-                < min_bold;
+        let short = comparable[start..end]
+            .iter()
+            .map(|&i| chars[line.members[i]].fragment.chars().count())
+            .sum::<usize>()
+            < min_bold;
         let marker = start == 0
             && end < comparable.len()
-            && comparable[start..end].iter().all(|&i| chars[line.members[i]].marker)
+            && comparable[start..end]
+                .iter()
+                .all(|&i| chars[line.members[i]].marker)
             && {
                 let a = comparable[end - 1];
                 let b = comparable[end];
@@ -113,7 +128,14 @@ fn candidate(mut line: Line, chars: &[Character], min_bold: usize) -> Option<Can
         }
         start = end;
     }
-    Some(Candidate { line, visible, height, center, bottom, styles })
+    Some(Candidate {
+        line,
+        visible,
+        height,
+        center,
+        bottom,
+        styles,
+    })
 }
 
 /// 保留目标距离、覆盖、端点和墨迹穿越的全部阈值，返回原字符半开区间。
@@ -148,21 +170,41 @@ fn drawing_match(
         return None;
     }
     if style == 1 {
-        let boxes: Vec<_> = hit.iter().map(|&i| chars[line.line.members[i]].tight.filter(|&b| valid(b))).collect();
-        if boxes.iter().all(Option::is_some) && !boxes.iter().flatten().any(|b| b[1] <= y && y <= b[3]) {
+        let boxes: Vec<_> = hit
+            .iter()
+            .map(|&i| chars[line.line.members[i]].tight.filter(|&b| valid(b)))
+            .collect();
+        if boxes.iter().all(Option::is_some)
+            && !boxes.iter().flatten().any(|b| b[1] <= y && y <= b[3])
+        {
             return None;
         }
     }
-    let left = hit.iter().map(|&i| chars[line.line.members[i]].bbox[0]).fold(f64::INFINITY, f64::min);
-    let right = hit.iter().map(|&i| chars[line.line.members[i]].bbox[2]).fold(f64::NEG_INFINITY, f64::max);
+    let left = hit
+        .iter()
+        .map(|&i| chars[line.line.members[i]].bbox[0])
+        .fold(f64::INFINITY, f64::min);
+    let right = hit
+        .iter()
+        .map(|&i| chars[line.line.members[i]].bbox[2])
+        .fold(f64::NEG_INFINITY, f64::max);
     if (right - left) / length < thresholds[4]
         || (b[0] - left).abs().min((b[2] - right).abs()) > thresholds[5] * line.height
     {
         return None;
     }
     let overlap = (line.line.bbox[2].min(b[2]) - line.line.bbox[0].max(b[0])).max(0.0)
-        / (line.line.bbox[2] - line.line.bbox[0]).min(length).max(0.01);
-    Some(Match { line: 0, style, start: *hit.first().unwrap(), end: hit.last().unwrap() + 1, distance, overlap })
+        / (line.line.bbox[2] - line.line.bbox[0])
+            .min(length)
+            .max(0.01);
+    Some(Match {
+        line: 0,
+        style,
+        start: *hit.first().unwrap(),
+        end: hit.last().unwrap() + 1,
+        distance,
+        overlap,
+    })
 }
 
 /// 先建立相同网格超集，再逐条绘图线选择同一最优目标；极端网格范围返回参考选择。
@@ -173,7 +215,10 @@ pub fn detect(
     thresholds: [f64; 8],
     min_bold: usize,
 ) -> Option<Vec<Payload>> {
-    let mut candidates: Vec<_> = lines.into_iter().filter_map(|line| candidate(line, chars, min_bold)).collect();
+    let mut candidates: Vec<_> = lines
+        .into_iter()
+        .filter_map(|line| candidate(line, chars, min_bold))
+        .collect();
     if candidates.is_empty() {
         return Some(Vec::new());
     }
@@ -185,7 +230,9 @@ pub fn detect(
             if (c.line.bbox[1] / grid).abs() > 1e15 {
                 return None;
             }
-            tops.entry((c.line.bbox[1] / grid).floor() as i64).or_default().push(i);
+            tops.entry((c.line.bbox[1] / grid).floor() as i64)
+                .or_default()
+                .push(i);
             for (style, target) in [c.bottom, c.center].into_iter().enumerate() {
                 let tolerance = thresholds[1 + style] * c.height;
                 let start = ((target - tolerance) / grid).floor();
@@ -207,7 +254,11 @@ pub fn detect(
                 return None;
             }
             let mut best: Option<Match> = None;
-            for &(i, style) in anchors.get(&((y / grid).floor() as i64)).into_iter().flatten() {
+            for &(i, style) in anchors
+                .get(&((y / grid).floor() as i64))
+                .into_iter()
+                .flatten()
+            {
                 let c = &candidates[i];
                 let Some(mut m) = drawing_match(c, chars, drawing, style, &thresholds) else {
                     continue;
@@ -236,8 +287,14 @@ pub fn detect(
                 }
                 m.line = i;
                 let key = (m.distance, -m.overlap, c.line.source, m.style);
-                if best.as_ref().is_none_or(|b| key < (b.distance, -b.overlap, candidates[b.line].line.source, b.style))
-                {
+                if best.as_ref().is_none_or(|b| {
+                    key < (
+                        b.distance,
+                        -b.overlap,
+                        candidates[b.line].line.source,
+                        b.style,
+                    )
+                }) {
                     best = Some(m);
                 }
             }

@@ -1,0 +1,139 @@
+//! How many processor cores the port uses, and work on several of them.
+
+pub mod memory;
+
+use std::collections::HashSet;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::available_parallelism;
+
+/// Memory that reading one page can take, in bytes.
+const PAGE_MEMORY: u64 = 1_500_000_000;
+
+/// The processor cores, without those that hyper-threading adds.
+pub fn physical() -> Option<usize> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("sysctl").args(["-n", "hw.physicalcpu"]).output().ok()?;
+        String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut cores = HashSet::new();
+        for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+            let topology = entry.path().join("topology");
+            let list = std::fs::read(topology.join("core_cpus_list"));
+            cores.extend(list.or_else(|_| std::fs::read(topology.join("thread_siblings_list"))));
+        }
+        Some(cores.len()).filter(|n| *n > 0)
+    }
+}
+
+/// The share of this process where several work at a time; 0 for all cores.
+static SHARE: AtomicUsize = AtomicUsize::new(0);
+
+/// Limits this process to a share of the cores.
+pub fn limit(cores: usize) {
+    SHARE.store(cores, Ordering::Relaxed);
+}
+
+/// The cores that reading pages may use: those the process may run on, fewer
+/// where memory was short when it began.
+pub fn allowed() -> usize {
+    let usable = available_parallelism().map_or(1, usize::from);
+    let cores = match SHARE.load(Ordering::Relaxed) {
+        0 => physical().map_or(usable, |p| p.min(usable)),
+        share => share.min(usable),
+    };
+    static MEMORY: OnceLock<u64> = OnceLock::new();
+    cores.min((MEMORY.get_or_init(memory::available) / PAGE_MEMORY) as usize).max(1)
+}
+
+/// The threads that [`each`] uses now.
+static BUSY: AtomicUsize = AtomicUsize::new(0);
+
+/// Threads that count as busy until this is dropped.
+struct Busy(usize);
+
+impl Busy {
+    /// This thread and up to `more` others, as far as cores are free.
+    fn take(cores: usize, more: usize) -> Busy {
+        let mut taken = 0;
+        let _ = BUSY.try_update(Ordering::Relaxed, Ordering::Relaxed, |busy| {
+            taken = 1 + cores.saturating_sub(busy + 1).min(more);
+            Some(busy + taken)
+        });
+        Busy(taken)
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.fetch_sub(self.0, Ordering::Relaxed);
+    }
+}
+
+/// `[f(0), f(1), ..., f(n - 1)]`, computed on several threads with at least
+/// `least` items for each. A thread first calls `start` for what `f` needs and
+/// threads cannot share; it is told how many cores there are for each thread.
+/// An error stops the work; the first one is returned.
+pub fn each<S, T: Send, E: Send>(
+    n: usize,
+    least: usize,
+    start: impl Fn(usize) -> Result<S, E> + Sync,
+    f: impl Fn(&S, usize) -> Result<T, E> + Sync,
+) -> Result<Vec<T>, E> {
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let cores = allowed();
+    let busy = Busy::take(cores, (n / least).max(1) - 1);
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        let own = match start((cores / busy.0).max(1)) {
+            Ok(own) => own,
+            Err(e) => return vec![(0, Err(e))],
+        };
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            if i >= n {
+                return done;
+            }
+            let out = f(&own, i);
+            if out.is_err() {
+                next.store(n, Ordering::Relaxed);
+            }
+            done.push((i, out));
+        }
+    };
+    let mut done = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..busy.0).map(|_| scope.spawn(work)).collect();
+        let mut done = work();
+        for other in others {
+            done.extend(other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        }
+        done
+    });
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_order() {
+        let out = each(1000, 1, |_| Ok::<_, ()>(2), |k, i| Ok(k * i));
+        assert_eq!(out, Ok((0..1000).map(|i| 2 * i).collect()));
+        assert_eq!(each(0, 1, |_| Ok::<_, ()>(()), |(), i| Ok(i)), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn returns_the_first_error() {
+        let out = each(100, 1, |_| Ok(()), |(), i| if i % 40 == 39 { Err(i) } else { Ok(i) });
+        assert_eq!(out, Err(39));
+        assert_eq!(each(3, 1, |_| Err::<(), _>("no"), |(), i| Ok(i)), Err("no"));
+    }
+}

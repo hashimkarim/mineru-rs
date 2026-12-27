@@ -43,7 +43,9 @@ pub fn unfilter_to_rgb(
         return Err("invalid PNG scanline length");
     }
     let palette = palette.unwrap_or_default();
-    if color_type == 3 && (palette.is_empty() || palette.len() > 768 || !palette.len().is_multiple_of(3)) {
+    if color_type == 3
+        && (palette.is_empty() || palette.len() > 768 || !palette.len().is_multiple_of(3))
+    {
         return Err("invalid PNG palette");
     }
     if let Some(t) = trns {
@@ -58,7 +60,9 @@ pub fn unfilter_to_rgb(
         }
     }
     let gray_key = trns.filter(|t| color_type == 0 && t[0] == 0).map(|t| t[1]);
-    let rgb_key = trns.filter(|t| color_type == 2 && t[0] == 0 && t[2] == 0 && t[4] == 0).map(|t| [t[1], t[3], t[5]]);
+    let rgb_key = trns
+        .filter(|t| color_type == 2 && t[0] == 0 && t[2] == 0 && t[4] == 0)
+        .map(|t| [t[1], t[3], t[5]]);
     let alpha = trns.unwrap_or_default();
     let capacity = (scanlines.len() / packet)
         .checked_mul(width)
@@ -100,7 +104,11 @@ pub fn unfilter_to_rgb(
             2 if rgb_key.is_none() => rgb.extend_from_slice(&row),
             2 => {
                 for p in row.as_chunks::<3>().0 {
-                    rgb.extend_from_slice(if Some(p) == rgb_key.as_ref() { &[255; 3] } else { p });
+                    rgb.extend_from_slice(if Some(p) == rgb_key.as_ref() {
+                        &[255; 3]
+                    } else {
+                        p
+                    });
                 }
             }
             0 => {
@@ -115,13 +123,19 @@ pub fn unfilter_to_rgb(
             }
             6 => {
                 for p in row.as_chunks::<4>().0 {
-                    rgb.extend_from_slice(&[matte(p[0], p[3]), matte(p[1], p[3]), matte(p[2], p[3])]);
+                    rgb.extend_from_slice(&[
+                        matte(p[0], p[3]),
+                        matte(p[1], p[3]),
+                        matte(p[2], p[3]),
+                    ]);
                 }
             }
             _ => {
                 for &index in &row {
                     let idx = usize::from(index);
-                    let p = palette.get(3 * idx..3 * idx + 3).ok_or("invalid PNG palette index")?;
+                    let p = palette
+                        .get(3 * idx..3 * idx + 3)
+                        .ok_or("invalid PNG palette index")?;
                     let a = alpha.get(idx).copied().unwrap_or(255);
                     rgb.extend_from_slice(&[matte(p[0], a), matte(p[1], a), matte(p[2], a)]);
                 }
@@ -138,30 +152,80 @@ mod tests {
     /// 五种滤波应跨批次恢复相同样本，且前一行保留透明合成前的值。
     #[test]
     fn filters_and_handoff() {
-        let rows = [[0, 11, 200, 17], [1, 12, 190, 68], [2, 2, 3, 4], [3, 0, 1, 2], [4, 1, 2, 3]];
+        let rows = [
+            [0, 11, 200, 17],
+            [1, 12, 190, 68],
+            [2, 2, 3, 4],
+            [3, 0, 1, 2],
+            [4, 1, 2, 3],
+        ];
         let mut prev = vec![0; 3];
         let mut expected = vec![];
-        for (scan, want) in rows.iter().zip([[11, 200, 17], [12, 202, 14], [14, 205, 18], [7, 107, 64], [8, 109, 67]]) {
+        for (scan, want) in rows.iter().zip([
+            [11, 200, 17],
+            [12, 202, 14],
+            [14, 205, 18],
+            [7, 107, 64],
+            [8, 109, 67],
+        ]) {
             let (rgb, last) = unfilter_to_rgb(scan, &prev, 3, 0, None, None).unwrap();
             assert_eq!(last, want);
             expected.extend(rgb);
             prev = last;
         }
-        assert_eq!(unfilter_to_rgb(&rows.concat(), &[0; 3], 3, 0, None, None).unwrap(), (expected, prev));
+        assert_eq!(
+            unfilter_to_rgb(&rows.concat(), &[0; 3], 3, 0, None, None).unwrap(),
+            (expected, prev)
+        );
     }
 
     /// 核验各种通道布局、透明键及不透明的缺省调色板项。
     #[test]
     fn colors_and_transparency() {
         for (kind, row, palette, trns, want) in [
-            (0, vec![0, 7, 8], None, Some(vec![0, 7]), vec![255, 255, 255, 8, 8, 8]),
-            (2, vec![0, 1, 2, 3, 1, 2, 4], None, Some(vec![0, 1, 0, 2, 0, 3]), vec![255, 255, 255, 1, 2, 4]),
-            (3, vec![0, 0, 1], Some(vec![0, 2, 4, 1, 2, 3]), Some(vec![128]), vec![127, 128, 129, 1, 2, 3]),
-            (4, vec![0, 0, 128, 7, 255], None, None, vec![127, 127, 127, 7, 7, 7]),
-            (6, vec![0, 0, 2, 4, 128, 3, 5, 7, 0], None, None, vec![127, 128, 129, 255, 255, 255]),
+            (
+                0,
+                vec![0, 7, 8],
+                None,
+                Some(vec![0, 7]),
+                vec![255, 255, 255, 8, 8, 8],
+            ),
+            (
+                2,
+                vec![0, 1, 2, 3, 1, 2, 4],
+                None,
+                Some(vec![0, 1, 0, 2, 0, 3]),
+                vec![255, 255, 255, 1, 2, 4],
+            ),
+            (
+                3,
+                vec![0, 0, 1],
+                Some(vec![0, 2, 4, 1, 2, 3]),
+                Some(vec![128]),
+                vec![127, 128, 129, 1, 2, 3],
+            ),
+            (
+                4,
+                vec![0, 0, 128, 7, 255],
+                None,
+                None,
+                vec![127, 127, 127, 7, 7, 7],
+            ),
+            (
+                6,
+                vec![0, 0, 2, 4, 128, 3, 5, 7, 0],
+                None,
+                None,
+                vec![127, 128, 129, 255, 255, 255],
+            ),
         ] {
             let prev = vec![0; row.len() - 1];
-            assert_eq!(unfilter_to_rgb(&row, &prev, 2, kind, palette.as_deref(), trns.as_deref()).unwrap().0, want);
+            assert_eq!(
+                unfilter_to_rgb(&row, &prev, 2, kind, palette.as_deref(), trns.as_deref())
+                    .unwrap()
+                    .0,
+                want
+            );
         }
     }
 

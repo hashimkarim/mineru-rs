@@ -120,12 +120,17 @@ pub fn group_text_lines(
                 text.ends_with('\n')
                     || text.ends_with('\x02')
                     || (span.rotation != line.rotation
-                        && (std::f64::consts::FRAC_PI_4..=3.0 * std::f64::consts::FRAC_PI_4).contains(&diff))
+                        && (std::f64::consts::FRAC_PI_4..=3.0 * std::f64::consts::FRAC_PI_4)
+                            .contains(&diff))
                     || span.bbox[1] > line.bbox[3]
             }
         };
         if split {
-            lines.push(TextLine { bbox: span.bbox, rotation: span.rotation, spans: vec![span] });
+            lines.push(TextLine {
+                bbox: span.bbox,
+                rotation: span.rotation,
+                spans: vec![span],
+            });
         } else {
             let line = lines.last_mut().unwrap();
             merge(&mut line.bbox, span.bbox);
@@ -140,7 +145,11 @@ pub fn group_text_lines(
 
 /// 在线性时间取得两个极值，保持同值时的首索引规则。
 fn extreme_two(values: impl Iterator<Item = f64>, maximum: bool) -> (f64, usize, f64) {
-    let initial = if maximum { f64::NEG_INFINITY } else { f64::INFINITY };
+    let initial = if maximum {
+        f64::NEG_INFINITY
+    } else {
+        f64::INFINITY
+    };
     let (mut first, mut at, mut second) = (initial, usize::MAX, initial);
     for (i, v) in values.enumerate() {
         let better = if maximum { v > first } else { v < first };
@@ -163,12 +172,32 @@ fn assign_scripts(line: &mut TextLine, threshold: f64, distance: f64, unicode: &
         return;
     }
     let heights: Vec<_> = line.spans.iter().map(|s| s.bbox[3] - s.bbox[1]).collect();
-    let above = extreme_two(line.spans.iter().zip(&heights).map(|(s, h)| s.bbox[1] - h * distance), true);
-    let below = extreme_two(line.spans.iter().zip(&heights).map(|(s, h)| s.bbox[3] + h * distance), false);
+    let above = extreme_two(
+        line.spans
+            .iter()
+            .zip(&heights)
+            .map(|(s, h)| s.bbox[1] - h * distance),
+        true,
+    );
+    let below = extreme_two(
+        line.spans
+            .iter()
+            .zip(&heights)
+            .map(|(s, h)| s.bbox[3] + h * distance),
+        false,
+    );
     for i in 0..n {
         let spans = &line.spans;
-        let first = i == 0 || spans[i - 1].text.trim_matches(|ch| unicode.is_space(ch)).is_empty();
-        let last = i == n - 1 || spans[i + 1].text.trim_matches(|ch| unicode.is_space(ch)).is_empty();
+        let first = i == 0
+            || spans[i - 1]
+                .text
+                .trim_matches(|ch| unicode.is_space(ch))
+                .is_empty();
+        let last = i == n - 1
+            || spans[i + 1]
+                .text
+                .trim_matches(|ch| unicode.is_space(ch))
+                .is_empty();
         let span = &spans[i];
         let height = heights[i];
         let full = height / line_height.max(1.0) <= threshold;
@@ -178,7 +207,8 @@ fn assign_scripts(line: &mut TextLine, threshold: f64, distance: f64, unicode: &
         let bottom = span.bbox[3];
         let text = span.text.trim_matches(|ch| unicode.is_space(ch));
         let count = text.chars().count();
-        let okay = (count == 1 || (!text.is_empty() && text.chars().all(|ch| unicode.flags(ch) & 2 != 0)))
+        let okay = (count == 1
+            || (!text.is_empty() && text.chars().all(|ch| unicode.flags(ch) & 2 != 0)))
             && ((!text.is_empty() && text.chars().all(|ch| unicode.flags(ch) & 1 != 0))
                 || (count == 1 && text.chars().all(|ch| unicode.flags(ch) & 4 != 0)));
         let super_flag = neighbor_full
@@ -191,7 +221,8 @@ fn assign_scripts(line: &mut TextLine, threshold: f64, distance: f64, unicode: &
             && full
             && okay
             && bottom > if i == below.1 { below.2 } else { below.0 }
-            && ((first || bottom > spans[i - 1].bbox[3]) || (last || bottom > spans[i + 1].bbox[3]));
+            && ((first || bottom > spans[i - 1].bbox[3])
+                || (last || bottom > spans[i + 1].bbox[3]));
         line.spans[i].superscript = super_flag;
         line.spans[i].subscript = sub_flag;
     }
@@ -245,7 +276,11 @@ fn angle_distance(a: f64, b: f64) -> f64 {
 }
 
 /// 用字符中心及中位字高识别仿斜体矩阵，不把真实斜排误判成正文。
-fn horizontal_baseline(spans: &[TextSpan], chars: &[TextChar], unicode: &UnicodeProperties) -> bool {
+fn horizontal_baseline(
+    spans: &[TextSpan],
+    chars: &[TextChar],
+    unicode: &UnicodeProperties,
+) -> bool {
     use crate::geometry;
     let mut boxes: Vec<_> = spans
         .iter()
@@ -276,8 +311,14 @@ fn horizontal_baseline(spans: &[TextSpan], chars: &[TextChar], unicode: &Unicode
     }
     let dy = (last[1] + last[3]) / 2.0 - (first[1] + first[3]) / 2.0;
     let angle = dy.atan2(baseline_width).to_degrees().abs();
-    let minimum = boxes.iter().map(|b| (b[1] + b[3]) / 2.0).fold(f64::INFINITY, f64::min);
-    let maximum = boxes.iter().map(|b| (b[1] + b[3]) / 2.0).fold(f64::NEG_INFINITY, f64::max);
+    let minimum = boxes
+        .iter()
+        .map(|b| (b[1] + b[3]) / 2.0)
+        .fold(f64::INFINITY, f64::min);
+    let maximum = boxes
+        .iter()
+        .map(|b| (b[1] + b[3]) / 2.0)
+        .fold(f64::NEG_INFINITY, f64::max);
     angle <= 2.0 && maximum - minimum <= 0.75 * median
 }
 
@@ -318,11 +359,20 @@ fn correct_negative_scale_angle(
         if bbox[0] >= bbox[2] || bbox[1] >= bbox[3] {
             continue;
         }
-        if !ch.font_size.is_some_and(|size| size.is_finite() && size < 0.0) {
+        if !ch
+            .font_size
+            .is_some_and(|size| size.is_finite() && size < 0.0)
+        {
             return visual;
         }
         let area = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]);
-        let previous = seen.entry((ch.text.as_str(), ch.signature_id, ch.font_size.unwrap().to_bits())).or_default();
+        let previous = seen
+            .entry((
+                ch.text.as_str(),
+                ch.signature_id,
+                ch.font_size.unwrap().to_bits(),
+            ))
+            .or_default();
         if previous.iter().any(|old| {
             let intersection = (bbox[2].min(old[2]) - bbox[0].max(old[0])).max(0.0)
                 * (bbox[3].min(old[3]) - bbox[1].max(old[1])).max(0.0);
@@ -335,7 +385,11 @@ fn correct_negative_scale_angle(
         previous.push(bbox);
         let (x, y) = ((bbox[0] + bbox[2]) / 2.0, (bbox[1] + bbox[3]) / 2.0);
         positions.push((x * axis_x + y * axis_y, -x * axis_y + y * axis_x));
-        heights.push(if axis_x != 0.0 { bbox[3] - bbox[1] } else { bbox[2] - bbox[0] });
+        heights.push(if axis_x != 0.0 {
+            bbox[3] - bbox[1]
+        } else {
+            bbox[2] - bbox[0]
+        });
     }
     if positions.len() < 2 {
         return visual;
@@ -345,11 +399,16 @@ fn correct_negative_scale_angle(
     let last = positions.last().unwrap();
     let (forward, sideways) = (last.0 - first.0, last.1 - first.1);
     let minimum = positions.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
-    let maximum = positions.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+    let maximum = positions
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max);
     if forward < 0.5 * median_height
         || sideways.atan2(forward).to_degrees().abs() > 2.0
         || maximum - minimum > 0.75 * median_height
-        || positions.windows(2).any(|pair| pair[1].0 < pair[0].0 - 0.1 * median_height)
+        || positions
+            .windows(2)
+            .any(|pair| pair[1].0 < pair[0].0 - 0.1 * median_height)
     {
         return visual;
     }
@@ -372,14 +431,18 @@ fn visual_angle(
             return Some((angle as i32, false));
         }
     }
-    if supported.iter().any(|&angle| angle_distance(0.0, angle) <= 0.1)
+    if supported
+        .iter()
+        .any(|&angle| angle_distance(0.0, angle) <= 0.1)
         && angle_distance(visual, 0.0) <= 30.0
         && horizontal_baseline(spans, chars, unicode)
     {
         return Some((0, false));
     }
-    let nearest =
-        supported.iter().copied().min_by(|a, b| angle_distance(visual, *a).total_cmp(&angle_distance(visual, *b)))?;
+    let nearest = supported
+        .iter()
+        .copied()
+        .min_by(|a, b| angle_distance(visual, *a).total_cmp(&angle_distance(visual, *b)))?;
     if angle_distance(visual, nearest) > 30.0 {
         return None;
     }
@@ -393,11 +456,16 @@ fn visual_angle(
     }
     let script = spans.iter().any(|s| s.superscript || s.subscript);
     let math = compact.chars().any(|ch| "=∑∫√±×÷".contains(ch));
-    let sizes: Vec<_> = spans.iter().filter_map(|s| chars[s.start].font_size).filter(|v| *v > 0.0).collect();
+    let sizes: Vec<_> = spans
+        .iter()
+        .filter_map(|s| chars[s.start].font_size)
+        .filter(|v| *v > 0.0)
+        .collect();
     let mixed = !sizes.is_empty()
         && sizes.iter().copied().fold(f64::NEG_INFINITY, f64::max)
             >= 1.35 * sizes.iter().copied().fold(f64::INFINITY, f64::min);
-    let identifier = compact.chars().count() <= 3 && compact.chars().all(|ch| unicode.flags(ch) & 1 != 0);
+    let identifier =
+        compact.chars().count() <= 3 && compact.chars().all(|ch| unicode.flags(ch) & 1 != 0);
     if script || math || mixed || identifier {
         Some((nearest as i32, true))
     } else {
@@ -424,7 +492,10 @@ pub fn prepare_visual_lines(
         let mut chunks = Vec::new();
         for (i, span) in line.spans.iter().enumerate() {
             let span_angle = angle_degrees(span.rotation);
-            let visible = span.text.chars().any(|ch| unicode.flags(ch) & 16 != 0 && !unicode.is_space(ch));
+            let visible = span
+                .text
+                .chars()
+                .any(|ch| unicode.flags(ch) & 16 != 0 && !unicode.is_space(ch));
             if i > start && visible && angle_distance(span_angle, angle) >= 44.9 {
                 chunks.push((start, i, angle));
                 start = i;
@@ -434,27 +505,44 @@ pub fn prepare_visual_lines(
         chunks.push((start, line.spans.len(), angle));
         for (start, end, angle) in chunks {
             let spans = &line.spans[start..end];
-            let Some((visual_angle, formula)) =
-                visual_angle(spans, angle.to_radians(), chars, unicode, page_rotation, supported)
-            else {
+            let Some((visual_angle, formula)) = visual_angle(
+                spans,
+                angle.to_radians(),
+                chars,
+                unicode,
+                page_rotation,
+                supported,
+            ) else {
                 continue;
             };
             let this_row = row_id;
             row_id += 1;
-            let span_boxes: Vec<_> = spans.iter().filter_map(|s| geometry::normalize(Some(s.bbox), false)).collect();
-            let Some(bbox) = geometry::clip(geometry::union(&span_boxes).or(Some(line.bbox)), size) else {
+            let span_boxes: Vec<_> = spans
+                .iter()
+                .filter_map(|s| geometry::normalize(Some(s.bbox), false))
+                .collect();
+            let Some(bbox) = geometry::clip(geometry::union(&span_boxes).or(Some(line.bbox)), size)
+            else {
                 continue;
             };
             let member_capacity = spans.iter().map(|s| s.end - s.start).sum();
             let mut indices = Vec::with_capacity(member_capacity);
             indices.extend(
-                spans.iter().flat_map(|s| s.start..s.end).filter(|&i| !matches!(chars[i].text.as_str(), "\r" | "\n")),
+                spans
+                    .iter()
+                    .flat_map(|s| s.start..s.end)
+                    .filter(|&i| !matches!(chars[i].text.as_str(), "\r" | "\n")),
             );
             let mut raw = Vec::with_capacity(indices.len());
             raw.extend(indices.iter().map(|&i| Some(chars[i].bbox)));
             let mut flags = Vec::with_capacity(indices.len());
-            flags.extend(indices.iter().map(|&i| glyph_flags(&chars[i].text, unicode)));
-            let ranges = geometry::visual_runs(raw, vec![None; indices.len()], flags, size, visual_angle);
+            flags.extend(
+                indices
+                    .iter()
+                    .map(|&i| glyph_flags(&chars[i].text, unicode)),
+            );
+            let ranges =
+                geometry::visual_runs(raw, vec![None; indices.len()], flags, size, visual_angle);
             if ranges.is_empty() {
                 output.push(VisualTextRun {
                     text: spans.iter().map(|s| s.text.as_str()).collect(),
@@ -515,8 +603,13 @@ pub fn prepare_visual_lines(
         let mut weights = Vec::with_capacity(run.indices.len());
         weights.extend(run.indices.iter().map(|&i| chars[i].font_weight));
         let local = geometry::rotate(run.bbox, size, run.angle);
-        run.typography =
-            crate::statistics::typography(boxes, font_ids, weights, families, 0.1_f64.max(local[3] - local[1]));
+        run.typography = crate::statistics::typography(
+            boxes,
+            font_ids,
+            weights,
+            families,
+            0.1_f64.max(local[3] - local[1]),
+        );
         run.typographic_scale = typographic_scale(&run.indices, chars);
     }
     output.retain(|run| !run.text.is_empty());
@@ -536,7 +629,12 @@ fn normalize_run_text(text: &str, unicode: &UnicodeProperties) -> String {
                 '\n'
             }
             '\u{85}' | '\u{2028}' | '\u{2029}' => '\n',
-            '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}' => ' ',
+            '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}' => ' ',
             '\u{200b}' | '\u{2060}' | '\u{feff}' => continue,
             _ => ch,
         };
@@ -547,7 +645,10 @@ fn normalize_run_text(text: &str, unicode: &UnicodeProperties) -> String {
     for (index, &original) in translated.iter().enumerate() {
         let mut ch = original;
         // 软断词的前后断言必须在删除控制字符、换行和软连字符之前计算。
-        if matches!(ch, '\u{2}' | '\u{ad}') && index > 0 && translated[index - 1].is_ascii_alphabetic() {
+        if matches!(ch, '\u{2}' | '\u{ad}')
+            && index > 0
+            && translated[index - 1].is_ascii_alphabetic()
+        {
             let mut after = index + 1;
             while after < translated.len() && matches!(translated[after], '\t' | ' ') {
                 after += 1;
@@ -573,14 +674,21 @@ fn normalize_run_text(text: &str, unicode: &UnicodeProperties) -> String {
         }
         normalized.push(ch);
     }
-    normalized.trim_matches(|ch| unicode.is_space(ch)).to_owned()
+    normalized
+        .trim_matches(|ch| unicode.is_space(ch))
+        .to_owned()
 }
 
 /// 基于规范化文本和原字符记录判断句尾，保留引用长度按记录切片的既有语义。
 fn sentence_terminal(run: &VisualTextRun, chars: &[TextChar], unicode: &UnicodeProperties) -> bool {
     let text = run.text.trim_end_matches(|ch| unicode.is_space(ch));
     let mut ending = text.chars().rev();
-    let last_body = ending.find(|&ch| !matches!(ch, ']' | ')' | '}' | '）' | '】' | '》' | '”' | '’' | '\'' | '"'));
+    let last_body = ending.find(|&ch| {
+        !matches!(
+            ch,
+            ']' | ')' | '}' | '）' | '】' | '》' | '”' | '’' | '\'' | '"'
+        )
+    });
     if last_body.is_some_and(|ch| matches!(ch, '.' | '!' | '?' | '。' | '！' | '？')) {
         return true;
     }
@@ -606,7 +714,11 @@ fn sentence_terminal(run: &VisualTextRun, chars: &[TextChar], unicode: &UnicodeP
         .iter()
         .filter_map(|&index| {
             let ch = &chars[index];
-            if ch.text.trim_matches(|value| unicode.is_space(value)).is_empty() {
+            if ch
+                .text
+                .trim_matches(|value| unicode.is_space(value))
+                .is_empty()
+            {
                 return None;
             }
             Some(ch.bbox[axis + 2] - ch.bbox[axis])
@@ -616,10 +728,16 @@ fn sentence_terminal(run: &VisualTextRun, chars: &[TextChar], unicode: &UnicodeP
         return false;
     }
     let cut = sizes.len() - references;
-    let body: Vec<_> = sizes[..cut].iter().copied().filter(|size| *size > 0.0).collect();
+    let body: Vec<_> = sizes[..cut]
+        .iter()
+        .copied()
+        .filter(|size| *size > 0.0)
+        .collect();
     if body.is_empty() {
         return false;
     }
     let limit = 0.8 * crate::median(body);
-    sizes[cut..].iter().all(|size| *size > 0.0 && *size <= limit)
+    sizes[cut..]
+        .iter()
+        .all(|size| *size > 0.0 && *size <= limit)
 }

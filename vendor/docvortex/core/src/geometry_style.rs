@@ -18,10 +18,17 @@ pub struct Style {
 }
 
 /// 只复用已有数值，不物化 Python 字符；保持首锚点高度、重复来源行和并列字体规则。
-pub fn prepare(samples: &[Sample], lines: &[Vec<usize>], runs: &[Run], metadata: &[Metadata]) -> Option<Style> {
+pub fn prepare(
+    samples: &[Sample],
+    lines: &[Vec<usize>],
+    runs: &[Run],
+    metadata: &[Metadata],
+) -> Option<Style> {
     if samples.len() != metadata.len()
         || metadata.iter().any(|m| !m.height.is_finite())
-        || samples.iter().any(|s| !(s.tight[3] - s.tight[1]).is_finite())
+        || samples
+            .iter()
+            .any(|s| !(s.tight[3] - s.tight[1]).is_finite())
     {
         return None;
     }
@@ -40,8 +47,17 @@ pub fn prepare(samples: &[Sample], lines: &[Vec<usize>], runs: &[Run], metadata:
         let mut count = 0usize;
         let mut pages = HashSet::new();
         for ((page, _), members) in &groups {
-            let fonts = members.iter().filter_map(|i| (samples[*i].size > 0.0).then_some(samples[*i].size)).collect();
-            let tight = quantile(members.iter().map(|i| samples[*i].tight[3] - samples[*i].tight[1]).collect(), 0.75);
+            let fonts = members
+                .iter()
+                .filter_map(|i| (samples[*i].size > 0.0).then_some(samples[*i].size))
+                .collect();
+            let tight = quantile(
+                members
+                    .iter()
+                    .map(|i| samples[*i].tight[3] - samples[*i].tight[1])
+                    .collect(),
+                0.75,
+            );
             let scale = median(fonts).max(tight);
             let height = metadata[members[0]].height;
             if scale >= 4.0 && height > 1.50 * scale && height > 1.80 * 0.1_f64.max(tight) {
@@ -78,10 +94,22 @@ pub fn prepare(samples: &[Sample], lines: &[Vec<usize>], runs: &[Run], metadata:
                     dominant = id;
                 }
             }
-            let members: Vec<_> =
-                line.iter().copied().filter(|i| samples[*i].anchor && samples[*i].run == dominant).collect();
-            let fonts = members.iter().filter_map(|i| (samples[*i].size > 0.0).then_some(samples[*i].size)).collect();
-            let tight = quantile(members.iter().map(|i| samples[*i].tight[3] - samples[*i].tight[1]).collect(), 0.75);
+            let members: Vec<_> = line
+                .iter()
+                .copied()
+                .filter(|i| samples[*i].anchor && samples[*i].run == dominant)
+                .collect();
+            let fonts = members
+                .iter()
+                .filter_map(|i| (samples[*i].size > 0.0).then_some(samples[*i].size))
+                .collect();
+            let tight = quantile(
+                members
+                    .iter()
+                    .map(|i| samples[*i].tight[3] - samples[*i].tight[1])
+                    .collect(),
+                0.75,
+            );
             let scale = median(fonts).max(tight).max(0.1);
             if scale >= 4.0 {
                 scales.push((line_index, scale));
@@ -101,7 +129,18 @@ pub struct Document {
     line_ids: HashMap<(i64, i64), usize>,
 }
 
-pub type Report = (usize, usize, usize, Option<f64>, Option<f64>, f64, f64, bool, bool, bool);
+pub type Report = (
+    usize,
+    usize,
+    usize,
+    Option<f64>,
+    Option<f64>,
+    f64,
+    f64,
+    bool,
+    bool,
+    bool,
+);
 pub type Result = (Vec<usize>, Vec<((i64, i64), f64)>, Vec<Report>);
 
 /// 完成锚点、run 和样式计算后的自有数据，布局分支仅在后续修复边界物化。
@@ -132,7 +171,11 @@ impl Document {
         for sample in records {
             self.lines[line].push(self.samples.len());
             self.samples.push(sample);
-            self.metadata.push(Metadata { page, source, height });
+            self.metadata.push(Metadata {
+                page,
+                source,
+                height,
+            });
         }
     }
 
@@ -142,7 +185,9 @@ impl Document {
             let heights = line
                 .iter()
                 .filter_map(|i| {
-                    self.samples[*i].anchor.then_some(self.samples[*i].tight[3] - self.samples[*i].tight[1])
+                    self.samples[*i]
+                        .anchor
+                        .then_some(self.samples[*i].tight[3] - self.samples[*i].tight[1])
                 })
                 .collect::<Vec<_>>();
             if heights.iter().any(|h| !h.is_finite()) {
@@ -151,7 +196,8 @@ impl Document {
             let q75 = quantile(heights, 0.75);
             for index in line {
                 let sample = &mut self.samples[*index];
-                sample.anchor = sample.anchor && q75 > 0.0 && sample.tight[3] - sample.tight[1] >= 0.38 * q75;
+                sample.anchor =
+                    sample.anchor && q75 > 0.0 && sample.tight[3] - sample.tight[1] >= 0.38 * q75;
             }
         }
         let mut runs = crate::geometry_runs::group(&self.samples, families)?;
@@ -185,9 +231,22 @@ impl Document {
 
     /// 样式分支只返回最终诊断，消费完成即释放全部字符数据。
     pub fn finish(self, families: Vec<usize>) -> Option<Result> {
-        let Prepared { runs, style, line_keys, .. } = self.prepare(&families, None)?;
+        let Prepared {
+            runs,
+            style,
+            line_keys,
+            ..
+        } = self.prepare(&families, None)?;
         let reports = reports(&runs, &style);
-        Some((style.inflated, style.scales.into_iter().map(|(i, v)| (line_keys[i], v)).collect(), reports))
+        Some((
+            style.inflated,
+            style
+                .scales
+                .into_iter()
+                .map(|(i, v)| (line_keys[i], v))
+                .collect(),
+            reports,
+        ))
     }
 }
 
@@ -203,8 +262,16 @@ pub fn reports(runs: &[Run], style: &Style) -> Vec<Report> {
             count,
             (count > 0).then(|| median(run.ratios.clone())),
             (count > 0).then(|| quantile(run.ratios.clone(), 0.9)),
-            if count > 0 { run.ratios.iter().filter(|v| **v > 1.35).count() as f64 / count as f64 } else { 0.0 },
-            if count > 0 { run.overlaps.iter().filter(|v| **v).count() as f64 / count as f64 } else { 0.0 },
+            if count > 0 {
+                run.ratios.iter().filter(|v| **v > 1.35).count() as f64 / count as f64
+            } else {
+                0.0
+            },
+            if count > 0 {
+                run.overlaps.iter().filter(|v| **v).count() as f64 / count as f64
+            } else {
+                0.0
+            },
             run.strong,
             run.sibling,
             inflated.contains(&id),

@@ -10,7 +10,9 @@ static LAST_STAGE_NS: Mutex<(u64, u64, u64)> = Mutex::new((0, 0, 0));
 
 /// 返回最近一次启用绘图线剖析后的对象读取、线段读取和几何计算纳秒数。
 pub fn stage_stats() -> (u64, u64, u64) {
-    *LAST_STAGE_NS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    *LAST_STAGE_NS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 type Segment = *mut c_void;
@@ -20,7 +22,8 @@ type GetFn = unsafe extern "system" fn(Object, c_int) -> Segment;
 type PointFn = unsafe extern "system" fn(Segment, *mut c_float, *mut c_float) -> c_int;
 type SegmentFlagFn = unsafe extern "system" fn(Segment) -> c_int;
 type DrawModeFn = unsafe extern "system" fn(Object, *mut c_int, *mut c_int) -> c_int;
-type StrokeColorFn = unsafe extern "system" fn(Object, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
+type StrokeColorFn =
+    unsafe extern "system" fn(Object, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
 type StrokeWidthFn = unsafe extern "system" fn(Object, *mut c_float) -> c_int;
 
 struct Api {
@@ -83,7 +86,12 @@ fn axis_line(
         return Some((
             (main_start, coordinate),
             (main_end, coordinate),
-            (main_start, 0.0_f64.max(coordinate - half_width), main_end, page_height.min(coordinate + half_width)),
+            (
+                main_start,
+                0.0_f64.max(coordinate - half_width),
+                main_end,
+                page_height.min(coordinate + half_width),
+            ),
             width,
             0,
         ));
@@ -103,7 +111,12 @@ fn axis_line(
         return Some((
             (coordinate, main_start),
             (coordinate, main_end),
-            (0.0_f64.max(coordinate - half_width), main_start, page_width.min(coordinate + half_width), main_end),
+            (
+                0.0_f64.max(coordinate - half_width),
+                main_start,
+                page_width.min(coordinate + half_width),
+                main_end,
+            ),
             width,
             1,
         ));
@@ -140,8 +153,14 @@ pub unsafe fn read_fast_lines(
     bbox: [f64; 4],
     rotation: i32,
 ) -> Result<Option<Vec<Line>>, ReadError> {
-    if addresses.len() != 19 || addresses.contains(&0) || handle == 0 || ![0, 90, 180, 270].contains(&rotation) {
-        return Err(ReadError::InvalidInput("invalid drawing line bridge arguments"));
+    if addresses.len() != 19
+        || addresses.contains(&0)
+        || handle == 0
+        || ![0, 90, 180, 270].contains(&rotation)
+    {
+        return Err(ReadError::InvalidInput(
+            "invalid drawing line bridge arguments",
+        ));
     }
     if !bbox.iter().all(|value| value.is_finite()) || bbox[2] <= bbox[0] || bbox[3] <= bbox[1] {
         return Ok(None);
@@ -159,7 +178,11 @@ pub unsafe fn read_fast_lines(
     let profile = std::env::var_os("DOCVORTEX_PROFILE_DRAWING_LINES").is_some();
     let object_started = Instant::now();
     let objects = objects::read_objects(addresses[..11].to_vec(), handle, 2, 15)?;
-    let object_ns = if profile { object_started.elapsed().as_nanos() as u64 } else { 0 };
+    let object_ns = if profile {
+        object_started.elapsed().as_nanos() as u64
+    } else {
+        0
+    };
     let path_started = Instant::now();
     let mut geometry_ns = 0_u64;
     let mut lines = Vec::new();
@@ -211,9 +234,15 @@ pub unsafe fn read_fast_lines(
                 subpath_start = Some(point);
             } else if let Some(previous) = current {
                 if segment_type == 0 {
-                    if let Some(line) =
-                        measured_axis_line(previous, point, width, bbox, rotation, profile, &mut geometry_ns)
-                    {
+                    if let Some(line) = measured_axis_line(
+                        previous,
+                        point,
+                        width,
+                        bbox,
+                        rotation,
+                        profile,
+                        &mut geometry_ns,
+                    ) {
                         lines.push(line);
                     }
                 }
@@ -225,9 +254,15 @@ pub unsafe fn read_fast_lines(
             if (api.closes)(segment) != 0 {
                 if let (Some(last), Some(first)) = (current, subpath_start) {
                     if last != first {
-                        if let Some(line) =
-                            measured_axis_line(last, first, width, bbox, rotation, profile, &mut geometry_ns)
-                        {
+                        if let Some(line) = measured_axis_line(
+                            last,
+                            first,
+                            width,
+                            bbox,
+                            rotation,
+                            profile,
+                            &mut geometry_ns,
+                        ) {
                             lines.push(line);
                         }
                     }
@@ -238,7 +273,10 @@ pub unsafe fn read_fast_lines(
     }
     if profile {
         let segment_ns = (path_started.elapsed().as_nanos() as u64).saturating_sub(geometry_ns);
-        *LAST_STAGE_NS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = (object_ns, segment_ns, geometry_ns);
+        *LAST_STAGE_NS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            (object_ns, segment_ns, geometry_ns);
     }
     Ok(Some(lines))
 }

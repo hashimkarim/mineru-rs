@@ -1,0 +1,10 @@
+[package]
+name = "imgops"
+description = "The OpenCV and Pillow image operations Marker's reference uses, with the same pixels out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libwebp-sys.workspace = true

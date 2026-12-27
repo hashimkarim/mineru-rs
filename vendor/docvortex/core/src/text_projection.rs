@@ -8,8 +8,8 @@ pub fn visible_tokens(content: &str) -> Vec<(usize, char, bool)> {
     let mut tokens = Vec::new();
     while cursor < chars.len() {
         if chars[cursor] == '\\' && chars.get(cursor + 1) == Some(&'(') {
-            if let Some(end) =
-                (cursor + 2..chars.len().saturating_sub(1)).find(|&i| chars[i] == '\\' && chars[i + 1] == ')')
+            if let Some(end) = (cursor + 2..chars.len().saturating_sub(1))
+                .find(|&i| chars[i] == '\\' && chars[i + 1] == ')')
             {
                 cursor = end + 2;
                 gap = true;

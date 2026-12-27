@@ -1,7 +1,12 @@
 //! 对独立位图字节执行裁剪、通道排列及直角旋转，不持有 PDFium 指针。
 
 /// 在连续灰度图上批量取最近邻字形，越界区域沿用 Pillow crop 的黑色填充。
-pub fn glyph_masks(data: &[u8], width: usize, height: usize, boxes: &[[i64; 4]]) -> Vec<Option<(Vec<u8>, f64)>> {
+pub fn glyph_masks(
+    data: &[u8],
+    width: usize,
+    height: usize,
+    boxes: &[[i64; 4]],
+) -> Vec<Option<(Vec<u8>, f64)>> {
     boxes
         .iter()
         .map(|b| {
@@ -51,7 +56,9 @@ fn blank_top_channels(data: &[u8], width: usize, height: usize, channels: usize)
     if width == 0 || height == 0 || width.saturating_mul(height) > 4_000_000 {
         return 0.0;
     }
-    let top = data.chunks_exact(width * channels).position(|row| row.iter().any(|v| *v < 250));
+    let top = data
+        .chunks_exact(width * channels)
+        .position(|row| row.iter().any(|v| *v < 250));
     let fraction = top.unwrap_or(0) as f64 / height as f64;
     if (0.03..=0.12).contains(&fraction) {
         fraction
@@ -91,8 +98,15 @@ pub fn crop_bgr(
         return Err("invalid crop angle");
     }
     let (w, h) = (x1 - x0, y1 - y0);
-    let (ow, oh) = if angle == 90 || angle == 270 { (h, w) } else { (w, h) };
-    let len = ow.checked_mul(oh).and_then(|n| n.checked_mul(3)).ok_or("crop size overflow")?;
+    let (ow, oh) = if angle == 90 || angle == 270 {
+        (h, w)
+    } else {
+        (w, h)
+    };
+    let len = ow
+        .checked_mul(oh)
+        .and_then(|n| n.checked_mul(3))
+        .ok_or("crop size overflow")?;
     let mut output = vec![0; len];
     if mode == "BGR" && angle == 0 {
         for y in 0..h {
@@ -125,7 +139,13 @@ pub fn crop_bgr(
 }
 
 /// 白边检查直接扫描独立位图行，忽略填充通道及行尾；含透明度的格式完整交回 Pillow 合成。
-pub fn blank_top_bitmap(data: &[u8], width: usize, height: usize, stride: usize, mode: &str) -> Option<f64> {
+pub fn blank_top_bitmap(
+    data: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    mode: &str,
+) -> Option<f64> {
     let (channels, colors) = match mode {
         "RGB" | "BGR" => (3usize, 3usize),
         "RGBX" | "BGRX" => (4, 3),
@@ -141,8 +161,16 @@ pub fn blank_top_bitmap(data: &[u8], width: usize, height: usize, stride: usize,
         return Some(0.0);
     }
     let top = (0..height).find(|&y| {
-        (0..width).any(|x| data[y * stride + x * channels..y * stride + x * channels + colors].iter().any(|&v| v < 250))
+        (0..width).any(|x| {
+            data[y * stride + x * channels..y * stride + x * channels + colors]
+                .iter()
+                .any(|&v| v < 250)
+        })
     });
     let fraction = top.unwrap_or(0) as f64 / height as f64;
-    Some(if (0.03..=0.12).contains(&fraction) { fraction } else { 0.0 })
+    Some(if (0.03..=0.12).contains(&fraction) {
+        fraction
+    } else {
+        0.0
+    })
 }

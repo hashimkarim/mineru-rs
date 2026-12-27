@@ -13,7 +13,11 @@ impl RowGeometry {
             return None;
         }
         let size = boxes.len().max(1).next_power_of_two();
-        let mut result = Self { boxes, size, tree: vec![[usize::MAX; 4]; size * 2] };
+        let mut result = Self {
+            boxes,
+            size,
+            tree: vec![[usize::MAX; 4]; size * 2],
+        };
         for i in 0..result.boxes.len() {
             result.tree[size + i] = [i; 4];
         }
@@ -77,7 +81,11 @@ impl RowGeometry {
         }
         while node < self.size {
             let left = self.tree[node * 2][3];
-            node = if left != usize::MAX && self.boxes[left][3] > bottom { node * 2 } else { node * 2 + 1 };
+            node = if left != usize::MAX && self.boxes[left][3] > bottom {
+                node * 2
+            } else {
+                node * 2 + 1
+            };
         }
         (node - self.size).min(self.boxes.len())
     }

@@ -12,9 +12,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let height: usize = args[3].parse()?;
     let (analysis, aw, ah, divisor) = analysis_image(&rgb, width, height, 8_000_000)?;
     let mut scanner = RunComponents::new(aw, 8_000_000, 250_000)?;
-    visit_foreground_rows(&analysis, aw, ah, (aw / 32).clamp(4, 24), 8, |_, row| scanner.push(row))?;
-    let components: Vec<[usize; 5]> =
-        scanner.finish().iter().map(|item| [item.x0, item.y0, item.x1, item.y1, item.pixels]).collect();
-    println!("{{\"analysis_size\":[{aw},{ah}],\"divisor\":{divisor},\"components\":{components:?}}}");
+    visit_foreground_rows(&analysis, aw, ah, (aw / 32).clamp(4, 24), 8, |_, row| {
+        scanner.push(row)
+    })?;
+    let components: Vec<[usize; 5]> = scanner
+        .finish()
+        .iter()
+        .map(|item| [item.x0, item.y0, item.x1, item.y1, item.pixels])
+        .collect();
+    println!(
+        "{{\"analysis_size\":[{aw},{ah}],\"divisor\":{divisor},\"components\":{components:?}}}"
+    );
     Ok(())
 }

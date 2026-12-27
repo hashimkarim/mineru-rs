@@ -9,12 +9,18 @@ pub struct ScanError {
 impl ScanError {
     /// 保留词法资源错误的分类和原始消息，绑定层不推断错误类型。
     fn resource(message: impl Into<String>) -> Self {
-        Self { resource_limit: true, message: message.into() }
+        Self {
+            resource_limit: true,
+            message: message.into(),
+        }
     }
 
     /// 保留二进制长度错误的格式分类，避免变成通用原生异常。
     fn malformed(message: impl Into<String>) -> Self {
-        Self { resource_limit: false, message: message.into() }
+        Self {
+            resource_limit: false,
+            message: message.into(),
+        }
     }
 }
 
@@ -45,7 +51,9 @@ pub fn group_spans(
         match value {
             b'{' => {
                 if starts.len() >= max_depth {
-                    return Err(ScanError::resource(format!("RTF group nesting exceeds max_group_depth={max_depth}")));
+                    return Err(ScanError::resource(format!(
+                        "RTF group nesting exceeds max_group_depth={max_depth}"
+                    )));
                 }
             }
             b'}' => {}
@@ -80,7 +88,9 @@ pub fn group_spans(
                     }
                     let digits = cursor - number_start;
                     if digits > 10 {
-                        return Err(ScanError::resource("RTF control parameter exceeds max_digits=10"));
+                        return Err(ScanError::resource(
+                            "RTF control parameter exceeds max_digits=10",
+                        ));
                     }
                     let parameter = if digits > 0 {
                         let mut number: i64 = 0;
@@ -91,7 +101,9 @@ pub fn group_spans(
                             number = -number;
                         }
                         if number < i64::from(i32::MIN) || number > i64::from(i32::MAX) {
-                            return Err(ScanError::resource("RTF control parameter exceeds signed 32-bit range"));
+                            return Err(ScanError::resource(
+                                "RTF control parameter exceeds signed 32-bit range",
+                            ));
                         }
                         Some(number)
                     } else {
@@ -104,7 +116,9 @@ pub fn group_spans(
                         let length = match parameter {
                             Some(value) if value >= 0 => value as usize,
                             _ => {
-                                return Err(ScanError::malformed("RTF bin control requires a non-negative length"));
+                                return Err(ScanError::malformed(
+                                    "RTF bin control requires a non-negative length",
+                                ));
                             }
                         };
                         let available = data.len() - cursor;
@@ -126,7 +140,9 @@ pub fn group_spans(
         }
         // 与生成器一致：单个 token 的词法错误先检查，随后才检查计数并交给组收集器。
         if token_count >= max_tokens {
-            return Err(ScanError::resource(format!("RTF token count exceeds max_tokens={max_tokens}")));
+            return Err(ScanError::resource(format!(
+                "RTF token count exceeds max_tokens={max_tokens}"
+            )));
         }
         token_count += 1;
         if value == b'{' {
@@ -151,15 +167,26 @@ mod tests {
     #[test]
     fn closing_order_and_root_recovery() {
         let data = b"}{{a{b}}{c}}{d}";
-        assert_eq!(group_spans(data, false, 100, 256).unwrap(), vec![(4, 7), (2, 8), (8, 11)]);
-        assert_eq!(group_spans(data, true, 100, 256).unwrap(), vec![(2, 8), (8, 11)]);
-        assert!(group_spans(b"{{unfinished", false, 100, 256).unwrap().is_empty());
+        assert_eq!(
+            group_spans(data, false, 100, 256).unwrap(),
+            vec![(4, 7), (2, 8), (8, 11)]
+        );
+        assert_eq!(
+            group_spans(data, true, 100, 256).unwrap(),
+            vec![(2, 8), (8, 11)]
+        );
+        assert!(group_spans(b"{{unfinished", false, 100, 256)
+            .unwrap()
+            .is_empty());
     }
 
     /// 二进制内容中的结构字符和伪控制参数不得进入词法扫描。
     #[test]
     fn binary_payload_is_opaque() {
-        assert_eq!(group_spans(br"{\BIN4 }{\x{ok}}", false, 100, 256).unwrap(), vec![(11, 15)]);
+        assert_eq!(
+            group_spans(br"{\BIN4 }{\x{ok}}", false, 100, 256).unwrap(),
+            vec![(11, 15)]
+        );
         assert!(group_spans(br"{\bin0 {ok}}", false, 100, 256).is_ok());
     }
 
@@ -167,15 +194,38 @@ mod tests {
     #[test]
     fn lexical_errors_precede_token_budget() {
         for (data, resource, message) in [
-            (br"\bin-1".as_slice(), false, "RTF bin control requires a non-negative length"),
-            (br"\bin3 a".as_slice(), false, "RTF bin payload is truncated: declared=3, available=1"),
-            (br"\x99999999999".as_slice(), true, "RTF control parameter exceeds max_digits=10"),
-            (br"\x2147483648".as_slice(), true, "RTF control parameter exceeds signed 32-bit range"),
-            (br"\x-2147483649".as_slice(), true, "RTF control parameter exceeds signed 32-bit range"),
+            (
+                br"\bin-1".as_slice(),
+                false,
+                "RTF bin control requires a non-negative length",
+            ),
+            (
+                br"\bin3 a".as_slice(),
+                false,
+                "RTF bin payload is truncated: declared=3, available=1",
+            ),
+            (
+                br"\x99999999999".as_slice(),
+                true,
+                "RTF control parameter exceeds max_digits=10",
+            ),
+            (
+                br"\x2147483648".as_slice(),
+                true,
+                "RTF control parameter exceeds signed 32-bit range",
+            ),
+            (
+                br"\x-2147483649".as_slice(),
+                true,
+                "RTF control parameter exceeds signed 32-bit range",
+            ),
         ] {
             assert_eq!(
                 group_spans(data, false, 0, 256).unwrap_err(),
-                ScanError { resource_limit: resource, message: message.into() }
+                ScanError {
+                    resource_limit: resource,
+                    message: message.into()
+                }
             );
         }
         assert!(group_spans(br"\x2147483647\y-2147483648", false, 2, 256).is_ok());
@@ -185,7 +235,10 @@ mod tests {
     #[test]
     fn exact_resource_limits() {
         assert!(group_spans(b"{{}}", false, 4, 2).is_ok());
-        assert_eq!(group_spans(b"{{}}", false, 3, 2).unwrap_err().message, "RTF token count exceeds max_tokens=3");
+        assert_eq!(
+            group_spans(b"{{}}", false, 3, 2).unwrap_err().message,
+            "RTF token count exceeds max_tokens=3"
+        );
         assert_eq!(
             group_spans(b"{{}}", false, 1, 1).unwrap_err().message,
             "RTF group nesting exceeds max_group_depth=1"

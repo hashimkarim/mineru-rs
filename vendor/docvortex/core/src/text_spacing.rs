@@ -38,7 +38,8 @@ pub fn generated_cjk_space(a: &Character, space: &Character, b: &Character) -> b
         || space.generated != Some(true)
         || a.index.checked_add(1) != Some(space.index)
         || space.index.checked_add(1) != Some(b.index)
-        || !((han(&a.text) && (han(&b.text) || punctuation(&b.text))) || (punctuation(&a.text) && han(&b.text)))
+        || !((han(&a.text) && (han(&b.text) || punctuation(&b.text)))
+            || (punctuation(&a.text) && han(&b.text)))
         || !a.writing_angle.is_finite()
         || !b.writing_angle.is_finite()
     {
@@ -47,7 +48,8 @@ pub fn generated_cjk_space(a: &Character, space: &Character, b: &Character) -> b
     let degrees = a.writing_angle.to_degrees().rem_euclid(360.0);
     let angle = ((degrees / 90.0).round_ties_even() as i32 * 90) % 360;
     if ((degrees - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() > 0.1
-        || ((b.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() > 0.1
+        || ((b.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs()
+            > 0.1
     {
         return false;
     }
@@ -67,7 +69,8 @@ pub fn generated_cjk_space(a: &Character, space: &Character, b: &Character) -> b
     let tolerance = 0.15 * ah.max(bh);
     if let (Some(ao), Some(bo)) = (a.origin, b.origin) {
         let axis = usize::from(angle != 90 && angle != 270);
-        ao.iter().chain(bo.iter()).all(|v| v.is_finite()) && (ao[axis] - bo[axis]).abs() <= tolerance
+        ao.iter().chain(bo.iter()).all(|v| v.is_finite())
+            && (ao[axis] - bo[axis]).abs() <= tolerance
     } else {
         (ab[3] - bb[3]).abs() <= tolerance
     }
@@ -87,15 +90,31 @@ pub fn ligature_expansion_space(chars: &[&Character], index: usize) -> bool {
         let text: String = glyph.iter().map(|ch| ch.text.as_str()).collect();
         if !matches!(
             text.as_str(),
-            "fi" | "fl" | "ff" | "ffi" | "ffl" | "ft" | "st" | "ﬁ" | "ﬂ" | "ﬀ" | "ﬃ" | "ﬄ" | "ﬅ" | "ﬆ"
+            "fi" | "fl"
+                | "ff"
+                | "ffi"
+                | "ffl"
+                | "ft"
+                | "st"
+                | "ﬁ"
+                | "ﬂ"
+                | "ﬀ"
+                | "ﬃ"
+                | "ﬄ"
+                | "ﬅ"
+                | "ﬆ"
         ) {
             continue;
         }
         let first = glyph[0];
         let records = &chars[index - count..=index + 1];
         if first.object.is_none()
-            || records.windows(2).any(|pair| pair[0].index.checked_add(1) != Some(pair[1].index))
-            || records.iter().any(|ch| ch.object != first.object || ch.font != first.font)
+            || records
+                .windows(2)
+                .any(|pair| pair[0].index.checked_add(1) != Some(pair[1].index))
+            || records
+                .iter()
+                .any(|ch| ch.object != first.object || ch.font != first.font)
         {
             continue;
         }
@@ -103,13 +122,23 @@ pub fn ligature_expansion_space(chars: &[&Character], index: usize) -> bool {
         let angle = ((degrees / 90.0).round_ties_even() as i32 * 90) % 360;
         if records.iter().any(|ch| {
             !ch.writing_angle.is_finite()
-                || ((ch.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() > 0.1
-                || ch.tight.is_none_or(|bbox| bbox.iter().any(|v| !v.is_finite()))
-                || ch.origin.is_none_or(|point| point.iter().any(|v| !v.is_finite()))
+                || ((ch.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0)
+                    - 180.0)
+                    .abs()
+                    > 0.1
+                || ch
+                    .tight
+                    .is_none_or(|bbox| bbox.iter().any(|v| !v.is_finite()))
+                || ch
+                    .origin
+                    .is_none_or(|point| point.iter().any(|v| !v.is_finite()))
         }) {
             continue;
         }
-        let boxes: Vec<_> = records.iter().map(|ch| local(ch.tight.unwrap(), angle)).collect();
+        let boxes: Vec<_> = records
+            .iter()
+            .map(|ch| local(ch.tight.unwrap(), angle))
+            .collect();
         let points: Vec<_> = records
             .iter()
             .map(|ch| {
@@ -132,7 +161,9 @@ pub fn ligature_expansion_space(chars: &[&Character], index: usize) -> bool {
         let gap = next[0] - bbox[2];
         if bbox[0] <= points[count][0]
             && points[count][0] < bbox[2]
-            && points[count..].iter().all(|p| (p[1] - points[0][1]).abs() <= 0.15 * height)
+            && points[count..]
+                .iter()
+                .all(|p| (p[1] - points[0][1]).abs() <= 0.15 * height)
             && gap >= -0.15 * height
             && gap <= 0.15 * height
             && (points[count + 1][0] - bbox[2]).abs() <= 0.15 * height
@@ -162,18 +193,34 @@ pub fn needs_space(
 ) -> bool {
     let a = &data.chars[first];
     let b = &data.chars[second];
-    if !ordinary(&a.text, letters) || !ordinary(&b.text, letters) || a.index.checked_add(1) != Some(b.index) {
+    if !ordinary(&a.text, letters)
+        || !ordinary(&b.text, letters)
+        || a.index.checked_add(1) != Some(b.index)
+    {
         return false;
     }
-    if a.text.chars().all(|c| c.is_ascii_digit() || decimals.contains(&c))
-        && b.text.chars().all(|c| c.is_ascii_digit() || decimals.contains(&c))
+    if a.text
+        .chars()
+        .all(|c| c.is_ascii_digit() || decimals.contains(&c))
+        && b.text
+            .chars()
+            .all(|c| c.is_ascii_digit() || decimals.contains(&c))
     {
         return false;
     }
     for font in [&data.fonts[a.font], &data.fonts[b.font]] {
         let name = font.name.to_lowercase();
         if font.flags & 1 != 0
-            || ["mono", "courier", "consolas", "menlo", "typewriter", "fixed"].iter().any(|hint| name.contains(hint))
+            || [
+                "mono",
+                "courier",
+                "consolas",
+                "menlo",
+                "typewriter",
+                "fixed",
+            ]
+            .iter()
+            .any(|hint| name.contains(hint))
         {
             return false;
         }
@@ -190,7 +237,8 @@ pub fn needs_space(
     let degrees = a.writing_angle.to_degrees().rem_euclid(360.0);
     let angle = ((degrees / 90.0).round_ties_even() as i32 * 90) % 360;
     if ((degrees - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() > 0.1
-        || ((b.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() > 0.1
+        || ((b.writing_angle.to_degrees() - angle as f64 + 180.0).rem_euclid(360.0) - 180.0).abs()
+            > 0.1
     {
         return false;
     }
@@ -215,7 +263,9 @@ pub fn needs_space(
     }
     if let (Some(ao), Some(bo)) = (a.origin, b.origin) {
         let axis = usize::from(angle != 90 && angle != 270);
-        if ao.iter().chain(bo.iter()).any(|v| !v.is_finite()) || (ao[axis] - bo[axis]).abs() > 0.15 * em {
+        if ao.iter().chain(bo.iter()).any(|v| !v.is_finite())
+            || (ao[axis] - bo[axis]).abs() > 0.15 * em
+        {
             return false;
         }
     } else if (ab[3] - bb[3]).abs() > 0.15 * em {
@@ -256,8 +306,11 @@ mod tests {
     #[test]
     fn ligature_internal_spaces_require_complete_evidence() {
         for angle in [0, 90, 180, 270] {
-            let mut chars: Vec<_> =
-                ["f", "i", " ", "n"].iter().enumerate().map(|(index, text)| character(text, index, angle)).collect();
+            let mut chars: Vec<_> = ["f", "i", " ", "n"]
+                .iter()
+                .enumerate()
+                .map(|(index, text)| character(text, index, angle))
+                .collect();
             for (index, ch) in chars.iter_mut().enumerate() {
                 let (bbox, origin) = match index {
                     2 => ([12.0, 19.99, 15.0, 20.0], [12.0, 20.0]),
@@ -265,17 +318,29 @@ mod tests {
                     _ => ([10.0, 10.0, 15.0, 20.0], [10.0, 20.0]),
                 };
                 ch.tight = Some(local(bbox, (360 - angle) % 360));
-                let p = local([origin[0], origin[1], origin[0], origin[1]], (360 - angle) % 360);
+                let p = local(
+                    [origin[0], origin[1], origin[0], origin[1]],
+                    (360 - angle) % 360,
+                );
                 ch.origin = Some([p[0], p[1]]);
                 ch.object = Some(1);
                 ch.generated = Some(false);
             }
-            assert!(ligature_expansion_space(&chars.iter().collect::<Vec<_>>(), 2));
+            assert!(ligature_expansion_space(
+                &chars.iter().collect::<Vec<_>>(),
+                2
+            ));
             chars[0].object = Some(2);
-            assert!(!ligature_expansion_space(&chars.iter().collect::<Vec<_>>(), 2));
+            assert!(!ligature_expansion_space(
+                &chars.iter().collect::<Vec<_>>(),
+                2
+            ));
             chars[0].object = Some(1);
             chars[3].tight = Some(local([18.0, 10.0, 23.0, 20.0], (360 - angle) % 360));
-            assert!(!ligature_expansion_space(&chars.iter().collect::<Vec<_>>(), 2));
+            assert!(!ligature_expansion_space(
+                &chars.iter().collect::<Vec<_>>(),
+                2
+            ));
         }
     }
 

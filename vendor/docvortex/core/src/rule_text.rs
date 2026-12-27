@@ -1,10 +1,24 @@
 //! 新增文字规则的批量几何；文字、字体等价关系与正则由 Python 预先计算。
 
 /// 框、字号、水平、非空字体、字体组、短数字、混合正文、长正文、目录条目、候选资格。
-pub type NoiseLine = ([f64; 4], f64, bool, bool, usize, bool, bool, bool, bool, bool);
+pub type NoiseLine = (
+    [f64; 4],
+    f64,
+    bool,
+    bool,
+    usize,
+    bool,
+    bool,
+    bool,
+    bool,
+    bool,
+);
 
 /// 依照原始行序逐个判断数字，返回原有顺序的参考行；目录参考行保留稳定纵向排序。
-pub fn numeric_noise_candidates(lines: &[NoiseLine], visual: &[[f64; 4]]) -> Vec<(usize, Vec<usize>)> {
+pub fn numeric_noise_candidates(
+    lines: &[NoiseLine],
+    visual: &[[f64; 4]],
+) -> Vec<(usize, Vec<usize>)> {
     let mut groups = std::collections::HashMap::<usize, Vec<usize>>::new();
     for (i, line) in lines.iter().enumerate() {
         groups.entry(line.4).or_default().push(i);
@@ -25,7 +39,12 @@ pub fn numeric_noise_candidates(lines: &[NoiseLine], visual: &[[f64; 4]]) -> Vec
             })
         });
         if gutter {
-            let refs: Vec<_> = lines.iter().enumerate().filter(|(_, p)| p.4 != font && p.6).map(|(j, _)| j).collect();
+            let refs: Vec<_> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.4 != font && p.6)
+                .map(|(j, _)| j)
+                .collect();
             if refs.len() >= 3 {
                 result.push((i, refs));
                 continue;
@@ -55,7 +74,12 @@ pub fn numeric_noise_candidates(lines: &[NoiseLine], visual: &[[f64; 4]]) -> Vec
             let mut union = lines[prose[0]].0;
             for &j in &prose[1..] {
                 let b = lines[j].0;
-                union = [union[0].min(b[0]), union[1].min(b[1]), union[2].max(b[2]), union[3].max(b[3])];
+                union = [
+                    union[0].min(b[0]),
+                    union[1].min(b[1]),
+                    union[2].max(b[2]),
+                    union[3].max(b[3]),
+                ];
             }
             let area = (bbox[2] - bbox[0]).max(0.0) * (bbox[3] - bbox[1]).max(0.0);
             let overlap = (bbox[2].min(union[2]) - bbox[0].max(union[0])).max(0.0)
@@ -69,19 +93,36 @@ pub fn numeric_noise_candidates(lines: &[NoiseLine], visual: &[[f64; 4]]) -> Vec
             .iter()
             .enumerate()
             .filter(|(_, p)| {
-                p.2 && p.3 && p.4 != font && height <= 0.5 * p.1 && p.8 && p.0[0] <= bbox[0] && bbox[2] <= p.0[2]
+                p.2 && p.3
+                    && p.4 != font
+                    && height <= 0.5 * p.1
+                    && p.8
+                    && p.0[0] <= bbox[0]
+                    && bbox[2] <= p.0[2]
             })
             .map(|(j, _)| j)
             .collect();
         if entries.len() >= 3 {
-            let em = entries.iter().map(|&j| lines[j].1).reduce(|a, b| if b < a { b } else { a }).unwrap();
+            let em = entries
+                .iter()
+                .map(|&j| lines[j].1)
+                .reduce(|a, b| if b < a { b } else { a })
+                .unwrap();
             entries.sort_by(|&a, &b| lines[a].0[1].partial_cmp(&lines[b].0[1]).unwrap());
-            let left_max = entries.iter().map(|&j| lines[j].0[0]).reduce(|a, b| if b > a { b } else { a }).unwrap();
-            let left_min = entries.iter().map(|&j| lines[j].0[0]).reduce(|a, b| if b < a { b } else { a }).unwrap();
+            let left_max = entries
+                .iter()
+                .map(|&j| lines[j].0[0])
+                .reduce(|a, b| if b > a { b } else { a })
+                .unwrap();
+            let left_min = entries
+                .iter()
+                .map(|&j| lines[j].0[0])
+                .reduce(|a, b| if b < a { b } else { a })
+                .unwrap();
             if left_max - left_min <= 0.3 * em
-                && entries
-                    .windows(2)
-                    .any(|p| lines[p[0]].0[3] + 0.1 * em <= bbox[1] && bbox[3] <= lines[p[1]].0[1] - 0.1 * em)
+                && entries.windows(2).any(|p| {
+                    lines[p[0]].0[3] + 0.1 * em <= bbox[1] && bbox[3] <= lines[p[1]].0[1] - 0.1 * em
+                })
             {
                 result.push((i, entries));
             }
@@ -94,7 +135,13 @@ pub fn numeric_noise_candidates(lines: &[NoiseLine], visual: &[[f64; 4]]) -> Vec
 pub type FormulaLine = ([f64; 4], [f64; 4], f64, i64, i64);
 
 /// 判断两条独立公式带的几何相邻，保持长公式基线屏障及既有容差。
-fn detached_formula_connected(a: &[f64; 4], b: &[f64; 4], operator_a: bool, operator_b: bool, em: f64) -> bool {
+fn detached_formula_connected(
+    a: &[f64; 4],
+    b: &[f64; 4],
+    operator_a: bool,
+    operator_b: bool,
+    em: f64,
+) -> bool {
     if a[2] - a[0] > 3.0 * em
         && b[2] - b[0] > 3.0 * em
         && operator_a
@@ -107,13 +154,26 @@ fn detached_formula_connected(a: &[f64; 4], b: &[f64; 4], operator_a: bool, oper
     let ygap = (a[1] - b[3]).max(b[1] - a[3]).max(0.0);
     let shorter_x = (a[2] - a[0]).min(b[2] - b[0]);
     let shorter_y = (a[3] - a[1]).min(b[3] - b[1]);
-    let xoverlap = if shorter_x > 0.0 { (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) / shorter_x } else { 0.0 };
-    let yoverlap = if shorter_y > 0.0 { (a[3].min(b[3]) - a[1].max(b[1])).max(0.0) / shorter_y } else { 0.0 };
+    let xoverlap = if shorter_x > 0.0 {
+        (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) / shorter_x
+    } else {
+        0.0
+    };
+    let yoverlap = if shorter_y > 0.0 {
+        (a[3].min(b[3]) - a[1].max(b[1])).max(0.0) / shorter_y
+    } else {
+        0.0
+    };
     ygap <= 0.85 * em && xoverlap > 0.1 || xgap <= 2.0 * em && yoverlap >= 0.2
 }
 
 /// 流式扫描当前未认领候选，以最小种子和升序邻接返回单个分量，不构造平方邻接表。
-pub fn detached_formula_component(boxes: &[[f64; 4]], operators: &[bool], em: f64, available: &[usize]) -> Vec<usize> {
+pub fn detached_formula_component(
+    boxes: &[[f64; 4]],
+    operators: &[bool],
+    em: f64,
+    available: &[usize],
+) -> Vec<usize> {
     let Some(seed) = available.iter().copied().min() else {
         return Vec::new();
     };
@@ -127,7 +187,13 @@ pub fn detached_formula_component(boxes: &[[f64; 4]], operators: &[bool], em: f6
     while let Some(current) = frontier.pop() {
         for index in 0..boxes.len() {
             if pending[index]
-                && detached_formula_connected(&boxes[current], &boxes[index], operators[current], operators[index], em)
+                && detached_formula_connected(
+                    &boxes[current],
+                    &boxes[index],
+                    operators[current],
+                    operators[index],
+                    em,
+                )
             {
                 pending[index] = false;
                 component.push(index);
@@ -145,32 +211,53 @@ fn formula_connected(a: &FormulaLine, b: &FormulaLine, tables: &[[f64; 4]]) -> b
     }
     let ac = ((a.1[0] + a.1[2]) / 2.0, (a.1[1] + a.1[3]) / 2.0);
     let bc = ((b.1[0] + b.1[2]) / 2.0, (b.1[1] + b.1[3]) / 2.0);
-    let connector = [ac.0.min(bc.0) - 0.1, ac.1.min(bc.1) - 0.1, ac.0.max(bc.0) + 0.1, ac.1.max(bc.1) + 0.1];
-    if tables.iter().any(|t| connector[0] < t[2] && t[0] < connector[2] && connector[1] < t[3] && t[1] < connector[3]) {
+    let connector = [
+        ac.0.min(bc.0) - 0.1,
+        ac.1.min(bc.1) - 0.1,
+        ac.0.max(bc.0) + 0.1,
+        ac.1.max(bc.1) + 0.1,
+    ];
+    if tables.iter().any(|t| {
+        connector[0] < t[2] && t[0] < connector[2] && connector[1] < t[3] && t[1] < connector[3]
+    }) {
         return false;
     }
     let height = a.2.max(b.2);
     let vshort = (a.0[3] - a.0[1]).min(b.0[3] - b.0[1]);
-    let vo = if vshort > 0.0 { (a.0[3].min(b.0[3]) - a.0[1].max(b.0[1])).max(0.0) / vshort } else { 0.0 };
+    let vo = if vshort > 0.0 {
+        (a.0[3].min(b.0[3]) - a.0[1].max(b.0[1])).max(0.0) / vshort
+    } else {
+        0.0
+    };
     let vg = (a.0[1] - b.0[3]).max(b.0[1] - a.0[3]).max(0.0);
     if vo < 0.2 && vg > 0.6 * height {
         return false;
     }
     let hshort = (a.0[2] - a.0[0]).min(b.0[2] - b.0[0]);
-    let ho = if hshort > 0.0 { (a.0[2].min(b.0[2]) - a.0[0].max(b.0[0])).max(0.0) / hshort } else { 0.0 };
+    let ho = if hshort > 0.0 {
+        (a.0[2].min(b.0[2]) - a.0[0].max(b.0[0])).max(0.0) / hshort
+    } else {
+        0.0
+    };
     let hg = (a.0[0] - b.0[2]).max(b.0[0] - a.0[2]).max(0.0);
     ho > 0.0 || hg <= 1.5 * height
 }
 
 /// 逐次扫描候选并立即追加成员，严格保留 Python 的种子、遍历顺序与重复源索引语义。
-pub fn grow_formula_component(lines: &[FormulaLine], seed_count: usize, tables: &[[f64; 4]]) -> Vec<usize> {
+pub fn grow_formula_component(
+    lines: &[FormulaLine],
+    seed_count: usize,
+    tables: &[[f64; 4]],
+) -> Vec<usize> {
     let mut members: Vec<_> = (0..seed_count.min(lines.len())).collect();
     let mut sources: std::collections::HashSet<_> = members.iter().map(|&i| lines[i].4).collect();
     loop {
         let before = members.len();
         for i in seed_count..lines.len() {
             if !sources.contains(&lines[i].4)
-                && members.iter().any(|&j| formula_connected(&lines[j], &lines[i], tables))
+                && members
+                    .iter()
+                    .any(|&j| formula_connected(&lines[j], &lines[i], tables))
             {
                 members.push(i);
                 sources.insert(lines[i].4);
@@ -184,7 +271,18 @@ pub fn grow_formula_component(lines: &[FormulaLine], seed_count: usize, tables: 
 }
 
 /// 局部框、canonical 尺度、字体组、覆盖率、字重、基线、恢复簇、视觉行号、源索引和初始栏。
-pub type TailLine = ([f64; 4], f64, Option<usize>, f64, Option<f64>, Option<f64>, bool, Option<i64>, i64, usize);
+pub type TailLine = (
+    [f64; 4],
+    f64,
+    Option<usize>,
+    f64,
+    Option<f64>,
+    Option<f64>,
+    bool,
+    Option<i64>,
+    i64,
+    usize,
+);
 
 /// 保留字体、字重、基线净空与视觉行差的短尾接纳条件。
 fn tail_accepts(a: &TailLine, b: &TailLine, lane: (f64, f64), median: f64) -> bool {
@@ -205,7 +303,11 @@ fn tail_accepts(a: &TailLine, b: &TailLine, lane: (f64, f64), median: f64) -> bo
     {
         return false;
     }
-    let mut gap = if a.6 { (b.0[1] - a.0[3]).max(-0.25 * a.1) } else { b.0[1] - (a.0[1] + a.1) };
+    let mut gap = if a.6 {
+        (b.0[1] - a.0[3]).max(-0.25 * a.1)
+    } else {
+        b.0[1] - (a.0[1] + a.1)
+    };
     if let (Some(x), Some(y)) = (a.5, b.5) {
         if y > x {
             let pitch = y - x;
@@ -227,7 +329,11 @@ fn tail_accepts(a: &TailLine, b: &TailLine, lane: (f64, f64), median: f64) -> bo
 }
 
 /// 严格较小顶边才更新前序证据；同高行批量结算后再更新，平局按源索引保持稳定。
-pub fn short_tail_destinations(lines: &[TailLine], lanes: &[(f64, f64)], median: f64) -> Vec<(usize, usize)> {
+pub fn short_tail_destinations(
+    lines: &[TailLine],
+    lanes: &[(f64, f64)],
+    median: f64,
+) -> Vec<(usize, usize)> {
     let mut order: Vec<_> = (0..lines.len()).collect();
     order.sort_by(|&a, &b| {
         lines[a].0[1]
@@ -249,10 +355,16 @@ pub fn short_tail_destinations(lines: &[TailLine], lanes: &[(f64, f64)], median:
             let matches: Vec<_> = previous
                 .iter()
                 .enumerate()
-                .filter(|(lane, p)| p.is_some_and(|j| tail_accepts(&lines[j], &lines[i], lanes[*lane], median)))
+                .filter(|(lane, p)| {
+                    p.is_some_and(|j| tail_accepts(&lines[j], &lines[i], lanes[*lane], median))
+                })
                 .map(|(lane, _)| lane)
                 .collect();
-            let target = if matches.len() == 1 { matches[0] } else { lines[i].9 };
+            let target = if matches.len() == 1 {
+                matches[0]
+            } else {
+                lines[i].9
+            };
             if target != lines[i].9 {
                 moves.push((i, target));
             }
@@ -262,7 +374,8 @@ pub fn short_tail_destinations(lines: &[TailLine], lanes: &[(f64, f64)], median:
             let newer = previous[target].is_none_or(|j| {
                 lines[i].0[1] > lines[j].0[1]
                     || lines[i].0[1] == lines[j].0[1]
-                        && (lines[i].0[0] > lines[j].0[0] || lines[i].0[0] == lines[j].0[0] && lines[i].8 < lines[j].8)
+                        && (lines[i].0[0] > lines[j].0[0]
+                            || lines[i].0[0] == lines[j].0[0] && lines[i].8 < lines[j].8)
             });
             if newer {
                 previous[target] = Some(i);
@@ -298,14 +411,25 @@ pub fn fragment_row_groups<E>(
     let mut prepared = Vec::new();
     for group in seeds {
         let center = mean(&group)?;
-        let left = group.iter().map(|&i| items[i].1).reduce(|a, b| if b < a { b } else { a }).unwrap();
+        let left = group
+            .iter()
+            .map(|&i| items[i].1)
+            .reduce(|a, b| if b < a { b } else { a })
+            .unwrap();
         prepared.push((group, center, left));
     }
-    prepared.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap().then_with(|| a.2.partial_cmp(&b.2).unwrap()));
+    prepared.sort_by(|a, b| {
+        a.1.partial_cmp(&b.1)
+            .unwrap()
+            .then_with(|| a.2.partial_cmp(&b.2).unwrap())
+    });
     let mut groups = Vec::<Vec<usize>>::new();
     let mut centers = Vec::<f64>::new();
     for (seed, center, _) in prepared {
-        if let Some(target) = centers.iter().position(|&other| (center - other).abs() <= tolerance) {
+        if let Some(target) = centers
+            .iter()
+            .position(|&other| (center - other).abs() <= tolerance)
+        {
             groups[target].extend(seed);
             centers[target] = mean(&groups[target])?;
         } else {
@@ -345,53 +469,59 @@ pub fn prose_rule_conflicts(
                 {
                     continue;
                 }
-                let evidence = geometry.entry((grid_index, em.to_bits())).or_insert_with(|| {
-                    let mut verticals: Vec<_> = rules
-                        .iter()
-                        .filter(|(b, vertical)| {
-                            let x = (b[0] + b[2]) / 2.0;
-                            *vertical
-                                && core[0] - 0.5 * em <= x
-                                && x <= core[2] + 0.5 * em
-                                && b[1] <= core[1] + 0.5 * em
-                                && b[3] >= core[3] - 0.5 * em
-                        })
-                        .map(|(b, _)| (b[0] + b[2]) / 2.0)
-                        .collect();
-                    verticals.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                    let mut tracks = Vec::new();
-                    for x in verticals {
-                        if tracks.last().is_none_or(|&last| x - last > 0.3 * em) {
-                            tracks.push(x);
-                        }
-                    }
-                    if tracks.len() < 3
-                        || ![core[1], core[3]].into_iter().all(|y| {
-                            rules.iter().any(|(b, vertical)| {
-                                !*vertical
-                                    && overlap_ratio(b, core, 0) >= 0.9
-                                    && ((b[1] + b[3]) / 2.0 - y).abs() <= 0.5 * em
-                            })
-                        })
-                    {
-                        return None;
-                    }
-                    Some(
-                        lines
+                let evidence = geometry
+                    .entry((grid_index, em.to_bits()))
+                    .or_insert_with(|| {
+                        let mut verticals: Vec<_> = rules
                             .iter()
-                            .filter(|(b, _, eligible)| {
-                                *eligible && b[2] - b[0] >= 0.65 * width && overlap_ratio(b, core, 0) >= 0.9
+                            .filter(|(b, vertical)| {
+                                let x = (b[0] + b[2]) / 2.0;
+                                *vertical
+                                    && core[0] - 0.5 * em <= x
+                                    && x <= core[2] + 0.5 * em
+                                    && b[1] <= core[1] + 0.5 * em
+                                    && b[3] >= core[3] - 0.5 * em
                             })
-                            .map(|(b, source, _)| (*source, (b[1] + b[3]) / 2.0))
-                            .collect(),
-                    )
-                });
+                            .map(|(b, _)| (b[0] + b[2]) / 2.0)
+                            .collect();
+                        verticals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                        let mut tracks = Vec::new();
+                        for x in verticals {
+                            if tracks.last().is_none_or(|&last| x - last > 0.3 * em) {
+                                tracks.push(x);
+                            }
+                        }
+                        if tracks.len() < 3
+                            || ![core[1], core[3]].into_iter().all(|y| {
+                                rules.iter().any(|(b, vertical)| {
+                                    !*vertical
+                                        && overlap_ratio(b, core, 0) >= 0.9
+                                        && ((b[1] + b[3]) / 2.0 - y).abs() <= 0.5 * em
+                                })
+                            })
+                        {
+                            return None;
+                        }
+                        Some(
+                            lines
+                                .iter()
+                                .filter(|(b, _, eligible)| {
+                                    *eligible
+                                        && b[2] - b[0] >= 0.65 * width
+                                        && overlap_ratio(b, core, 0) >= 0.9
+                                })
+                                .map(|(b, source, _)| (*source, (b[1] + b[3]) / 2.0))
+                                .collect(),
+                        )
+                    });
                 let Some(prose) = evidence else {
                     continue;
                 };
                 let mut centers: Vec<_> = prose
                     .iter()
-                    .filter(|(source, y)| members.contains(source) && first + 0.5 * em < *y && *y < core[1] - em)
+                    .filter(|(source, y)| {
+                        members.contains(source) && first + 0.5 * em < *y && *y < core[1] - em
+                    })
                     .map(|(_, y)| *y)
                     .collect();
                 centers.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -442,10 +572,16 @@ pub fn prose_rule_eligible(drafts: &[ProseRuleDraft], grids: &[[f64; 4]]) -> Vec
 pub type LaneGeometry = ([f64; 4], f64, bool, bool);
 
 /// 左边缘已排序，逐步中位数只需读取完整当前组的中间元素，保留原贪心聚类顺序。
-pub fn supported_lane_intervals(lines: &[LaneGeometry], width: f64, median: f64) -> Vec<(f64, f64, usize)> {
+pub fn supported_lane_intervals(
+    lines: &[LaneGeometry],
+    width: f64,
+    median: f64,
+) -> Vec<(f64, f64, usize)> {
     let tolerance = 3.0f64.max(0.75 * median);
     let mut regular: Vec<_> = (0..lines.len())
-        .filter(|&i| lines[i].2 && lines[i].0[2] - lines[i].0[0] >= (4.0 * lines[i].1).max(0.15 * width))
+        .filter(|&i| {
+            lines[i].2 && lines[i].0[2] - lines[i].0[0] >= (4.0 * lines[i].1).max(0.15 * width)
+        })
         .collect();
     regular.sort_by(|&a, &b| lines[a].0[0].partial_cmp(&lines[b].0[0]).unwrap());
     let mut clusters = Vec::<Vec<usize>>::new();
@@ -484,9 +620,21 @@ pub fn supported_lane_intervals(lines: &[LaneGeometry], width: f64, median: f64)
         }
     }
     if filtered.is_empty() && !lines.is_empty() {
-        let source: Vec<_> = if regular.is_empty() { (0..lines.len()).collect() } else { regular };
-        let left = source.iter().map(|&i| lines[i].0[0]).reduce(|a, b| if b < a { b } else { a }).unwrap();
-        let right = source.iter().map(|&i| lines[i].0[2]).reduce(|a, b| if b > a { b } else { a }).unwrap();
+        let source: Vec<_> = if regular.is_empty() {
+            (0..lines.len()).collect()
+        } else {
+            regular
+        };
+        let left = source
+            .iter()
+            .map(|&i| lines[i].0[0])
+            .reduce(|a, b| if b < a { b } else { a })
+            .unwrap();
+        let right = source
+            .iter()
+            .map(|&i| lines[i].0[2])
+            .reduce(|a, b| if b > a { b } else { a })
+            .unwrap();
         filtered.push((left, right, source.len()));
     }
     filtered
@@ -506,7 +654,9 @@ pub fn lane_assignments(
         .map(|line| {
             let bbox = line.0;
             if nested.is_some_and(|(top, bottom)| {
-                line.3 || !((top <= (bbox[1] + bbox[3]) / 2.0) && ((bbox[1] + bbox[3]) / 2.0 <= bottom))
+                line.3
+                    || !((top <= (bbox[1] + bbox[3]) / 2.0)
+                        && ((bbox[1] + bbox[3]) / 2.0 <= bottom))
             }) {
                 return Some(lanes.len());
             }
@@ -526,12 +676,20 @@ pub fn lane_assignments(
             }
             let position = ordered.iter().position(|&i| i == best).unwrap();
             let fit = !(position > 0 && bbox[0] < lanes[ordered[position - 1]].1 - tolerance
-                || position + 1 < ordered.len() && bbox[2] > lanes[ordered[position + 1]].0 - 0.25 * tolerance)
+                || position + 1 < ordered.len()
+                    && bbox[2] > lanes[ordered[position + 1]].0 - 0.25 * tolerance)
                 && lanes[best].0 - tolerance <= (bbox[0] + bbox[2]) / 2.0
-                && (bbox[0] + bbox[2]) / 2.0 <= lanes[best].1 + tolerance.max(bbox[2] - lanes[best].1);
+                && (bbox[0] + bbox[2]) / 2.0
+                    <= lanes[best].1 + tolerance.max(bbox[2] - lanes[best].1);
             if second >= 0.2 && !fit {
                 None
-            } else if fit || if nested.is_some() { first >= 0.5 } else { lanes.len() == 1 } {
+            } else if fit
+                || if nested.is_some() {
+                    first >= 0.5
+                } else {
+                    lanes.len() == 1
+                }
+            {
                 Some(best)
             } else {
                 None
@@ -562,7 +720,8 @@ pub fn fraction_members(chars: &[([f64; 4], bool)], rules: &[[f64; 4]], scale: f
             }
             let overlap = 0.0f64.max(b[2].min(rule[2]) - b[0].max(rule[0]));
             if !(overlap > 0.0
-                || rule[0] - 0.25 * scale <= (b[0] + b[2]) / 2.0 && (b[0] + b[2]) / 2.0 <= rule[2] + 0.25 * scale)
+                || rule[0] - 0.25 * scale <= (b[0] + b[2]) / 2.0
+                    && (b[0] + b[2]) / 2.0 <= rule[2] + 0.25 * scale)
             {
                 continue;
             }
@@ -579,5 +738,9 @@ pub fn fraction_members(chars: &[([f64; 4], bool)], rules: &[[f64; 4]], scale: f
             }
         }
     }
-    members.into_iter().enumerate().filter_map(|(i, v)| v.then_some(i)).collect()
+    members
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, v)| v.then_some(i))
+        .collect()
 }

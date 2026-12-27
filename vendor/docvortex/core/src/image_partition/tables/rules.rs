@@ -67,7 +67,8 @@ impl Raster<'_> {
         let transition = |p: &Color, paper: &Color| {
             contrast(p, paper) > 6
                 && (0..3).all(|i| {
-                    (color[i].min(paper[i]).saturating_sub(4)..=color[i].max(paper[i]).saturating_add(4))
+                    (color[i].min(paper[i]).saturating_sub(4)
+                        ..=color[i].max(paper[i]).saturating_add(4))
                         .contains(&p[i])
                 })
         };
@@ -79,7 +80,11 @@ impl Raster<'_> {
                 right += 1;
             }
         }
-        Ok((left > 0 && right < w).then_some(Rule { rows: y..y + 1, sides: left..right, color }))
+        Ok((left > 0 && right < w).then_some(Rule {
+            rows: y..y + 1,
+            sides: left..right,
+            color,
+        }))
     }
 
     /// 禁区使用半开坐标，横线自身及用于支撑它的行带都不能穿过禁区。
@@ -89,7 +94,12 @@ impl Raster<'_> {
     }
 
     /// 横线外侧的逐行净空可容纳浅色纸边，但不能越过跨行单元格的竖框或文字。
-    fn clear_rule(&self, x: &Range<usize>, rows: Range<usize>, budget: &mut usize) -> Result<bool, String> {
+    fn clear_rule(
+        &self,
+        x: &Range<usize>,
+        rows: Range<usize>,
+        budget: &mut usize,
+    ) -> Result<bool, String> {
         if rows.len() > self.thickness || !self.unprotected(&rows) {
             return Ok(false);
         }
@@ -97,9 +107,15 @@ impl Raster<'_> {
         for y in rows.start - self.guard..rows.end + self.guard {
             let row = self.row(y);
             charge(budget, (x.start + self.width - x.end) * 3)?;
-            for (margin, bg) in [(0..x.start, base[0]), (x.end..self.width, base[self.width - 1])] {
+            for (margin, bg) in [
+                (0..x.start, base[0]),
+                (x.end..self.width, base[self.width - 1]),
+            ] {
                 let slice = &row[margin.clone()];
-                if slice.iter().zip(&base[margin]).any(|(p, q)| contrast(p, &bg) > 10 || contrast(p, q) > 10)
+                if slice
+                    .iter()
+                    .zip(&base[margin])
+                    .any(|(p, q)| contrast(p, &bg) > 10 || contrast(p, q) > 10)
                     || slice.windows(2).any(|p| contrast(&p[0], &p[1]) > 10)
                 {
                     return Ok(false);
@@ -126,7 +142,9 @@ impl Raster<'_> {
             // 两侧都必须有更接近背景的邻点，避免把色块的一侧或整片阴影视作竖线。
             let refs = [x.saturating_sub(reach), (x + reach).min(self.width - 1)].map(|i| &seed[i]);
             let is_stroke = |p: &Color| {
-                refs.iter().all(|bg| contrast(p, bg) > 10 && contrast(p, &a.color) < contrast(bg, &a.color))
+                refs.iter().all(|bg| {
+                    contrast(p, bg) > 10 && contrast(p, &a.color) < contrast(bg, &a.color)
+                })
             };
             if !is_stroke(point) {
                 continue;
@@ -153,7 +171,9 @@ impl Raster<'_> {
                 }
             }
         }
-        columns.retain(|r| r.len() <= reach && seed[r.clone()].iter().any(|p| contrast(p, &a.color) <= 24));
+        columns.retain(|r| {
+            r.len() <= reach && seed[r.clone()].iter().any(|p| contrast(p, &a.color) <= 24)
+        });
         Ok(columns)
     }
 
@@ -188,7 +208,11 @@ impl Raster<'_> {
                     && contrast(&row[x], &rule.color) < contrast(&reference[x], &rule.color)
                 {
                     charge(budget, r - l)?;
-                    transitions += usize::from(row[l + inset..r - inset].iter().all(|p| contrast(p, &row[x]) <= 12));
+                    transitions += usize::from(
+                        row[l + inset..r - inset]
+                            .iter()
+                            .all(|p| contrast(p, &row[x]) <= 12),
+                    );
                 }
             }
             // 只有部分单元格出现整行过渡时，边界顶端不齐，整条线不可切。
@@ -202,8 +226,12 @@ impl Raster<'_> {
                 let left = columns[0].start.saturating_sub(1).max(rule.sides.start);
                 let right = (columns.last().unwrap().end + 1).min(rule.sides.end);
                 charge(budget, left - rule.sides.start + rule.sides.end - right)?;
-                if row[rule.sides.start..left].iter().any(|p| contrast(p, &row[0]) > 10)
-                    || row[right..rule.sides.end].iter().any(|p| contrast(p, &row[self.width - 1]) > 10)
+                if row[rule.sides.start..left]
+                    .iter()
+                    .any(|p| contrast(p, &row[0]) > 10)
+                    || row[right..rule.sides.end]
+                        .iter()
+                        .any(|p| contrast(p, &row[self.width - 1]) > 10)
                 {
                     return Ok(Side::Unclear);
                 }
@@ -219,7 +247,11 @@ impl Raster<'_> {
                     return Ok(Side::Touching);
                 }
                 if row[l..r].iter().any(|p| contrast(p, bg) > tolerance) {
-                    return Ok(if offset == 0 && !transition { Side::Touching } else { Side::Unclear });
+                    return Ok(if offset == 0 && !transition {
+                        Side::Touching
+                    } else {
+                        Side::Unclear
+                    });
                 }
             }
             if transition {
@@ -228,7 +260,11 @@ impl Raster<'_> {
                 break;
             }
         }
-        Ok(Side::Clear(if above { rule.rows.start - fringe } else { rule.rows.end + fringe }))
+        Ok(Side::Clear(if above {
+            rule.rows.start - fringe
+        } else {
+            rule.rows.end + fringe
+        }))
     }
 }
 
@@ -245,18 +281,27 @@ fn has_text(image: &Raster, rules: &[Rule], budget: &mut usize) -> Result<bool, 
     let first = &rules[0];
     let end = rules.last().unwrap().rows.start;
     let mut occupied = vec![false; rules.len() - 1];
-    charge(budget, image.components.len().saturating_mul(rules.len().ilog2() as usize + 1))?;
+    charge(
+        budget,
+        image
+            .components
+            .len()
+            .saturating_mul(rules.len().ilog2() as usize + 1),
+    )?;
     for item in image.components {
         let (l, r) = (item.x0 * divisor, item.x1 * divisor);
         let (top, bottom) = (item.y0 * divisor, item.y1 * divisor);
-        if r <= first.sides.start || l >= first.sides.end || bottom <= first.rows.end || top >= end {
+        if r <= first.sides.start || l >= first.sides.end || bottom <= first.rows.end || top >= end
+        {
             continue;
         }
         let i = rules.partition_point(|rule| rule.rows.end <= top);
         let (w, h) = (item.x1 - item.x0, item.y1 - item.y0);
         if i == 0 || i >= rules.len() || bottom > rules[i].rows.start {
             // 分析像素可能同时包含横框和相邻行；贴框的大组件由原图框线检查负责。
-            if (w > aw / 8 || h > aw / 12) && (l > first.sides.start + divisor || r + divisor < first.sides.end) {
+            if (w > aw / 8 || h > aw / 12)
+                && (l > first.sides.start + divisor || r + divisor < first.sides.end)
+            {
                 return Ok(false);
             }
             continue;

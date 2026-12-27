@@ -68,7 +68,14 @@ mod tests {
         ];
         let result = count(&records, 2, &[(65, 90)], &HashSet::new(), (0, 100));
         assert_eq!(
-            (result.null, result.replacement, result.control, result.private, result.map_error, result.non_generated),
+            (
+                result.null,
+                result.replacement,
+                result.control,
+                result.private,
+                result.map_error,
+                result.non_generated
+            ),
             (1, 1, 1, 1, 2, 4)
         );
         assert_eq!(result.fonts, vec![(3, 2, 0), (2, 2, 1)]);
