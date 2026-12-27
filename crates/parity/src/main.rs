@@ -9,6 +9,7 @@ mod marginals;
 mod materialize;
 mod merge;
 mod page;
+mod paragraphs;
 mod recover;
 mod tables;
 mod titles;
@@ -29,6 +30,7 @@ fn main() {
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
             "formulas" => formulas::lines(&path),
+            "paragraphs" => paragraphs::lines(&path),
             "titles" => titles::lines(&path),
             "early" => early::lines(&path),
             "marginals" => marginals::lines(&path),

@@ -59,28 +59,30 @@ fn prepared(source: &mut Source) -> Page {
     }
 }
 
+/// The steps that look at all pages.
+pub const DOCUMENT: [fn(&mut [Page]); 9] = [
+    marginals::classify_repeated_images,
+    marginals::classify_repeated,
+    marginals::classify_split_rows,
+    marginals::classify_compound_header,
+    marginals::classify_ruled_headers,
+    marginals::classify_ruled_footers,
+    marginals::classify_beyond_page_numbers,
+    marginals::classify_below_footnotes,
+    marginals::classify_first_footer,
+];
+
 fn classify(sources: &mut [Source], body: f64) -> Value {
     let mut pages: Vec<Page> = sources.iter_mut().map(prepared).collect();
     let mut kinds = Kinds(of_pages(&pages));
     pages.iter_mut().for_each(footnotes::classify_page);
     let page = kinds.changes(of_pages(&pages));
     let notes: Vec<_> = pages.iter().map(|p| p.footnotes.clone()).collect();
-    let steps: [fn(&mut [Page]); 9] = [
-        marginals::classify_repeated_images,
-        marginals::classify_repeated,
-        marginals::classify_split_rows,
-        marginals::classify_compound_header,
-        marginals::classify_ruled_headers,
-        marginals::classify_ruled_footers,
-        marginals::classify_beyond_page_numbers,
-        marginals::classify_below_footnotes,
-        marginals::classify_first_footer,
-    ];
     let run = |step: &fn(&mut [Page])| {
         step(&mut pages);
         kinds.changes(of_pages(&pages))
     };
-    let steps: Vec<_> = steps.iter().map(run).collect();
+    let steps: Vec<_> = DOCUMENT.iter().map(run).collect();
     pages.iter_mut().for_each(|page| footnotes::classify_page_images(page, Some(body)));
     let deferred = kinds.changes(of_pages(&pages));
     let headers = |p: &Page| p.blocks.iter().filter(|b| b.kind == Kind::Header).map(|b| b.bbox).collect::<Vec<_>>();

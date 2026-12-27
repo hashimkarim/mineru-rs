@@ -53,16 +53,16 @@ impl Steps {
 }
 
 /// A page with what the search for formulas needs.
-struct Prepared {
-    page: Page,
-    only: Vec<Id>,
-    conditions: BTreeMap<i64, formulas::Condition>,
-    ink: BTreeMap<i64, formulas::CropInk>,
+pub struct Prepared {
+    pub page: Page,
+    pub only: Vec<Id>,
+    pub conditions: BTreeMap<i64, formulas::Condition>,
+    pub ink: BTreeMap<i64, formulas::CropInk>,
 }
 
-type Places = (Vec<BBox>, Vec<BBox>);
+pub type Places = (Vec<BBox>, Vec<BBox>);
 
-fn early(source: &Source, (visuals, tables): &Places, is_repaired: bool) -> (Prepared, Value) {
+pub fn early(source: &Source, (visuals, tables): &Places, is_repaired: bool) -> (Prepared, Value) {
     let size = source.size;
     let boxes: Vec<BBox> = visuals.iter().chain(tables).copied().collect();
     let mut lines = source.lines.clone();
@@ -132,13 +132,13 @@ fn split(lines: &Lines, ids: &[Id]) -> (Vec<Id>, Vec<Id>) {
     ids.iter().copied().partition(|id| lines[*id].kind.is_some())
 }
 
-fn late(
+pub fn late(
     prepared: &mut Prepared,
     index: usize,
     usual: Option<&Body>,
     whole: Option<&Body>,
     styles: Option<&Styles>,
-) -> Value {
+) -> (Value, Vec<Id>, Vec<Block>) {
     let page = &mut prepared.page;
     let (size, images, containers) = (page.size, page.images(), page.containers());
     let lines = &mut page.lines;
@@ -160,7 +160,7 @@ fn late(
         conditions: &prepared.conditions,
         last_rows: &[],
     };
-    let (_, ids) = formulas::build(lines, &ids, &found);
+    let (equations, ids) = formulas::build(lines, &ids, &found);
     if page.has_font_scale {
         for id in &ids {
             let line = &mut lines[*id];
@@ -210,7 +210,7 @@ fn late(
     steps.note(lines.view(&ids));
     titles::classify_short_cjk(lines, &ids);
     steps.note(lines.view(&ids));
-    json!({"prose": prose, "late": steps.steps})
+    (json!({"prose": prose, "late": steps.steps}), ids, equations)
 }
 
 fn merge(mut value: Value, other: Value) -> Value {
@@ -257,10 +257,17 @@ fn read(path: &str, mode: &str, sources: &[Source], places: &[Places]) -> Vec<Va
     })];
     for (i, (page, (only, conditions, ink))) in pages.into_iter().zip(rest).enumerate() {
         let mut prepared = Prepared { page, only, conditions, ink };
-        let late = late(&mut prepared, i, usual.as_ref(), whole.as_ref(), styles.as_ref());
+        let (late, ..) = late(&mut prepared, i, usual.as_ref(), whole.as_ref(), styles.as_ref());
         result.push(merge(merge(json!({"file": path, "mode": mode, "page": i}), output[i].clone()), late));
     }
     result
+}
+
+/// Where a page has figures and tables.
+pub fn places_of(source: &mut Source) -> Places {
+    let strong = strong::boxes(source);
+    let tables = detect::detect(source, &strong, &strong).iter().map(|t| t.core.unwrap_or(t.bbox)).collect();
+    (source.images.iter().chain(&strong).copied().collect(), tables)
 }
 
 pub fn lines(path: &str) -> Vec<Value> {
@@ -268,12 +275,7 @@ pub fn lines(path: &str) -> Vec<Value> {
         Ok(sources) => sources,
         Err(line) => return vec![line],
     };
-    let place = |source: &mut Source| {
-        let strong = strong::boxes(source);
-        let tables = detect::detect(source, &strong, &strong).iter().map(|t| t.core.unwrap_or(t.bbox)).collect();
-        (source.images.iter().chain(&strong).copied().collect(), tables)
-    };
-    let places: Vec<Places> = sources.iter_mut().map(place).collect();
+    let places: Vec<Places> = sources.iter_mut().map(places_of).collect();
     let nothing = vec![(Vec::new(), Vec::new()); sources.len()];
     let mut output = read(path, "real", &sources, &places);
     output.extend(read(path, "bare", &sources, &nothing));

@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use crate::block::Block;
 use crate::geom::{BBox, Size};
 use crate::model::{Id, Kind, Line, Lines, Rule};
+use crate::references::References;
 
 #[derive(Debug, Default)]
 pub struct Page {
@@ -25,6 +26,9 @@ pub struct Page {
     pub keeps_roles: bool,
     /// Heights are compared by the sizes of the fonts.
     pub has_font_scale: bool,
+    pub references: References,
+    /// Small drawings that may be the bullets of a list.
+    pub bullets: Vec<BBox>,
 }
 
 impl Page {
@@ -40,5 +44,10 @@ impl Page {
     /// The boxes of its figures.
     pub fn images(&self) -> Vec<BBox> {
         self.blocks.iter().filter(|b| b.kind == Kind::Image).map(|b| b.bbox).collect()
+    }
+
+    /// The boxes of all blocks.
+    pub fn all_boxes(&self) -> Vec<BBox> {
+        self.blocks.iter().map(|b| b.bbox).collect()
     }
 }

@@ -3,9 +3,43 @@
 use std::collections::BTreeSet;
 
 use crate::formulas::vectors::Shape;
-use crate::geom::BBox;
+use crate::geom::{self, BBox};
 use crate::glyphs::{self, Glyphs};
 use crate::model::{Id, Kind, Line, Signature};
+
+/// Why a block of text begins where it does.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Breaks {
+    /// Something sets it apart from the text above.
+    pub is_hard: bool,
+    /// The same, for certain.
+    pub is_protected: bool,
+    /// Its first line begins a paragraph or an entry.
+    pub is_explicit: bool,
+    /// A rule stands above it.
+    pub by_rule: bool,
+    /// The text above ran beside something else.
+    pub by_shape: bool,
+}
+
+/// How a block of text stands among others.
+#[derive(Clone, Debug, Default)]
+pub struct Place {
+    /// The edges of its column.
+    pub lane: Option<(f64, f64)>,
+    /// Whether it runs across several columns, if it was put into columns.
+    pub is_span: Option<bool>,
+    pub breaks: Breaks,
+    /// The rows of the page that it has parts of.
+    pub rows: BTreeSet<i64>,
+    /// The row that it is a part of, if it is no more than that.
+    pub row: Option<i64>,
+    /// The group that its lines were put in.
+    pub group: Option<i64>,
+    /// The entry with indented rows that it is part of.
+    pub hanging: Option<i64>,
+    pub starts_bold: bool,
+}
 
 #[derive(Clone, Debug)]
 pub struct Block {
@@ -49,6 +83,15 @@ pub struct Block {
     pub decoration: Option<Shape>,
     /// The sources of the lines between which this small formula stands.
     pub prose_sources: BTreeSet<i64>,
+    pub place: Place,
+    /// Where formulas stand in its text.
+    pub math: Vec<BBox>,
+    /// Formulas make its lines irregular.
+    pub in_formula: bool,
+    /// It was joined from pieces of formulas.
+    pub has_pieces: bool,
+    /// What its text runs around.
+    pub obstacles: Vec<BBox>,
 }
 
 impl Block {
@@ -76,12 +119,31 @@ impl Block {
             card_label: None,
             decoration: None,
             prose_sources: BTreeSet::new(),
+            place: Place::default(),
+            math: Vec::new(),
+            in_formula: false,
+            has_pieces: false,
+            obstacles: Vec::new(),
         }
     }
 
     /// The box of its ink if known, else its box.
     pub fn core(&self) -> BBox {
         self.tight.unwrap_or(self.bbox)
+    }
+
+    /// The usual height of its lines, or that of its box.
+    pub fn em(&self) -> f64 {
+        if self.heights.is_empty() { geom::height(&self.bbox) } else { geom::median(self.heights.iter().copied()) }
+    }
+
+    /// Whether both have known fonts and none in common.
+    pub fn fonts_conflict(&self, other: &Block) -> bool {
+        !self.fonts.is_empty() && !other.fonts.is_empty() && !self.shares_font(other)
+    }
+
+    pub fn shares_font(&self, other: &Block) -> bool {
+        self.fonts.iter().any(|font| other.fonts.contains(font))
     }
 
     /// Takes in the glyphs of another block.

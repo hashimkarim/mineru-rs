@@ -489,14 +489,21 @@ pub fn connects_semantic(
         || geom::overlap_x(&a_box, &b_box) >= 0.35
 }
 
-fn is_structural_gap(first: f64, second: f64, gap: f64, usual: f64, spread: f64, changes_style: bool) -> bool {
+pub(crate) fn is_structural_gap(
+    first: f64,
+    second: f64,
+    gap: f64,
+    usual: f64,
+    spread: f64,
+    changes_style: bool,
+) -> bool {
     let height = first.max(second);
     gap > usual + f64::max(0.75 * height, 3.0 * spread)
         && (height / first.min(second).max(0.1) >= 1.12 || changes_style)
 }
 
 /// The distance of the baselines in a lane whose boxes are too high for it.
-fn inflated_pitch(rows: &[Row]) -> Option<f64> {
+pub(crate) fn inflated_pitch(rows: &[Row]) -> Option<f64> {
     let rows: Vec<(f64, f64)> =
         rows.iter().filter(|r| r.0.is_upright()).filter_map(|r| Some((r.0.baseline?, r.0.height))).collect();
     let mut baselines: Vec<f64> = rows.iter().map(|r| r.0).collect();

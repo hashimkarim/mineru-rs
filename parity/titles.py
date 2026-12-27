@@ -95,7 +95,7 @@ def late(page, index, usual, canonical, styles):
             l.style_scale_repaired = True
     lines = merging._restore_dense_split_visual_rows(lines, size, page.table_bboxes)
     lines = merging._merge_same_baseline_text_lines(lines, size, page.table_bboxes)
-    _, lines = formulas._build_formula_like_blocks(
+    found, lines = formulas._build_formula_like_blocks(
         lines, page.table_bboxes, size, drawing_lines=page.drawing_lines, crop_ink=page.formula_crop_ink,
         piecewise_conditions=page.piecewise_conditions, terminal_rows={}, visual_bboxes=images)
     if page.canonical_formula_geometry:
@@ -139,7 +139,7 @@ def late(page, index, usual, canonical, styles):
     steps.note(lines)
     structural._classify_short_cjk_section_leads(lines)
     steps.note(lines)
-    return {"prose": sorted(prose), "late": steps.steps}
+    return {"prose": sorted(prose), "late": steps.steps}, lines, found
 
 
 def read(sources, places, is_repaired=False):
@@ -164,8 +164,14 @@ def read(sources, places, is_repaired=False):
     looks = [[s.font_family, s.font_flags, s.height_ratio, s.weight, s.alignment, s.anchor_offset, s.support_count,
               s.support_pages] for s in styles.prototypes] if styles else []
     for i, page in enumerate(pages):
-        output[i] |= late(page, i, usual, canonical, styles)
+        output[i] |= late(page, i, usual, canonical, styles)[0]
     return {"body": body(usual), "canonical": body(canonical), "looks": looks, "document": steps.steps[1:], "pages": output}
+
+
+def places_of(source):
+    strong = graphics._detect_strong_graphic_bboxes(source)
+    tables = detection._detect_table_candidates(source, excluded_bboxes=strong, vector_graphics=strong)
+    return list(source.image_bboxes) + strong, [t.core_bbox or t.bbox for t in tables]
 
 
 def main(path):
@@ -177,11 +183,7 @@ def main(path):
         return
     sources = pipeline._collect_document_sources(document).page_sources
     normalize_page_forms(sources)
-    places = []
-    for source in sources:
-        strong = graphics._detect_strong_graphic_bboxes(source)
-        tables = detection._detect_table_candidates(source, excluded_bboxes=strong, vector_graphics=strong)
-        places.append((list(source.image_bboxes) + strong, [t.core_bbox or t.bbox for t in tables]))
+    places = [places_of(source) for source in sources]
     nothing = [([], [])] * len(sources)
     for name, result in (("real", read(sources, places)), ("bare", read(sources, nothing)), ("repaired", read(sources, places, True))):
         pages = result.pop("pages")
