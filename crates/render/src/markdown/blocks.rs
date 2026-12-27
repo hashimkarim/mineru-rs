@@ -103,7 +103,7 @@ impl Writer<'_> {
 
     fn list(&self, block: &Block, depth: usize) -> String {
         let has_bullets = needs_bullets(block);
-        let indent = "\t".repeat(depth);
+        let indent = "    ".repeat(depth);
         let mut lines: Vec<String> = Vec::new();
         for child in block.children() {
             if child.kind == Kind::List {
@@ -142,7 +142,7 @@ impl Writer<'_> {
             let anchor = child.anchor.as_deref().map_or("", pyext::strip);
             let has_target = !anchor.is_empty() && self.targets.contains(anchor);
             let label = if has_target { inline::link_inside(label, anchor) } else { label.to_string() };
-            lines.push(format!("{}- {label}", "\t".repeat(depth)));
+            lines.push(format!("{}- {label}", "    ".repeat(depth)));
         }
         lines.join("\n")
     }
