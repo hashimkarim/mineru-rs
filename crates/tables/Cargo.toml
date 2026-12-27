@@ -1,0 +1,15 @@
+[package]
+name = "tables"
+description = "Reads tables from pictures: their cells, and which text is in which"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+docvortex-core.workspace = true
+imgops.workspace = true
+pyext.workspace = true
+soup.workspace = true
+vision.workspace = true

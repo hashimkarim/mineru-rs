@@ -2,7 +2,7 @@
 //! `foundation/_image_numeric.py` of DocVortex around the functions of its core.
 
 use docvortex_core::{image_drawing, image_numeric};
-use imgops::Image;
+use imgops::{Image, Rgb};
 
 use crate::sample::Pixel;
 
@@ -11,11 +11,24 @@ pub type Point = [f32; 2];
 pub type Quad = [Point; 4];
 /// By rows.
 pub type Matrix = [f64; 9];
+/// The first two rows of a matrix whose last one is 0, 0, 1.
+pub type Affine = [[f64; 3]; 2];
+/// Whole pixels: left, top, right, bottom.
+pub type Pixels = [i64; 4];
 
 /// The outlines of the parts of a mask.
 pub fn outlines(mask: &[bool], w: usize, h: usize) -> Vec<Vec<[i32; 2]>> {
+    trace(mask, w, h, false)
+}
+
+/// The outlines of the parts of a mask, without those of holes.
+pub fn outer_outlines(mask: &[bool], w: usize, h: usize) -> Vec<Vec<[i32; 2]>> {
+    trace(mask, w, h, true)
+}
+
+fn trace(mask: &[bool], w: usize, h: usize, is_outer: bool) -> Vec<Vec<[i32; 2]>> {
     let bytes: Vec<u8> = mask.iter().map(|on| u8::from(*on)).collect();
-    image_numeric::contours(&bytes, w, h, false).expect("the mask has this size")
+    image_numeric::contours(&bytes, w, h, is_outer).expect("the mask has this size")
 }
 
 /// The smallest rectangle around points.
@@ -37,18 +50,18 @@ impl Rect {
         self.size[0].min(self.size[1])
     }
 
-    /// The corners from the top left one clockwise.
-    pub fn quad(&self) -> Quad {
+    /// The corners as the angle gives them.
+    pub fn corners(&self) -> Quad {
         let radians = f64::from(self.angle) * std::f64::consts::PI / 180.0;
         let (b, a) = ((radians.cos() * 0.5) as f32, (radians.sin() * 0.5) as f32);
         let ([x, y], [w, h]) = (self.center, self.size);
         let (ah, aw, bh, bw) = (a * h, a * w, b * h, b * w);
-        let mut corners = [
-            [x - ah - bw, y + bh - aw],
-            [x + ah - bw, y - bh - aw],
-            [x + ah + bw, y - bh + aw],
-            [x - ah + bw, y + bh + aw],
-        ];
+        [[x - ah - bw, y + bh - aw], [x + ah - bw, y - bh - aw], [x + ah + bw, y - bh + aw], [x - ah + bw, y + bh + aw]]
+    }
+
+    /// The corners from the top left one clockwise.
+    pub fn quad(&self) -> Quad {
+        let mut corners = self.corners();
         corners.sort_by(|a, b| a[0].total_cmp(&b[0]));
         let [l, m, r, s] = corners;
         let (top_left, bottom_left) = if m[1] > l[1] { (l, m) } else { (m, l) };
@@ -194,6 +207,21 @@ pub fn perspective(from: &Quad, to: &Quad) -> Matrix {
     out
 }
 
+/// Turns by some degrees around a point.
+pub fn rotation(center: [f64; 2], angle: f64) -> Affine {
+    let radians = angle * std::f64::consts::PI / 180.0;
+    let ([x, y], (sin, cos)) = (center, radians.sin_cos());
+    [[cos, sin, (1.0 - cos) * x - sin * y], [-sin, cos, sin * x + (1.0 - cos) * y]]
+}
+
+/// Moves a point in single precision.
+pub fn transform([x, y]: Point, matrix: &Affine) -> Point {
+    matrix.map(|row| {
+        let [a, b, c] = row.map(|v| v as f32);
+        x.mul_add(a, y * b) + c
+    })
+}
+
 pub fn multiply(a: &Matrix, b: &Matrix) -> Matrix {
     std::array::from_fn(|i| (0..3).map(|k| a[i / 3 * 3 + k] * b[k * 3 + i % 3]).sum())
 }
@@ -227,6 +255,7 @@ pub fn invert(m: &Matrix) -> Option<Matrix> {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Sampling {
+    Nearest = 0,
     Linear = 1,
     Cubic = 2,
 }
@@ -246,6 +275,29 @@ pub fn warp<P: Pixel>(
     sampling: Sampling,
     beyond: Beyond,
 ) -> Image<P> {
+    project(image, matrix, (w, h), sampling, beyond, false)
+}
+
+/// The same for a matrix without perspective.
+pub fn warp_affine<P: Pixel>(
+    image: &Image<P>,
+    matrix: &Affine,
+    size: (usize, usize),
+    sampling: Sampling,
+    beyond: Beyond,
+) -> Image<P> {
+    let [[a, b, c], [d, e, f]] = *matrix;
+    project(image, &[a, b, c, d, e, f, 0.0, 0.0, 1.0], size, sampling, beyond, true)
+}
+
+fn project<P: Pixel>(
+    image: &Image<P>,
+    matrix: &Matrix,
+    (w, h): (usize, usize),
+    sampling: Sampling,
+    beyond: Beyond,
+    is_affine: bool,
+) -> Image<P> {
     let inverse = invert(matrix).unwrap_or([0.0; 9]);
     let (is_edge, value) = match beyond {
         Beyond::Edge => (true, 0.0),
@@ -263,9 +315,26 @@ pub fn warp<P: Pixel>(
         is_edge,
         value,
         &inverse,
-        false,
+        is_affine,
     );
     Image::from_vec(w, h, P::from_bytes(bytes.expect("the image is not empty")))
+}
+
+/// The pixels that a box touches, within an image of this size if one is given.
+pub fn whole(b: &[f64; 4], within: Option<(usize, usize)>) -> Option<Pixels> {
+    let mut out = [b[0].floor() as i64, b[1].floor() as i64, b[2].ceil() as i64, b[3].ceil() as i64];
+    if let Some((w, h)) = within {
+        out.iter_mut().zip([w, h, w, h]).for_each(|(v, most)| *v = (*v).clamp(0, most as i64));
+    }
+    (out[2] > out[0] && out[3] > out[1]).then_some(out)
+}
+
+/// Paints boxes white.
+pub fn mask(image: &mut Rgb, boxes: &[[f64; 4]]) {
+    for bbox in boxes {
+        let Some([x0, y0, x1, y1]) = whole(bbox, Some((image.w, image.h))) else { continue };
+        (y0..y1).for_each(|y| image.row_mut(y as usize)[x0 as usize..x1 as usize].fill([255; 3]));
+    }
 }
 
 /// A crop that is this much higher than wide is turned for reading.

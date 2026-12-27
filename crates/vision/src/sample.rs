@@ -76,6 +76,7 @@ enum Method {
     Eighth = 4,
     /// Rounds twice, with weights of seven bits.
     Seventh = 5,
+    Cubic = 6,
     Half = 7,
 }
 
@@ -115,6 +116,26 @@ fn linear(source: usize, target: usize, is_row: bool, is_fixed: bool) -> Axis {
         let round = |w: f32| if is_fixed { (w * 2048.0).round_ties_even() } else { w };
         let index = |i: i64| i.clamp(0, source as i64 - 1) as usize;
         axis.push(vec![index(base), index(base + 1)], vec![round(1.0 - fraction), round(fraction)]);
+    }
+    axis
+}
+
+/// Weights of four pixels on a cubic curve.
+fn cubic(source: usize, target: usize) -> Axis {
+    const A: f32 = -0.75;
+    let scale = 1.0 / (target as f64 / source as f64);
+    let mut axis = Axis::default();
+    for i in 0..target {
+        let at = ((i as f64 + 0.5) * scale - 0.5) as f32;
+        let base = at.floor() as i64;
+        let x = at - base as f32;
+        let p = x + 1.0;
+        let outer = A.mul_add(p, -5.0 * A).mul_add(p, 8.0 * A).mul_add(p, -4.0 * A);
+        let inner = |x: f32| ((A + 2.0).mul_add(x, -(A + 3.0)) * x).mul_add(x, 1.0);
+        let (second, third) = (inner(x), inner(1.0 - x));
+        let weights = [outer, second, third, 1.0 - outer - second - third];
+        let index = |i: i64| i.clamp(0, source as i64 - 1) as usize;
+        axis.push((base - 1..base + 3).map(index).collect(), weights.map(|w| (w * 2048.0).round_ties_even()).to_vec());
     }
     axis
 }
@@ -228,6 +249,31 @@ fn eighth_columns(source: usize, target: usize, channels: usize) -> Axis {
     eighth(source, places.into_iter())
 }
 
+/// `resize_image(image, None, scale=(scale, scale), interpolation="area")`,
+/// where the scale is less than one.
+pub fn shrink<P: Pixel>(image: &Image<P>, scale: f64) -> Image<P> {
+    let size = |v: usize| pyext::round0(v as f64 * scale) as usize;
+    resize_area(image, size(image.w), size(image.h))
+}
+
+/// `resize_image(image, (w, h), interpolation="area")` to a smaller size.
+pub fn resize_area<P: Pixel>(image: &Image<P>, w: usize, h: usize) -> Image<P> {
+    if (w, h) == (image.w, image.h) {
+        return image.clone();
+    }
+    let is_half = P::DEPTH == 1 && image.w == w * 2 && image.h == h * 2;
+    let method = if is_half { Method::Half } else { Method::Area };
+    apply(image, (w, h), method, (&area(image.w, w), &area(image.h, h)))
+}
+
+/// `resize_image(image, (w, h), interpolation="cubic")` for bytes.
+pub fn resize_cubic(image: &Image<[u8; 3]>, w: usize, h: usize) -> Image<[u8; 3]> {
+    if (w, h) == (image.w, image.h) {
+        return image.clone();
+    }
+    apply(image, (w, h), Method::Cubic, (&cubic(image.w, w), &cubic(image.h, h)))
+}
+
 /// `resize_image(image, (w, h))`
 pub fn resize_linear<P: Pixel>(image: &Image<P>, w: usize, h: usize) -> Image<P> {
     if (w, h) == (image.w, image.h) {
@@ -247,6 +293,15 @@ pub fn resize_linear<P: Pixel>(image: &Image<P>, w: usize, h: usize) -> Image<P>
             (linear(image.w, w, true, is_fixed), linear(image.h, h, false, is_fixed))
         }
     };
+    apply(image, (w, h), method, (&columns, &rows))
+}
+
+fn apply<P: Pixel>(
+    image: &Image<P>,
+    (w, h): (usize, usize),
+    method: Method,
+    (columns, rows): (&Axis, &Axis),
+) -> Image<P> {
     let bytes = image_numeric::resize(
         &P::to_bytes(&image.data),
         image.w,

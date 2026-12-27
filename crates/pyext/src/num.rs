@@ -391,6 +391,17 @@ pub fn parse_int(text: &str) -> Option<i64> {
     digits.parse().ok()
 }
 
+/// `sum` of floats, which makes up for rounding (Neumaier) since Python 3.12.
+pub fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut sum, mut lost) = (0.0f64, 0.0f64);
+    for x in values {
+        let next = sum + x;
+        lost += if sum.abs() >= x.abs() { (sum - next) + x } else { (x - next) + sum };
+        sum = next;
+    }
+    if lost != 0.0 && lost.is_finite() { sum + lost } else { sum }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

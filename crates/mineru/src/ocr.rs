@@ -3,6 +3,7 @@
 
 use imgops::{Image, Rgb};
 use native::geom::{self, BBox};
+pub use vision::shapes::{Pixels, mask, whole};
 use vision::shapes::{Point, Quad, UPRIGHT_RATIO, cut, lay_down};
 use vision::{detect, text};
 
@@ -40,28 +41,8 @@ const NOISE: [&str; 21] = [
     "i:)",
 ];
 
-/// Whole pixels: left, top, right, bottom.
-pub type Pixels = [i64; 4];
-
-/// The pixels that a box touches, within an image of this size if one is given.
-pub fn whole(b: &BBox, within: Option<(usize, usize)>) -> Option<Pixels> {
-    let mut out = [b[0].floor() as i64, b[1].floor() as i64, b[2].ceil() as i64, b[3].ceil() as i64];
-    if let Some((w, h)) = within {
-        out.iter_mut().zip([w, h, w, h]).for_each(|(v, most)| *v = (*v).clamp(0, most as i64));
-    }
-    (out[2] > out[0] && out[3] > out[1]).then_some(out)
-}
-
 pub fn crop(image: &Rgb, [x0, y0, x1, y1]: Pixels) -> Rgb {
     image.crop(x0 as usize, y0 as usize, x1 as usize, y1 as usize)
-}
-
-/// Paints boxes white.
-pub fn mask(image: &mut Rgb, boxes: &[BBox]) {
-    for bbox in boxes {
-        let Some([x0, y0, x1, y1]) = whole(bbox, Some((image.w, image.h))) else { continue };
-        (y0..y1).for_each(|y| image.row_mut(y as usize)[x0 as usize..x1 as usize].fill([255; 3]));
-    }
 }
 
 /// From the top down, and lines of about one height from left to right.

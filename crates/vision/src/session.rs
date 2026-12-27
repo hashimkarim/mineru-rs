@@ -58,6 +58,7 @@ pub enum Input<'a> {
     F32(&'a Tensor<f32>),
     I64(&'a Tensor<i64>),
     I32(&'a Tensor<i32>),
+    U8(&'a Tensor<u8>),
 }
 
 pub struct Outputs(Vec<Output>);
@@ -341,6 +342,7 @@ impl Session {
             let value = match value {
                 Input::F32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::I32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
+                Input::U8(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::I64(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
             };
             feed.push((name, value));

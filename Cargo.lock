@@ -749,6 +749,7 @@ dependencies = [
  "render",
  "serde_json",
  "sha2",
+ "tables",
  "vision",
 ]
 
@@ -1140,6 +1141,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tables"
+version = "4.5.6"
+dependencies = [
+ "blocks",
+ "docvortex-core",
+ "imgops",
+ "pyext",
+ "soup",
+ "vision",
 ]
 
 [[package]]
