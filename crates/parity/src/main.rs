@@ -11,6 +11,7 @@ mod merge;
 mod page;
 mod recover;
 mod tables;
+mod titles;
 
 use std::io::Write;
 
@@ -28,6 +29,7 @@ fn main() {
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
             "formulas" => formulas::lines(&path),
+            "titles" => titles::lines(&path),
             "early" => early::lines(&path),
             "marginals" => marginals::lines(&path),
             "merge" => merge::lines(&path),

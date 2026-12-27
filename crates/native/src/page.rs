@@ -19,11 +19,22 @@ pub struct Page {
     pub blocks: Vec<Block>,
     /// The lines of each footnote.
     pub footnotes: Vec<BTreeSet<i64>>,
+    /// Lines inside tables, if there are hardly any others.
+    pub table_lines: Vec<Line>,
+    /// A watermark was removed, so that lines marked as no titles stay so.
+    pub keeps_roles: bool,
+    /// Heights are compared by the sizes of the fonts.
+    pub has_font_scale: bool,
 }
 
 impl Page {
     pub fn lines(&self) -> Vec<&Line> {
         self.lines.view(&self.ids)
+    }
+
+    /// The boxes of the blocks but those that stand in a row of text.
+    pub fn containers(&self) -> Vec<BBox> {
+        self.blocks.iter().filter(|b| b.inline_row.is_none()).map(|b| b.bbox).collect()
     }
 
     /// The boxes of its figures.

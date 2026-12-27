@@ -112,7 +112,7 @@ fn is_in_margin(b: &BBox, height: f64) -> bool {
     b[3] <= PAGE_MARGIN * height || b[1] >= height - PAGE_MARGIN * height
 }
 
-fn center_gap(a: &BBox, b: &BBox) -> f64 {
+pub(crate) fn center_gap(a: &BBox, b: &BBox) -> f64 {
     (geom::center_y(a) - geom::center_y(b)).abs()
 }
 

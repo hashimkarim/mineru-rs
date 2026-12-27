@@ -218,7 +218,7 @@ pub fn title_left(line: &Line) -> f64 {
 }
 
 /// The bold end of a title and the text that follows it in the same line.
-fn title_and_text(line: &Line, size: Size) -> Option<Box<(Line, Line)>> {
+pub(crate) fn title_and_text(line: &Line, size: Size) -> Option<Box<(Line, Line)>> {
     let is_bold = |c: &&Arc<Char>| c.font.weight >= 600;
     let count = line.chars.iter().take_while(is_bold).count();
     let (title, rest) = line.chars.split_at(count);
