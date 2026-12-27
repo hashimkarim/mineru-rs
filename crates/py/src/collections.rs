@@ -150,6 +150,9 @@ impl Native for Deque {
         let list = |d: &Deque| Val::list(d.items.borrow().iter().cloned().collect());
         eq_v(&list(self), &list(o)).map(Some)
     }
+    fn methods(&self) -> &'static [&'static str] {
+        &["append", "appendleft", "pop", "popleft", "extend", "extendleft", "clear", "rotate", "remove", "index", "count", "copy", "reverse"]
+    }
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         let empty = || exc(T::IndexError, "pop from an empty deque");
         let first = |args: &mut Args| std::mem::take(&mut args.pos[0]);

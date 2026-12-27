@@ -36,76 +36,95 @@ fn unknown<V>(name: &str) -> R<V> {
 
 pub fn encode(s: &Str, encoding: &str, errors: &str) -> R<Vec<u8>> {
     let enc = normalized(encoding);
-    let fail = |i: usize, c: char, reason: &str, out: &mut Vec<u8>| -> R<()> {
-        let n = text::code(c);
-        match errors {
-            "ignore" => {}
-            "replace" => out.push(b'?'),
-            "xmlcharrefreplace" => out.extend(format!("&#{n};").bytes()),
-            "backslashreplace" => out.extend(if n < 256 { format!("\\x{n:02x}") } else if n < 65536 { format!("\\u{n:04x}") } else { format!("\\U{n:08x}") }.bytes()),
-            "surrogateescape" if (0xdc80..=0xdcff).contains(&n) => out.push((n - 0xdc00) as u8),
-            _ => return Err(unicode_error(false, if enc == "utf-8-sig" { "utf-8" } else { &enc }, Val::Str(s.clone()), i, i + 1, reason)),
-        }
-        Ok(())
+    let chars: Vec<char> = if s.is_ascii() { vec![] } else { s.chars().collect() };
+    // What to write for characters that do not fit; strict errors name the whole run.
+    let replaced = |i: usize, fits: &dyn Fn(char) -> bool, whole: bool, reason: &str| -> R<Vec<u8>> {
+        let n = text::code(chars[i]);
+        Ok(match errors {
+            "ignore" => vec![],
+            "replace" => vec![b'?'],
+            "xmlcharrefreplace" => format!("&#{n};").into_bytes(),
+            "backslashreplace" => if n < 256 { format!("\\x{n:02x}") } else if n < 65536 { format!("\\u{n:04x}") } else { format!("\\U{n:08x}") }.into_bytes(),
+            "surrogateescape" if (0xdc80..=0xdcff).contains(&n) => vec![(n - 0xdc00) as u8],
+            _ => {
+                let end = if whole { chars[i..].iter().position(|c| fits(*c)).map_or(chars.len(), |n| i + n) } else { i + 1 };
+                let codec = match &*enc {
+                    "utf-8-sig" => "utf-8",
+                    e if single_byte(e).is_some() && !matches!(e, "ascii" | "latin-1") => "charmap",
+                    e => e,
+                };
+                return Err(unicode_error(false, codec, Val::Str(s.clone()), i, end, reason));
+            }
+        })
     };
+    let plain = |c: char| !text::is_surrogate(c);
     let mut out = Vec::with_capacity(s.len());
     match &*enc {
         "utf-8" | "utf-8-sig" => {
             if enc == "utf-8-sig" {
                 out.extend([0xEF, 0xBB, 0xBF]);
             }
-            if s.is_ascii() || !s.chars().any(text::is_surrogate) {
+            if s.is_ascii() || chars.iter().all(|c| plain(*c)) {
                 out.extend(s.bytes());
                 return Ok(out);
             }
-            for (i, c) in s.chars().enumerate() {
-                if !text::is_surrogate(c) {
+            for (i, c) in chars.iter().enumerate() {
+                if plain(*c) {
                     out.extend(c.encode_utf8(&mut [0; 4]).bytes());
                 } else if errors == "surrogatepass" {
-                    let n = text::code(c);
+                    let n = text::code(*c);
                     out.extend([0xE0 | (n >> 12) as u8, 0x80 | (n >> 6 & 63) as u8, 0x80 | (n & 63) as u8]);
                 } else {
-                    fail(i, c, "surrogates not allowed", &mut out)?;
+                    out.extend(replaced(i, &plain, true, "surrogates not allowed")?);
                 }
             }
         }
         "ascii" | "latin-1" => {
             let top = if enc == "ascii" { 128 } else { 256 };
-            for (i, c) in s.chars().enumerate() {
-                if text::code(c) < top { out.push(text::code(c) as u8) } else { fail(i, c, &format!("ordinal not in range({top})"), &mut out)? }
+            if s.is_ascii() {
+                return Ok(s.as_bytes().to_vec());
+            }
+            for (i, c) in chars.iter().enumerate() {
+                if (*c as u32) < top { out.push(*c as u8) } else { out.extend(replaced(i, &|c| (c as u32) < top, true, &format!("ordinal not in range({top})"))?) }
             }
         }
-        "utf-16" | "utf-16-le" | "utf-16-be" => {
-            if enc == "utf-16" {
-                out.extend([0xFF, 0xFE]);
+        "utf-16" | "utf-16-le" | "utf-16-be" | "utf-32" | "utf-32-le" | "utf-32-be" => {
+            let (wide, big_end) = (enc.starts_with("utf-32"), enc.ends_with("be"));
+            match &*enc {
+                "utf-16" => out.extend([0xFF, 0xFE]),
+                "utf-32" => out.extend([0xFF, 0xFE, 0, 0]),
+                _ => {}
             }
-            let big_end = enc == "utf-16-be";
-            let mut put = |u: u16| out.extend(if big_end { u.to_be_bytes() } else { u.to_le_bytes() });
-            for c in s.chars() {
-                if text::is_surrogate(c) {
-                    if errors != "surrogatepass" {
-                        return Err(unicode_error(false, &enc, Val::Str(s.clone()), 0, 1, "surrogates not allowed"));
-                    }
-                    put(text::code(c) as u16);
+            let mut put = |code: u32| {
+                let mut unit = |u: u32| match (wide, big_end) {
+                    (true, true) => out.extend(u.to_be_bytes()),
+                    (true, false) => out.extend(u.to_le_bytes()),
+                    (false, true) => out.extend((u as u16).to_be_bytes()),
+                    (false, false) => out.extend((u as u16).to_le_bytes()),
+                };
+                if wide || code < 0x10000 {
+                    unit(code);
                 } else {
-                    c.encode_utf16(&mut [0; 2]).iter().for_each(|u| put(*u));
+                    unit(0xD800 + ((code - 0x10000) >> 10));
+                    unit(0xDC00 + ((code - 0x10000) & 0x3FF));
                 }
-            }
-        }
-        "utf-32" | "utf-32-le" | "utf-32-be" => {
-            if enc == "utf-32" {
-                out.extend([0xFF, 0xFE, 0, 0]);
-            }
-            for c in s.chars() {
-                out.extend(if enc == "utf-32-be" { text::code(c).to_be_bytes() } else { text::code(c).to_le_bytes() });
+            };
+            for (i, c) in s.chars().enumerate() {
+                if plain(c) || errors == "surrogatepass" {
+                    put(text::code(c));
+                } else {
+                    replaced(i, &plain, false, "surrogates not allowed")?.iter().for_each(|b| put(*b as u32));
+                }
             }
         }
         _ => {
             let Some(table) = single_byte(&enc) else { return legacy_encode(s, encoding, &enc, errors) };
+            let find = |c: char| table.iter().position(|t| *t == Some(c));
             for (i, c) in s.chars().enumerate() {
-                match table.iter().position(|t| *t == Some(c)) {
+                match find(c) {
                     Some(b) => out.push(b as u8),
-                    None => fail(i, c, "character maps to <undefined>", &mut out)?,
+                    None if chars.is_empty() => return raise(T::ValueError, "an encoding without ASCII"),
+                    None => out.extend(replaced(i, &|c| find(c).is_some(), true, "character maps to <undefined>")?),
                 }
             }
         }

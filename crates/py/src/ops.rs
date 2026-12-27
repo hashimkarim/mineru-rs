@@ -290,6 +290,7 @@ fn builtin_binary(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
             Op::Mod if y == 0.0 => return raise(T::ZeroDivisionError, "float modulo"),
             Op::Mod => float_mod(x, y),
             Op::Pow if x == 0.0 && y < 0.0 => return raise(T::ZeroDivisionError, "0.0 cannot be raised to a negative power"),
+            Op::Pow if x < 0.0 && x.is_finite() && y.is_finite() && y.fract() != 0.0 => return raise(T::NotImplementedError, "complex numbers"),
             Op::Pow => {
                 let r = x.powf(y);
                 if r.is_infinite() && x.is_finite() && y.is_finite() {
@@ -342,7 +343,8 @@ fn builtin_binary(op: Op, a: &Val, b: &Val) -> R<Option<Val>> {
         Op::Mul => x * y,
         Op::Div if y.is_zero() => return raise(T::ZeroDivisionError, "division by zero"),
         Op::Div => return big_div(&x, &y).map(|f| Some(Val::Float(f))),
-        Op::FloorDiv | Op::Mod if y.is_zero() => return raise(T::ZeroDivisionError, "integer division or modulo by zero"),
+        Op::FloorDiv if y.is_zero() => return raise(T::ZeroDivisionError, "integer division or modulo by zero"),
+        Op::Mod if y.is_zero() => return raise(T::ZeroDivisionError, "integer modulo by zero"),
         Op::FloorDiv | Op::Mod => {
             let (mut q, mut r) = (&x / &y, &x % &y);
             if !r.is_zero() && r.is_negative() != y.is_negative() {

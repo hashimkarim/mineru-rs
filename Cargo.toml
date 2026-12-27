@@ -10,7 +10,6 @@ publish = false
 
 [workspace.dependencies]
 libc = "0.2"
-pyext = { path = "crates/pyext" }
 py = { path = "crates/py" }
 
 [profile.release]

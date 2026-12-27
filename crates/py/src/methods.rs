@@ -93,15 +93,7 @@ pub fn has_native(v: &Val, name: Sym) -> bool {
         S::__iter__ => iter(v).is_ok(),
         S::__next__ => n.next().is_some(),
         S::__enter__ | S::__exit__ => true,
-        _ => n.class().find(name).is_none() && n_method(v, name),
-    }
-}
-
-/// Natives list the methods that can be read without a call in their class.
-fn n_method(v: &Val, name: Sym) -> bool {
-    match &*class_of(v).extra.borrow() {
-        Val::Tuple(t) => t.iter().any(|m| matches!(m, Val::Str(s) if *s == name.name())),
-        _ => false,
+        _ => n.methods().contains(&&*name.name()),
     }
 }
 

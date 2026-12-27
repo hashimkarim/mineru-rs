@@ -39,11 +39,30 @@ pub fn bytes_repr(b: &[u8]) -> String {
     out
 }
 
-fn surrogates_shown(s: String) -> String {
+/// `str_repr` shows a stored surrogate as the character that stands for it.
+fn surrogates_shown(shown: String, s: &str) -> String {
     if !s.chars().any(text::is_surrogate) {
-        return s;
+        return shown;
     }
-    s.chars().map(|c| if text::is_surrogate(c) { format!("\\u{:04x}", text::code(c)) } else { c.to_string() }).collect()
+    let mut out = String::with_capacity(shown.len());
+    let mut rest = &*shown;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let code = rest.strip_prefix("\\U").and_then(|r| r.get(..8)).and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32);
+        match code.filter(|c| text::is_surrogate(*c)) {
+            Some(c) => {
+                out.push_str(&format!("\\u{:04x}", text::code(c)));
+                rest = &rest[10..];
+            }
+            None => {
+                let two = rest.char_indices().nth(2).map_or(rest.len(), |(i, _)| i);
+                out.push_str(&rest[..two]);
+                rest = &rest[two..];
+            }
+        }
+    }
+    out + rest
 }
 
 fn write_repr(out: &mut String, v: &Val, depth: usize) -> R<()> {
@@ -58,7 +77,7 @@ fn write_repr(out: &mut String, v: &Val, depth: usize) -> R<()> {
         Val::Int(i) => out.push_str(&i.to_string()),
         Val::Big(b) => out.push_str(&b.to_string()),
         Val::Float(f) => out.push_str(&float_repr(*f)),
-        Val::Str(s) => out.push_str(&if s.is_ascii() { str_repr(s) } else { surrogates_shown(str_repr(s)) }),
+        Val::Str(s) => out.push_str(&if s.is_ascii() { str_repr(s) } else { surrogates_shown(str_repr(s), s) }),
         Val::Bytes(b) => out.push_str(&bytes_repr(b)),
         Val::ByteArray(b) => out.push_str(&format!("bytearray({})", bytes_repr(&b.borrow()))),
         Val::Tuple(t) => {
@@ -233,7 +252,7 @@ fn parse_spec(spec: &str) -> R<Spec> {
     } else if is_align(chars.first()) {
         (s.align, i) = (Some(chars[0]), 1);
     }
-    let mut take = |set: &str, i: &mut usize| match chars.get(*i) {
+    let take = |set: &str, i: &mut usize| match chars.get(*i) {
         Some(c) if set.contains(*c) => {
             *i += 1;
             Some(*c)
@@ -258,13 +277,6 @@ fn parse_spec(spec: &str) -> R<Spec> {
         }
     };
     s.width = number(&mut i)?.unwrap_or(0);
-    let mut take = |set: &str, i: &mut usize| match chars.get(*i) {
-        Some(c) if set.contains(*c) => {
-            *i += 1;
-            Some(*c)
-        }
-        _ => None,
-    };
     s.group = take(",_", &mut i);
     if take(".", &mut i).is_some() {
         s.precision = match number(&mut i)? {
@@ -350,6 +362,9 @@ pub fn general(x: f64, precision: usize, keep_zeros: bool) -> String {
 
 fn float_format(x: f64, s: &Spec) -> R<String> {
     let kind = s.kind;
+    if let Some(k) = kind.filter(|k| !"fFeEgGn%".contains(*k)) {
+        return raise(T::ValueError, format!("Unknown format code '{k}' for object of type 'float'"));
+    }
     let negative = x.is_sign_negative() && !x.is_nan();
     let a = x.abs();
     let upper = matches!(kind, Some('E' | 'F' | 'G'));
@@ -392,6 +407,15 @@ fn float_format(x: f64, s: &Spec) -> R<String> {
     Ok(number(s, negative, "", digits, tail))
 }
 
+/// The character of `%c`.
+fn code_char(v: &Val) -> R<char> {
+    match v {
+        Val::Big(_) => raise(T::OverflowError, "Python int too large to convert to C long"),
+        Val::Int(_) | Val::Bool(_) => builtins::to_char(index_of(v)?).map_err(|_| exc(T::OverflowError, "%c arg not in range(0x110000)")),
+        _ => raise(T::TypeError, "%c requires int or char"),
+    }
+}
+
 fn int_format(v: &Val, s: &Spec) -> R<String> {
     if s.precision.is_some() && !matches!(s.kind, Some('e' | 'E' | 'f' | 'F' | 'g' | 'G' | '%')) {
         return raise(T::ValueError, "Precision not allowed in integer format specifier");
@@ -408,9 +432,9 @@ fn int_format(v: &Val, s: &Spec) -> R<String> {
         Some('o') => ("0o", a.to_str_radix(8)),
         Some('x') => ("0x", a.to_str_radix(16)),
         Some('X') => ("0X", a.to_str_radix(16).to_uppercase()),
-        Some('c') => return Ok(padded(&builtins::to_char(index_of(v)?)?.to_string(), s.width, s.fill.unwrap_or(' '), s.align.unwrap_or('<'))),
+        Some('c') => return Ok(padded(&code_char(v)?.to_string(), s.width, s.fill.unwrap_or(' '), s.align.unwrap_or('<'))),
         Some('e' | 'E' | 'f' | 'F' | 'g' | 'G' | '%') => return float_format(builtins::to_f64(v)?, s),
-        Some(k) => return raise(T::ValueError, format!("Unknown format code '{k}' for object of type 'int'")),
+        Some(k) => return raise(T::ValueError, format!("Unknown format code '{k}' for object of type '{}'", type_name(v))),
     };
     Ok(number(s, negative, if s.alternate { prefix } else { "" }, &digits, ""))
 }
@@ -439,15 +463,23 @@ pub fn format(v: &Val, spec: &str) -> R<String> {
     }
     let s = parse_spec(spec)?;
     match v {
-        Val::Bool(_) if s.kind.is_none() => {
-            let t = str(v)?;
-            Ok(padded(&t, s.width, s.fill.unwrap_or(' '), s.align.unwrap_or('<')))
-        }
         Val::Int(_) | Val::Big(_) | Val::Bool(_) => int_format(v, &s),
         Val::Float(f) => float_format(*f, &s),
         Val::Str(t) => {
             if let Some(k) = s.kind.filter(|k| *k != 's') {
                 return raise(T::ValueError, format!("Unknown format code '{k}' for object of type 'str'"));
+            }
+            if s.sign.is_some() {
+                return raise(T::ValueError, if s.sign == Some(' ') { "Space not allowed in string format specifier" } else { "Sign not allowed in string format specifier" });
+            }
+            if s.alternate {
+                return raise(T::ValueError, "Alternate form (#) not allowed in string format specifier");
+            }
+            if let Some(g) = s.group {
+                return raise(T::ValueError, format!("Cannot specify '{g}' with 's'."));
+            }
+            if s.align == Some('=') {
+                return raise(T::ValueError, "'=' alignment not allowed in string format specifier");
             }
             let t: String = t.chars().take(s.precision.unwrap_or(usize::MAX)).collect();
             Ok(padded(&t, s.width, s.fill.unwrap_or(if s.zero { '0' } else { ' ' }), s.align.unwrap_or('<')))
@@ -644,15 +676,18 @@ pub fn percent(template: &str, values: &Val) -> R<String> {
             'r' => text(repr(&v)?.to_string(), &s),
             'a' => text(builtins::ascii(&v)?, &s),
             'c' => match &v {
-                Val::Str(_) => text(str(&v)?.to_string(), &s),
-                v => text(builtins::to_char(index_of(v)?)?.to_string(), &s),
+                Val::Str(t) if t.chars().nth(1).is_none() && !t.is_empty() => text(str(&v)?.to_string(), &s),
+                v => text(code_char(v)?.to_string(), &s),
             },
             'd' | 'i' | 'u' | 'x' | 'X' | 'o' => {
                 let n = match &v {
                     Val::Float(f) if matches!(kind, 'd' | 'i' | 'u') => builtins::float_to_int(*f)?,
                     Val::Int(_) | Val::Big(_) | Val::Bool(_) => v.clone(),
                     Val::Obj(_) | Val::Native(_) => builtins::to_int(&v)?,
-                    v => return raise(T::TypeError, format!("%{kind} format: a real number is required, not {}", type_name(v))),
+                    v => {
+                        let wanted = if matches!(kind, 'd' | 'i' | 'u') { "a real number" } else { "an integer" };
+                        return raise(T::TypeError, format!("%{kind} format: {wanted} is required, not {}", type_name(v)));
+                    }
                 };
                 s.kind = Some(if matches!(kind, 'i' | 'u') { 'd' } else { kind });
                 let least = s.precision.take();

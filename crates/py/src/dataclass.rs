@@ -277,8 +277,9 @@ pub fn init_as(this: &Val, class: &Rc<Class>, args: Args) -> R<()> {
         return raise(T::TypeError, format!("{}.__init__() got an unexpected keyword argument '{}'", &*class.qualname, &*n.name()));
     }
     if values.next().is_some() {
-        let most = fields.all.iter().filter(|f| f.init && !f.kw_only).count() + 1;
-        return raise(T::TypeError, format!("{}.__init__() takes {most} positional arguments but {} were given", &*class.qualname, given + 1));
+        let positional = || fields.all.iter().filter(|f| f.init && !f.kw_only);
+        let least = positional().filter(|f| matches!((&f.default, &f.factory), (Val::Unbound, Val::Unbound))).count() + 1;
+        return raise(T::TypeError, func::too_many(&format!("{}.__init__", &*class.qualname), least, positional().count() + 1, given + 1));
     }
     if !missing.is_empty() {
         let n = missing.len();

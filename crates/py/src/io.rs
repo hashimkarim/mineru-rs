@@ -46,6 +46,9 @@ impl Native for MemoryView {
             _ => None,
         })
     }
+    fn methods(&self) -> &'static [&'static str] {
+        &["tobytes", "release", "cast", "toreadonly", "tolist", "hex"]
+    }
     fn call_method(&self, this: &Val, name: Sym, _: &mut Args) -> R<Option<Val>> {
         Ok(match name {
             S::tobytes | S::__bytes__ => Some(Val::bytes(self.bytes())),
@@ -368,14 +371,14 @@ impl Native for Stream {
             S::closed => Some(Val::Bool(matches!(&*self.store.borrow(), Store::Closed))),
             S::name if self.kind == "file" => Some(self.name.clone()),
             S::mode if self.kind == "file" => Some(Val::str(self.mode.clone())),
-            S::buffer if self.text => Some(this.clone()),
+            S::buffer if self.kind == "file" => Some(this.clone()),
             S::encoding if self.text => Some(Val::str("utf-8")),
-            S::read | S::write | S::seek | S::tell | S::close | S::readline | S::flush | S::readlines | S::truncate | S::seekable | S::readable | S::writable | S::fileno | S::isatty => {
-                Some(methods::bound(this, name))
-            }
-            S::getvalue | S::getbuffer if self.kind != "file" => Some(methods::bound(this, name)),
             _ => None,
         })
+    }
+    fn methods(&self) -> &'static [&'static str] {
+        let all = &["getvalue", "getbuffer", "read", "read1", "readline", "readlines", "write", "writelines", "seek", "tell", "truncate", "flush", "close", "seekable", "readable", "writable", "isatty", "fileno"];
+        if self.kind == "file" { &all[2..] } else { all }
     }
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         let count = |args: &Args| -> R<Option<usize>> {

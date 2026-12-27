@@ -1,0 +1,10 @@
+[package]
+name = "pycheck"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+description = "The programs of tools/pyrs/checks after translation, to compare their output with CPython's"
+
+[dependencies]
+py.workspace = true

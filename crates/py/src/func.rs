@@ -109,7 +109,7 @@ pub type Code = fn(&mut [Val]) -> R;
 pub enum Body {
     Plain(Code),
     /// With variables of the function around it.
-    Closure(Rc<dyn Fn(&mut [Val]) -> R>),
+    Closure(Rc<dyn Fn(&Val, &mut [Val]) -> R>),
     /// Of the runtime: looks at the arguments itself.
     Raw(Rc<dyn Fn(Args) -> R>),
     /// The same, but it takes the instance first when read from one.
@@ -132,7 +132,7 @@ impl Func {
         Val::Func(Rc::new(Func { def, body: Body::Plain(code), defaults, attrs: Default::default() }))
     }
 
-    pub fn closure(def: &'static FnDef, code: impl Fn(&mut [Val]) -> R + 'static, defaults: Vec<Val>) -> Val {
+    pub fn closure(def: &'static FnDef, code: impl Fn(&Val, &mut [Val]) -> R + 'static, defaults: Vec<Val>) -> Val {
         Val::Func(Rc::new(Func { def, body: Body::Closure(Rc::new(code)), defaults, attrs: Default::default() }))
     }
 
@@ -157,11 +157,11 @@ impl Func {
         matches!((&self.body, &other.body), (Body::Plain(a), Body::Plain(b)) if std::ptr::fn_addr_eq(*a, *b)) && std::ptr::eq(self.def, other.def)
     }
 
-    pub fn call(&self, args: Args) -> R {
+    pub fn call(self: &Rc<Func>, args: Args) -> R {
         match &self.body {
             Body::Raw(f) | Body::Method(f) => f(args),
             Body::Plain(f) => f(&mut self.bind(args)?),
-            Body::Closure(f) => f(&mut self.bind(args)?),
+            Body::Closure(f) => f(&Val::Func(self.clone()), &mut self.bind(args)?),
         }
     }
 
@@ -187,8 +187,8 @@ impl Func {
         }
         if values.next().is_some() {
             let most = params.iter().filter(|p| matches!(p.1, Kind::Normal | Kind::PositionalOnly)).count();
-            let (s, was) = (if most == 1 { "" } else { "s" }, if given == 1 { "was" } else { "were" });
-            return raise(T::TypeError, format!("{}() takes {most} positional argument{s} but {given} {was} given", self.def.qualname));
+            let least = params.iter().enumerate().filter(|(i, p)| matches!(p.1, Kind::Normal | Kind::PositionalOnly) && matches!(self.defaults.get(*i), None | Some(Val::Unbound))).count();
+            return raise(T::TypeError, too_many(self.def.qualname, least, most, given));
         }
         let mut extra = Dict::new();
         let rest = params.iter().position(|p| p.1 == Kind::Keywords);
@@ -233,6 +233,13 @@ impl Func {
             _ => Str::new(self.def.name),
         }
     }
+}
+
+/// The message for a call with more positional arguments than there are parameters.
+pub fn too_many(name: &str, least: usize, most: usize, given: usize) -> String {
+    let count = if least < most { format!("from {least} to {most}") } else { most.to_string() };
+    let (s, was) = (if most == 1 { "" } else { "s" }, if given == 1 { "was" } else { "were" });
+    format!("{name}() takes {count} positional argument{s} but {given} {was} given")
 }
 
 pub fn listed(names: &[String]) -> String {

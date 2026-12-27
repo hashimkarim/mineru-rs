@@ -81,6 +81,9 @@ impl Native for Property {
             _ => None,
         })
     }
+    fn methods(&self) -> &'static [&'static str] {
+        &["setter", "getter"]
+    }
     fn call_method(&self, _: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         Ok(match name {
             S::setter => Some(Val::native(Property { get: self.get.clone(), set: args.pos[0].clone(), doc: self.doc.clone() })),
@@ -114,6 +117,9 @@ impl Native for Cached {
         }
         lookup(&self.function, name)
     }
+    fn methods(&self) -> &'static [&'static str] {
+        &["cache_clear", "cache_info"]
+    }
     fn call_method(&self, _: &Val, name: Sym, _: &mut Args) -> R<Option<Val>> {
         Ok(match name {
             S::cache_clear => {
@@ -124,7 +130,8 @@ impl Native for Cached {
             }
             S::cache_info => {
                 let max = self.max.map_or(Val::None, |n| n.into());
-                Some(Val::tuple([self.hits.get().into(), self.misses.get().into(), max, self.kept.borrow().len().into()]))
+                let class = collections::namedtuple(Args::from([Val::str("CacheInfo"), Val::str("hits misses maxsize currsize")]))?;
+                Some(call(&class, Args::from([self.hits.get().into(), self.misses.get().into(), max, self.kept.borrow().len().into()]))?)
             }
             _ => None,
         })

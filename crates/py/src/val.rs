@@ -81,6 +81,10 @@ pub trait Native: Any {
     fn call_method(&self, this: &Val, name: Sym, args: &mut Args) -> R<Option<Val>> {
         Ok(None)
     }
+    /// The methods that `call_method` knows, for reading them as values.
+    fn methods(&self) -> &'static [&'static str] {
+        &[]
+    }
     fn call(&self, args: Args) -> R {
         raise(T::TypeError, format!("'{}' object is not callable", self.class().name.as_ref_str()))
     }

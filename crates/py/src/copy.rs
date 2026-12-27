@@ -46,7 +46,7 @@ fn deep_in(v: &Val, seen: &mut HashMap<usize, (Val, Val)>) -> R {
     if let Some((_, made)) = seen.get(&key) {
         return Ok(made.clone());
     }
-    let mut keep = |made: &Val, seen: &mut HashMap<usize, (Val, Val)>| {
+    let keep = |made: &Val, seen: &mut HashMap<usize, (Val, Val)>| {
         seen.insert(key, (v.clone(), made.clone()));
     };
     Ok(match v {

@@ -42,6 +42,7 @@ macro_rules! native_module {
     };
 }
 
+/// The name under which Python knows a function.
 #[macro_export]
 macro_rules! shown_name {
     ($f:ident) => {
@@ -62,6 +63,7 @@ pub mod dataclass;
 mod dict;
 pub mod enums;
 mod errors;
+mod flow;
 pub mod format;
 mod func;
 pub mod functools;
@@ -69,8 +71,10 @@ pub mod hash;
 mod index;
 pub mod io;
 mod iter;
+pub mod itertools;
 pub mod json;
 mod listsort;
+pub mod math;
 pub mod methods;
 pub mod names;
 mod ops;
@@ -80,6 +84,7 @@ mod sym;
 pub mod text;
 mod tuple;
 pub mod typing;
+pub mod unicodedata;
 mod unidata;
 mod val;
 pub mod zlib;
@@ -89,6 +94,7 @@ pub use builtins::{construct, dict_of, list_extend};
 pub use class::*;
 pub use dict::*;
 pub use errors::*;
+pub use flow::*;
 pub use format::{piece, repr, str};
 pub use func::*;
 pub use index::*;

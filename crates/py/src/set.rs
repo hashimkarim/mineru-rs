@@ -66,11 +66,14 @@ impl Set {
         let mask = self.mask();
         let mut perturb = hash as u64 as usize;
         let mut i = perturb & mask;
+        // A new key goes to the last deleted entry on the way, if there is one.
+        let mut free = None;
         loop {
             let last = if i + PROBES <= mask { i + PROBES } else { i };
             for at in i..=last {
                 match &self.table[at] {
-                    Slot::Empty => return Ok((at, false)),
+                    Slot::Empty => return Ok((free.unwrap_or(at), false)),
+                    Slot::Dummy => free = Some(at),
                     Slot::Full(h, v) if *h == hash && (v.is(key) || eq(v, key)?) => return Ok((at, true)),
                     _ => {}
                 }
@@ -85,9 +88,11 @@ impl Set {
         if found {
             return Ok(false);
         }
-        self.table[at] = Slot::Full(hash, key);
-        self.fill += 1;
         self.used += 1;
+        if matches!(std::mem::replace(&mut self.table[at], Slot::Full(hash, key)), Slot::Dummy) {
+            return Ok(true);
+        }
+        self.fill += 1;
         if self.fill * 5 >= self.mask() * 3 {
             self.resize(if self.used > 50000 { self.used * 2 } else { self.used * 4 });
         }
