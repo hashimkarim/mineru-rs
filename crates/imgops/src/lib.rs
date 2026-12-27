@@ -15,7 +15,7 @@ mod webp;
 pub use components::{Component, connected_components};
 pub use ink::{ink, is_blank};
 pub use jpeg::{encode_cmyk_jpeg, encode_gray_jpeg, encode_jpeg, encode_jpeg_quality};
-pub use lanczos::{Sample, resize_lanczos};
+pub use lanczos::{Filter, Sample, resize, resize_lanczos};
 pub use morph::{dilate, open, otsu_level};
 pub use plain::{encode_bmp, encode_tiff};
 pub use resize::{resize_area, resize_linear, shrink_area, widen_linear_f32};

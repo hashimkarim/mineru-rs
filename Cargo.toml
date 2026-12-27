@@ -14,6 +14,7 @@ publish = false
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
+encoding_rs = "0.8"
 flate2 = "1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
@@ -26,6 +27,8 @@ png = "0.18"
 pyext = { path = "crates/pyext" }
 sha2 = "0.10"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+ttf-parser = "0.25"
+unicode-normalization = "0.1"
 
 [profile.release]
 lto = "thin"

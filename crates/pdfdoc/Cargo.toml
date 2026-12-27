@@ -1,0 +1,19 @@
+[package]
+name = "pdfdoc"
+description = "Reads the pages of a PDF: characters, drawings, images, forms and links"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+docvortex-core.workspace = true
+docvortex-pdfium.workspace = true
+encoding_rs.workspace = true
+imgops.workspace = true
+pdfium.workspace = true
+pdfobj.workspace = true
+pyext.workspace = true
+sha2.workspace = true
+ttf-parser.workspace = true
+unicode-normalization.workspace = true

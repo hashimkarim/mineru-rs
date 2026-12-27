@@ -1,0 +1,115 @@
+//! Reads the pages of a PDF: characters, drawings, images, forms and links.
+//!
+//! The port of DocVortex's `document/pdf`. PDFium does the reading, through
+//! DocVortex's own Rust code where that exists, and `pdfobj` gives what PDFium
+//! has no call for. A [`Document`] belongs to one thread; to read pages in
+//! parallel, open the file once in each.
+
+pub mod bitmap;
+mod cover;
+mod fonts;
+pub mod forms;
+pub mod geom;
+pub mod images;
+pub mod links;
+pub mod objects;
+pub mod paths;
+pub mod rasters;
+pub mod text;
+pub mod unicode;
+
+pub use fonts::library;
+
+use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
+
+use forms::FormInfo;
+use geom::{BBox, Frame};
+use images::ImageInfo;
+use links::Link;
+use paths::{Line, PathInfo};
+use text::PageText;
+
+pub struct Document {
+    pub pdf: pdfium::Document,
+    data: Arc<[u8]>,
+    /// `None` if the objects cannot be read.
+    file: OnceCell<Option<pdfobj::File>>,
+    repairs: RefCell<unicode::Repairs>,
+}
+
+/// Everything a page holds, before any of it is interpreted.
+pub struct NativePage {
+    pub size: [f64; 2],
+    pub rotation: i32,
+    pub text: Option<PageText>,
+    pub lines: Vec<Line>,
+    pub paths: Vec<PathInfo>,
+    pub images: Vec<ImageInfo>,
+    pub form_boxes: Vec<BBox>,
+    pub forms: Vec<FormInfo>,
+    /// Some text may lie below something opaque.
+    pub is_text_uncertain: bool,
+    pub signatures: Vec<BBox>,
+    pub links: Vec<Link>,
+}
+
+impl Document {
+    pub fn open(data: Arc<[u8]>) -> pdfium::Result<Self> {
+        let pdf = fonts::library()?.open_bytes(data.to_vec(), None)?;
+        let _ = pdf.init_forms();
+        Ok(Self { pdf, data, file: OnceCell::new(), repairs: RefCell::default() })
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.pdf.page_count()
+    }
+
+    pub fn file(&self) -> Option<&pdfobj::File> {
+        self.file.get_or_init(|| pdfobj::File::open(self.data.to_vec())).as_ref()
+    }
+
+    /// The file and the page's dictionary in it.
+    fn source(&self, index: usize) -> Option<(&pdfobj::File, &pdfobj::Dict)> {
+        let file = self.file()?;
+        Some((file, &file.pages.get(index)?.dict))
+    }
+
+    pub fn frame(page: &pdfium::Page) -> pdfium::Result<Frame> {
+        Ok(Frame::new(page.bbox()?, page.rotation().unwrap_or(0)))
+    }
+
+    pub fn read_page(&self, index: usize) -> pdfium::Result<NativePage> {
+        let page = self.pdf.page(index)?;
+        let frame = Self::frame(&page)?;
+        let (lines, paths) = paths::read(&page, &frame);
+        let mut extents = objects::Extents::new();
+        let form_boxes = objects::form_boxes(&page, &frame, &mut extents);
+        let text_page = page.text_page()?;
+        let (forms, rasters) = if form_boxes.is_empty() {
+            Default::default()
+        } else {
+            forms::read(&page, &text_page, &frame, self.source(index), &mut extents)
+        };
+        let visibility = cover::read(&page, &frame, self.source(index));
+        let is_text_uncertain = visibility.as_ref().is_some_and(|v| v.1);
+        let repair = |indices: &[usize]| {
+            unicode::recover(&text_page, indices, self.source(index), &mut self.repairs.borrow_mut())
+        };
+        let shown = visibility.as_ref().map(|v| &v.0);
+        let text = text::read(&text_page, page.bbox()?, frame.rotation, shown, repair);
+        Ok(NativePage {
+            size: frame.size(),
+            rotation: frame.rotation,
+            text,
+            lines,
+            paths,
+            images: images::read(&page, &frame, &rasters),
+            form_boxes,
+            forms,
+            is_text_uncertain,
+            signatures: links::signatures(&page, &frame),
+            links: links::links(&page, &frame),
+        })
+    }
+}

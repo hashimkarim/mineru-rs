@@ -1,6 +1,8 @@
 //! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
 //! `parity/` write the same lines from Python.
 
+mod page;
+
 use std::io::Write;
 
 use serde_json::{Value, json};
@@ -13,6 +15,7 @@ fn main() {
     for path in args {
         let lines = match stage.as_str() {
             "objects" => objects(&path),
+            "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };
         for line in lines {

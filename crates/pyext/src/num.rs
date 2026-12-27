@@ -314,3 +314,43 @@ mod tests {
         assert_eq!(round0(-0.5), -0.0);
     }
 }
+
+/// `math.hypot(x, y)`, which CPython computes with a corrected square root.
+pub fn hypot(x: f64, y: f64) -> f64 {
+    let (x, y) = (x.abs(), y.abs());
+    if x.is_infinite() || y.is_infinite() {
+        return f64::INFINITY;
+    }
+    if x.is_nan() || y.is_nan() {
+        return f64::NAN;
+    }
+    let max = x.max(y);
+    if max == 0.0 {
+        return 0.0;
+    }
+    if max < f64::MIN_POSITIVE {
+        return f64::MIN_POSITIVE * hypot(x / f64::MIN_POSITIVE, y / f64::MIN_POSITIVE);
+    }
+    // 2^-e with max = m * 2^e and 0.5 <= m < 1, in two steps if it overflows.
+    let exponent = (max.to_bits() >> 52) as i32 - 1022;
+    if exponent < -1021 {
+        return hypot(x * 2f64.powi(64), y * 2f64.powi(64)) * 2f64.powi(-64);
+    }
+    let scale = f64::from_bits(((1023 - exponent.min(1022)) as u64) << 52);
+    if exponent > 1022 {
+        return hypot(x * 0.25, y * 0.25) * 4.0;
+    }
+    let (mut sum, mut low1, mut low2) = (1.0f64, 0.0f64, 0.0f64);
+    let mut add = |a: f64, b: f64| {
+        let high = a * b;
+        low1 += a.mul_add(b, -high);
+        let total = sum + high;
+        low2 += (sum - total) + high;
+        sum = total;
+        sum - 1.0 + (low1 + low2)
+    };
+    add(x * scale, x * scale);
+    let h = add(y * scale, y * scale).sqrt();
+    let rest = add(-h, h);
+    (h + rest / (2.0 * h)) / scale
+}

@@ -1,17 +1,44 @@
-//! `PIL.Image.resize` with the Lanczos filter, in Pillow's fixed-point
-//! arithmetic.
+//! `PIL.Image.resize` with its filters, in Pillow's fixed-point arithmetic.
 
 use std::f64::consts::PI;
 
 use crate::Image;
 
 const BITS: u32 = 32 - 8 - 2;
-/// Half the width of the filter.
-const SUPPORT: f64 = 3.0;
 
-fn filter(x: f64) -> f64 {
-    let sinc = |x: f64| if x == 0.0 { 1.0 } else { (x * PI).sin() / (x * PI) };
-    if (-SUPPORT..SUPPORT).contains(&x) { sinc(x) * sinc(x / SUPPORT) } else { 0.0 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Filter {
+    Box,
+    Bilinear,
+    Bicubic,
+    Lanczos,
+}
+
+impl Filter {
+    /// Half its width.
+    fn support(self) -> f64 {
+        match self {
+            Filter::Box => 0.5,
+            Filter::Bilinear => 1.0,
+            Filter::Bicubic => 2.0,
+            Filter::Lanczos => 3.0,
+        }
+    }
+
+    fn at(self, x: f64) -> f64 {
+        let near = x.abs();
+        match self {
+            Filter::Box => f64::from(u8::from(x > -0.5 && x <= 0.5)),
+            Filter::Bilinear => (1.0 - near).max(0.0),
+            Filter::Bicubic if near < 1.0 => ((-0.5 + 2.0) * near - (-0.5 + 3.0)) * near * near + 1.0,
+            Filter::Bicubic if near < 2.0 => (((near - 5.0) * near + 8.0) * near - 4.0) * -0.5,
+            Filter::Bicubic => 0.0,
+            Filter::Lanczos => {
+                let sinc = |x: f64| if x == 0.0 { 1.0 } else { (x * PI).sin() / (x * PI) };
+                if (-3.0..3.0).contains(&x) { sinc(x) * sinc(x / 3.0) } else { 0.0 }
+            }
+        }
+    }
 }
 
 /// A pixel that can be a weighted sum of others.
@@ -78,16 +105,16 @@ wide!(u16, |sum: f64| {
 });
 
 /// For each new pixel the first old one it is made of, and their weights.
-fn weights<T: Sample>(old: usize, new: usize) -> Vec<(usize, Vec<T::Weight>)> {
+fn weights<T: Sample>(old: usize, new: usize, filter: Filter) -> Vec<(usize, Vec<T::Weight>)> {
     let scale = old as f64 / new as f64;
     let stretch = scale.max(1.0);
-    let support = SUPPORT * stretch;
+    let support = filter.support() * stretch;
     let shrink = 1.0 / stretch;
     let one = |i: usize| {
         let center = (i as f64 + 0.5) * scale;
         let first = ((center - support + 0.5) as i64).max(0) as usize;
         let end = ((center + support + 0.5) as i64).min(old as i64) as usize;
-        let mut parts: Vec<f64> = (first..end).map(|x| filter((x as f64 - center + 0.5) * shrink)).collect();
+        let mut parts: Vec<f64> = (first..end).map(|x| filter.at((x as f64 - center + 0.5) * shrink)).collect();
         let total: f64 = parts.iter().fold(0.0, |sum, p| sum + p);
         if total != 0.0 {
             parts.iter_mut().for_each(|p| *p /= total);
@@ -97,8 +124,8 @@ fn weights<T: Sample>(old: usize, new: usize) -> Vec<(usize, Vec<T::Weight>)> {
     (0..new).map(one).collect()
 }
 
-fn resize_width<T: Sample>(image: &Image<T>, w: usize) -> Image<T> {
-    let columns = weights::<T>(image.w, w);
+fn resize_width<T: Sample>(image: &Image<T>, w: usize, filter: Filter) -> Image<T> {
+    let columns = weights::<T>(image.w, w, filter);
     let mut out = Image::new(w, image.h, T::ZERO);
     for y in 0..image.h {
         let row = image.row(y);
@@ -109,9 +136,9 @@ fn resize_width<T: Sample>(image: &Image<T>, w: usize) -> Image<T> {
     out
 }
 
-fn resize_height<T: Sample>(image: &Image<T>, h: usize) -> Image<T> {
+fn resize_height<T: Sample>(image: &Image<T>, h: usize, filter: Filter) -> Image<T> {
     let mut out = Image::new(image.w, h, T::ZERO);
-    for (y, (first, parts)) in weights::<T>(image.h, h).iter().enumerate() {
+    for (y, (first, parts)) in weights::<T>(image.h, h, filter).iter().enumerate() {
         for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
             *pixel = T::mix(image.data[first * image.w + x..].iter().step_by(image.w), parts);
         }
@@ -121,14 +148,19 @@ fn resize_height<T: Sample>(image: &Image<T>, h: usize) -> Image<T> {
 
 /// `image.resize((w, h), Image.Resampling.LANCZOS)`
 pub fn resize_lanczos<T: Sample>(image: &Image<T>, w: usize, h: usize) -> Image<T> {
+    resize(image, w, h, Filter::Lanczos)
+}
+
+/// `image.resize((w, h), filter)`
+pub fn resize<T: Sample>(image: &Image<T>, w: usize, h: usize, filter: Filter) -> Image<T> {
     match (w == image.w, h == image.h) {
         (true, true) => image.clone(),
-        (false, true) => resize_width(image, w),
-        (true, false) => resize_height(image, h),
+        (false, true) => resize_width(image, w, filter),
+        (true, false) => resize_height(image, h, filter),
         // Pillow starts with the height if it shrinks by more than twice as much.
         _ if h < image.h && image.h as i64 - h as i64 > 2 * (image.w as i64 - w as i64) => {
-            resize_width(&resize_height(image, h), w)
+            resize_width(&resize_height(image, h, filter), w, filter)
         }
-        _ => resize_height(&resize_width(image, w), h),
+        _ => resize_height(&resize_width(image, w, filter), h, filter),
     }
 }
