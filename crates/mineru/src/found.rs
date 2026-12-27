@@ -6,6 +6,8 @@ use blocks::normalize;
 use blocks::span::{self, Span};
 use pyext::re;
 
+use crate::visuals;
+
 /// Text with `\(…\)` as spans. With `keeps_indent` only empty lines and
 /// spaces at the end go, else all around it.
 pub fn natural_language(text: &str, keeps_indent: bool) -> Vec<Span> {
@@ -50,13 +52,13 @@ fn is_natural(kind: Kind) -> bool {
     has_lines(kind) || matches!(kind, AsideText | Header | Footer | PageNumber | PageFootnote | List | Index)
 }
 
-/// The blocks of a page as the document is made from them.
-pub fn finish(blocks: &mut Vec<Block>) {
+/// The blocks of a page as the document is made from them. Returns which
+/// blocks have pictures that were turned, and from which angle.
+pub fn finish(blocks: &mut Vec<Block>) -> Vec<(usize, i32)> {
     for block in blocks.iter_mut() {
         if block.kind == Kind::Phonetic {
             block.kind = Kind::Text;
         }
-        block.hints.angle = 0;
         let Content::Plain(text) = &block.content else { continue };
         if block.kind == Kind::Equation {
             block.content = Content::Plain(blocks::post::clean_formula(text).to_string());
@@ -84,7 +86,12 @@ pub fn finish(blocks: &mut Vec<Block>) {
         }
         true
     });
+    let has_picture = |b: &Block| visuals::is_visual(b.kind) && b.image.inline.is_some();
+    let turned = |b: &Block| has_picture(b) && matches!(b.hints.angle, 90 | 180 | 270);
+    let turns = blocks.iter().enumerate().filter(|(_, b)| turned(b)).map(|(i, b)| (i, b.hints.angle)).collect();
+    blocks.iter_mut().for_each(|block| block.hints.angle = 0);
     normalize::normalize(blocks);
+    turns
 }
 
 #[cfg(test)]

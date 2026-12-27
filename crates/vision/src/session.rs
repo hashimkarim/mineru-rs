@@ -175,10 +175,24 @@ pub fn with_threads<T>(threads: usize, f: impl FnOnce() -> T) -> T {
 }
 
 /// Has to run before anything loads ONNX Runtime, while there is one thread:
-/// the library reports to Microsoft while it loads if this is not set.
-pub fn disable_telemetry() {
+/// the library reports to Microsoft while it loads if this is not set. Uses
+/// the library next to the program if no other is named.
+pub fn prepare() {
+    let name = match std::env::consts::OS {
+        "macos" => "libonnxruntime.dylib",
+        "windows" => "onnxruntime.dll",
+        _ => "libonnxruntime.so",
+    };
+    let program = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
+    let near = program.as_deref().and_then(Path::parent).into_iter();
+    let library = near.flat_map(|dir| [dir.join(name), dir.join("lib").join(name)]).find(|p| p.is_file());
     // SAFETY: the caller has not started a thread yet.
-    unsafe { std::env::set_var("ORT_DISABLE_TELEMETRY", "1") };
+    unsafe {
+        std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
+        if let Some(library) = library.filter(|_| std::env::var_os("ORT_DYLIB_PATH").is_none()) {
+            std::env::set_var("ORT_DYLIB_PATH", library);
+        }
+    }
 }
 
 impl Instance {

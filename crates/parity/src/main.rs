@@ -5,6 +5,7 @@ mod classify;
 mod collect;
 mod early;
 mod fill;
+mod finals;
 mod formulas;
 mod layout;
 mod lines;
@@ -28,7 +29,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 fn main() {
-    vision::disable_telemetry();
+    vision::prepare();
     let mut args = std::env::args().skip(1);
     let stage = args.next().expect("a stage");
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
@@ -52,6 +53,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),
+            "flash" => finals::flash(&path),
             "fill" => fill::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),

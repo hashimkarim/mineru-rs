@@ -7,7 +7,7 @@ pub mod sample;
 mod session;
 pub mod text;
 
-pub use session::{Input, Outputs, Session, Tensor, disable_telemetry, with_threads};
+pub use session::{Input, Outputs, Session, Tensor, prepare, with_threads};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;

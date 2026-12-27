@@ -278,6 +278,22 @@ impl Document {
         unsafe { (self.fns().FPDF_GetPageCount)(self.0.raw) }.max(0) as usize
     }
 
+    /// `PdfDocument.get_metadata_value`: an entry of the document information,
+    /// empty if there is none.
+    pub fn info(&self, key: &str) -> String {
+        let Ok(key) = std::ffi::CString::new(key) else { return String::new() };
+        let get = self.fns().FPDF_GetMetaText;
+        // SAFETY: the buffer has the size that PDFium asks for.
+        let data = unsafe {
+            let size = get(self.0.raw, key.as_ptr(), std::ptr::null_mut(), 0);
+            let mut data = vec![0u8; size as usize];
+            get(self.0.raw, key.as_ptr(), data.as_mut_ptr().cast(), size);
+            data
+        };
+        let units: Vec<u16> = data.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+        String::from_utf16_lossy(units.strip_suffix(&[0]).unwrap_or(&units))
+    }
+
     /// `PdfDocument.init_forms`: a no-op for documents without forms.
     pub fn init_forms(&self) -> Result<()> {
         let fns = self.fns();

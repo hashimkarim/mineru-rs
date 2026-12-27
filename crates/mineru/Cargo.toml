@@ -8,10 +8,13 @@ publish.workspace = true
 
 [dependencies]
 blocks.workspace = true
+cores.workspace = true
 imgops.workspace = true
 native.workspace = true
 pdfdoc.workspace = true
 pdfium.workspace = true
+pdfobj.workspace = true
 pyext.workspace = true
 soup.workspace = true
 vision.workspace = true
+xml.workspace = true

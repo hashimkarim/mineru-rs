@@ -88,6 +88,11 @@ impl Document {
         Ok(Frame::new(page.bbox()?, page.rotation().unwrap_or(0)))
     }
 
+    /// An entry of the document information, empty if there is none.
+    pub fn info(&self, key: &str) -> String {
+        self.pdf.info(key)
+    }
+
     /// The width and height of a page as it is seen, in points.
     pub fn page_size(&self, index: usize) -> pdfium::Result<[f64; 2]> {
         Ok(Self::frame(&self.pdf.page(index)?)?.size())

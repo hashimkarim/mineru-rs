@@ -69,21 +69,29 @@ impl<F: Fn() -> vision::Result<text::Model>> PageReader<F> {
     pub fn new(open: F, options: Options) -> Self {
         Self { open, model: Mutex::new(None), options }
     }
-}
 
-impl<F: Fn() -> vision::Result<text::Model>> Transcriber for PageReader<F> {
-    fn read(&self, document: &Document, page: usize, size: [f64; 2], lines: &[Candidate]) -> Vec<Option<String>> {
+    /// Reads lines on a page that is drawn already. `None` for those that
+    /// cannot be read.
+    pub fn read_lines(&self, lines: &[Candidate], page: &Rgb, scale: f64, size: [f64; 2]) -> Vec<Option<String>> {
         let nothing = || vec![None; lines.len()];
-        let Ok((image, scale)) = document.draw(page, self.options) else { return nothing() };
         // One page at a time, so that only one copy of the model is in memory.
         let mut model = self.model.lock().unwrap_or_else(PoisonError::into_inner);
         let model = model.get_or_insert_with(|| {
             (self.open)().inspect_err(|e| LOG.warning(&format!("the text model cannot be used: {e}"))).ok()
         });
         let Some(model) = model else { return nothing() };
-        read_lines(model, lines, &image, scale, size).unwrap_or_else(|e| {
-            LOG.warning(&format!("page {} keeps the text of the file: {e}", page + 1));
+        read_lines(model, lines, page, scale, size).unwrap_or_else(|e| {
+            LOG.warning(&format!("a page keeps the text of the file: {e}"));
             nothing()
         })
+    }
+}
+
+impl<F: Fn() -> vision::Result<text::Model>> Transcriber for PageReader<F> {
+    fn read(&self, document: &Document, page: usize, size: [f64; 2], lines: &[Candidate]) -> Vec<Option<String>> {
+        match document.draw(page, self.options) {
+            Ok((image, scale)) => self.read_lines(lines, &image, scale, size),
+            Err(_) => vec![None; lines.len()],
+        }
     }
 }

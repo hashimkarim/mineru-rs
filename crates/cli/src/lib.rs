@@ -1,0 +1,65 @@
+//! MinerU's commands.
+
+mod args;
+mod output;
+mod parse;
+
+use std::process::ExitCode;
+
+use mineru::error::{Code, Error};
+
+const VERSION: &str = "4.5.6";
+
+const KIT_HELP: &str = "\
+Usage: mineru-kit [OPTIONS] COMMAND [ARGS]...
+
+  MinerU Kit — batch parsing and service tools
+
+Options:
+  --version  Show the version and exit.
+  --help     Show this message and exit.
+
+Commands:
+  parse    Parse files or directories into markdown, middle JSON, or zip outputs.
+  version  Print the version.
+";
+
+/// Lets the allocator keep the memory of large tensors, which are made again
+/// for every page.
+fn keep_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: sets two numbers of the allocator.
+    unsafe {
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 30);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 1 << 29);
+    }
+}
+
+fn usage(message: String) -> Error {
+    Error::new(Code::InvalidRequest, message)
+}
+
+/// `mineru-kit`
+pub fn kit() -> ExitCode {
+    // Before anything else, while there is one thread.
+    vision::prepare();
+    keep_memory();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let result = match words[..] {
+        [] | ["--help", ..] => {
+            print!("{KIT_HELP}");
+            Ok(ExitCode::SUCCESS)
+        }
+        ["--version" | "version", ..] => {
+            println!("mineru {VERSION}");
+            Ok(ExitCode::SUCCESS)
+        }
+        ["parse", ref rest @ ..] => parse::run(rest),
+        [other, ..] => Err(usage(format!("No such command '{other}'."))),
+    };
+    result.unwrap_or_else(|e| {
+        eprintln!("Error: {e}");
+        ExitCode::FAILURE
+    })
+}

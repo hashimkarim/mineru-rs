@@ -130,6 +130,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `mineru`: repair of lines that lack characters (`flash_unicode_repair.py`) | done | `parity/stage.sh repair`: the pages and Markdown of files with such lines equal on sub10, docs, olmocr and hostile, and on all of DocVortex's test PDFs but for the language of code |
 | `mineru`: doubtful pages laid out anew with the layout model (`flash_layout.py`, `flash_layout_fill.py`) | done | `parity/stage.sh fill` treats every page as doubtful and compares its blocks, their pictures, the characters that no region holds and the verdict on the exchange: equal on sub10, hostile and olmocr (225 pages) |
 | Comparison scripts (`parity/stage.sh`, `compare.py`) | in use; no self-test yet | |
+| `mineru::pdf`, `mineru-kit parse`: `flash` for files with text | files with text done, scans refused so far; page ranges, long pages, zip output and the configuration file not started | `parity/stage.sh flash sub10`: middle JSON and Markdown equal for the 8 files with text (the other 2 are scans); same for the one in docs-small |
 | Everything else | not started | |
 
 ## Deliberate differences

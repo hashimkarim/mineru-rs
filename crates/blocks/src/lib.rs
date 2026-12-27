@@ -2,6 +2,7 @@
 //! step from the blocks that were found to those of the document.
 
 pub mod block;
+pub mod document;
 pub mod normalize;
 pub mod post;
 pub mod span;
