@@ -12,6 +12,7 @@ mod formulas;
 mod image;
 mod layout;
 mod lines;
+mod long;
 mod marginals;
 mod materialize;
 mod merge;
@@ -69,6 +70,7 @@ fn main() {
             "archive_basic" => finals::archives(&path, blocks::document::Tier::Basic),
             "fill" => fill::lines(&path),
             "image" => image::lines(&path),
+            "long" => long::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
             "risk" => risk::lines(&path),

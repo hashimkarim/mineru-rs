@@ -209,6 +209,9 @@ fns! {
     FPDFImageObj_GetBitmap: fn(Ptr) -> Ptr;
     FPDFImageObj_GetRenderedBitmap: fn(Ptr, Ptr, Ptr) -> Ptr;
     FPDFImageObj_GetImagePixelSize: fn(Ptr, *mut c_uint, *mut c_uint) -> c_int;
+    FPDF_RenderPageBitmapWithMatrix: fn(Ptr, Ptr, *const Matrix, *const RectF, c_int);
+    FPDFText_IsHyphen: fn(Ptr, c_int) -> c_int;
+    FPDF_GetSecurityHandlerRevision: fn(Ptr) -> c_int;
     FPDFBitmap_FillRect: fn(Ptr, c_int, c_int, c_int, c_int, c_ulong) -> c_int;
     FPDFBitmap_GetFormat: fn(Ptr) -> c_int;
     FPDFBitmap_GetWidth: fn(Ptr) -> c_int;

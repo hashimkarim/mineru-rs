@@ -177,7 +177,7 @@ fn ascii_hex(data: &[u8]) -> Vec<u8> {
     digits.chunks(2).map(|pair| (pair[0] * 16 + pair[1]) as u8).collect()
 }
 
-fn ascii85(data: &[u8]) -> Vec<u8> {
+pub fn ascii85(data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut group: Vec<u32> = Vec::with_capacity(5);
     let data = data.strip_prefix(b"<~").unwrap_or(data);

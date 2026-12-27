@@ -79,7 +79,8 @@ pub(crate) fn references(object: &mut Object, each: &mut impl FnMut(&mut Id)) {
     }
 }
 
-pub(crate) fn serialize(object: &Object, out: &mut Vec<u8>) {
+/// Appends an object as it is written in files.
+pub fn serialize(object: &Object, out: &mut Vec<u8>) {
     match object {
         Object::Null => out.extend(b"null"),
         Object::Bool(value) => out.extend(value.to_string().as_bytes()),

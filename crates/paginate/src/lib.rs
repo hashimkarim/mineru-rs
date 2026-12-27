@@ -3,11 +3,19 @@
 //! `_wide_folds.py` and `_streaming_png.py`. DocVortex's own Rust code finds
 //! the places to cut.
 
+mod content;
+mod document;
 mod folds;
 pub mod image;
 pub mod plan;
 mod png_rows;
+mod protect;
+mod single;
+mod stop;
+mod streams;
+mod vector;
 
+pub use document::{Chosen, Division, divide_long_pages};
 pub use image::{Prepared, prepare_image};
 pub use plan::{Options, Plan};
 

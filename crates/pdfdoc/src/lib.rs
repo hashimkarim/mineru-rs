@@ -151,6 +151,13 @@ impl Document {
         Ok(self.text_of(&page, &page.text_page()?, &frame, index)?.0)
     }
 
+    /// All text of a page, also what is hidden, cut off or covered.
+    pub fn read_all_text(&self, index: usize) -> pdfium::Result<Option<text::PageText>> {
+        let page = self.pdf.page(index)?;
+        let frame = Self::frame(&page)?;
+        self.text_with(&page, &page.text_page()?, &frame, index, None)
+    }
+
     /// The visible text, and whether it is uncertain what is visible.
     fn text_of(
         &self,

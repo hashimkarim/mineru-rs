@@ -4,12 +4,13 @@
 use std::sync::Arc;
 
 use blocks::block::Block;
-use blocks::document::{Document as Parsed, PageLayout, Properties, TextSource, Tier, whole_points};
+use blocks::document::{Divided, Document as Parsed, PageLayout, Properties, TextSource, Tier, whole_points};
 use blocks::post::Page;
 use native::geom::Size;
 use native::pipeline;
 use native::risk::{self, Proof};
 use native::{collect, repair::Candidate};
+use paginate::Chosen;
 use pdfdoc::Document;
 use pdfdoc::classify::{Kind, classify};
 use pdfdoc::render::Options as Drawing;
@@ -189,7 +190,8 @@ fn read(
 ) -> Result<Parsed> {
     let selected = options.pages.take(&document)?;
     let is_full = selected.is_none();
-    let (numbers, broken) = match selected {
+    let original = document.data().clone();
+    let (mut numbers, mut broken): (Vec<usize>, Vec<usize>) = match selected {
         Some(selected) => {
             data = selected.data.into();
             document = Document::open(data.clone())?;
@@ -197,6 +199,18 @@ fn read(
         }
         None => ((0..document.page_count()).collect(), Vec::new()),
     };
+    let mut divided = None;
+    if let Some(long) = &options.long_pages {
+        let original = if is_full { None } else { Some(Document::open(original)?) };
+        let chosen = original.as_ref().map(|original| Chosen { original, pages: &numbers, broken: &broken });
+        if let Some(division) = paginate::divide_long_pages(&document, chosen, long)? {
+            data = division.pdf.into();
+            document = Document::open(data.clone())?;
+            divided = Some(Divided { pdf: data.clone(), plan: division.plan.to_string() });
+            numbers = (0..document.page_count()).collect();
+            broken.clear();
+        }
+    }
     let is_scan = match options.ocr {
         Ocr::Auto => classify(&document) == Kind::Scan,
         Ocr::Txt => false,
@@ -238,6 +252,6 @@ fn read(
         pages,
         is_full,
         image_plan: None,
-        divided: None,
+        divided,
     })
 }

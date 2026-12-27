@@ -102,12 +102,23 @@ fn look(page: &Page, raw: Raw, matrix: &Matrix, bbox: BBox, frame: &Frame) -> (b
     (covers && is_smooth(&pixels), blank_top)
 }
 
+/// Where a page has images, from the top.
+pub fn boxes(page: &Page, frame: &Frame) -> Vec<BBox> {
+    let members = objects::members(page, PAGEOBJ_IMAGE).into_iter();
+    let mut out: Vec<BBox> = members.filter_map(|member| visible_box(&member, frame)).collect();
+    out.sort_by(geom::reading_order);
+    out
+}
+
+fn visible_box(member: &Member, frame: &Frame) -> Option<BBox> {
+    objects::image_box(&member.matrix, frame).and_then(|b| objects::clipped(b, member.clip, frame))
+}
+
 pub fn read(page: &Page, frame: &Frame, form_rasters: &HashMap<usize, usize>) -> Vec<ImageInfo> {
     let mut infos = Vec::new();
     let mut members: Vec<Member> = Vec::new();
     for member in objects::members(page, PAGEOBJ_IMAGE) {
-        let bbox = objects::image_box(&member.matrix, frame).and_then(|b| objects::clipped(b, member.clip, frame));
-        let Some(bbox) = bbox else { continue };
+        let Some(bbox) = visible_box(&member, frame) else { continue };
         let (smooth_background, blank_top) = look(page, member.raw, &member.matrix, bbox, frame);
         infos.push(ImageInfo {
             bbox,

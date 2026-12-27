@@ -22,6 +22,7 @@ corpus() { # name: its PDF files, one per line
     bent) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_bent.py
     upstream-pdfs | seals) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_seals.py
     images) find "$B/images" -type f ;;
+    long | long-mixed) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_long.py
     made-images) find "$D/made/$1" -type f ;; # see parity/make_images.py
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;
     *) find "$B/$1" -name '*.pdf' ;;

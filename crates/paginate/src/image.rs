@@ -16,6 +16,9 @@ use crate::{Error, Result, invalid, limit, png_rows};
 /// Pages with this entry are panels of a leaflet, which are not divided again.
 pub const FOLD: &str = "DocVortexFoldPanel";
 
+/// The usual way to treat colours that cannot be printed.
+pub(crate) const PERCEPTUAL: &str = "Perceptual";
+
 /// A page that is one picture.
 pub struct PageImage {
     pub pixels: [usize; 2],
@@ -243,7 +246,7 @@ pub(crate) fn rgb_profile(profile: Vec<u8>) -> Result<Option<Vec<u8>>> {
 /// Makes a PDF file of a picture, with several pages if it is long. Files
 /// with several pictures give their first one.
 pub fn prepare_image(data: &[u8], options: &Options) -> Result<Prepared> {
-    prepare(data, options, Protected::default(), "Perceptual", true)
+    prepare(data, options, Protected::default(), PERCEPTUAL, true)
 }
 
 pub(crate) fn prepare(
@@ -303,39 +306,84 @@ pub(crate) fn prepare(
         && turn == 1
         && (profile.is_some() || pictures::profile(data) == Profile::None)
         && is_baseline(data);
-    let image = on_white(data, pixels);
-    let rgb = image.data.as_flattened();
-    let source = Source {
-        rgb,
-        size: [image.w, image.h],
+    let algorithm = if is_free { "image-pagination-v9" } else { "pdf-pagination-v2" };
+    let source = Upright {
+        image: on_white(data, pixels),
         original_size,
         sha256: sha256(data),
         mode,
         orientation: from_tiff.unwrap_or(turn),
-        profile: profile.as_deref(),
-        is_plain_jpeg,
+        profile,
+        jpeg: is_plain_jpeg.then_some(data),
         can_have_folds,
     };
-    let algorithm = if protected.always.is_empty() { "image-pagination-v9" } else { "pdf-pagination-v2" };
-    let mut plan = plan(source, options, protected, algorithm)?;
-    if divisor != 1 {
+    let mut out = divide(source, options, protected, algorithm)?;
+    if let Some(plan) = out.plan.as_mut().filter(|_| divisor != 1) {
         let text = format!("超大 JPEG 按 1/{divisor} 解码，分页坐标使用解码后的像素");
         plan.notes.push(Note::new("jpeg_draft", text, None));
     }
-    note_intent(&mut plan, intent);
-    let images = if plan.encoding == Encoding::Jpeg {
-        let size = [image.w, image.h];
-        let points = points(size, options.dpi);
-        vec![PageImage { pixels: size, points, encoding: Encoding::Jpeg, data: data.to_vec() }]
-    } else {
-        plan.cut(rgb)
+    out.set_intent(intent);
+    Ok(out)
+}
+
+/// A picture as it is seen, on white paper.
+pub(crate) struct Upright<'a> {
+    pub image: Rgb,
+    /// Its size before it was made smaller.
+    pub original_size: [usize; 2],
+    /// That of its file.
+    pub sha256: String,
+    pub mode: &'static str,
+    pub orientation: u8,
+    pub profile: Option<Vec<u8>>,
+    /// Its file if a PDF can hold it as it is.
+    pub jpeg: Option<&'a [u8]>,
+    pub can_have_folds: bool,
+}
+
+pub(crate) fn divide(
+    source: Upright,
+    options: &Options,
+    protected: Protected,
+    algorithm: &'static str,
+) -> Result<Prepared> {
+    let Upright { image, original_size, sha256, mode, orientation, profile, jpeg, can_have_folds } = source;
+    let rgb = image.data.as_flattened();
+    let size = [image.w, image.h];
+    let source = Source {
+        rgb,
+        size,
+        original_size,
+        sha256,
+        mode,
+        orientation,
+        profile: profile.as_deref(),
+        is_plain_jpeg: jpeg.is_some(),
+        can_have_folds,
+    };
+    let plan = plan(source, options, protected, algorithm)?;
+    let images = match jpeg.filter(|_| plan.encoding == Encoding::Jpeg) {
+        Some(data) => {
+            let points = points(size, options.dpi);
+            vec![PageImage { pixels: size, points, encoding: Encoding::Jpeg, data: data.to_vec() }]
+        }
+        None => plan.cut(rgb),
     };
     let are_folds = plan.has_folds;
-    Ok(Prepared { pages: Pages { images, profile, intent: intent.into(), are_folds }, plan: Some(plan) })
+    Ok(Prepared { pages: Pages { images, profile, intent: PERCEPTUAL.into(), are_folds }, plan: Some(plan) })
+}
+
+impl Prepared {
+    pub(crate) fn set_intent(&mut self, intent: &str) {
+        self.pages.intent = intent.into();
+        if let Some(plan) = &mut self.plan {
+            note_intent(plan, intent);
+        }
+    }
 }
 
 pub(crate) fn note_intent(plan: &mut Plan, intent: &str) {
-    if plan.profile_sha256.is_some() && intent != "Perceptual" {
+    if plan.profile_sha256.is_some() && intent != PERCEPTUAL {
         plan.notes.push(Note::new("pdf_image_rendering_intent", format!("/{intent}"), None));
     }
 }
@@ -355,6 +403,6 @@ fn as_jpeg(data: &[u8], picture: &Picture) -> Prepared {
     let size = [image.w, image.h];
     let data = imgops::encode_full_jpeg(&image, 95);
     let page = PageImage { pixels: size, points: points(size, DPI), encoding: Encoding::Jpeg, data };
-    let pages = Pages { images: vec![page], profile: None, intent: "Perceptual".into(), are_folds: false };
+    let pages = Pages { images: vec![page], profile: None, intent: PERCEPTUAL.into(), are_folds: false };
     Prepared { pages, plan: None }
 }

@@ -341,6 +341,11 @@ impl Document {
         Ok(file.data)
     }
 
+    /// Whether the file is encrypted, be it without a password.
+    pub fn is_encrypted(&self) -> bool {
+        unsafe { (self.fns().FPDF_GetSecurityHandlerRevision)(self.raw()) >= 0 }
+    }
+
     /// The size of a page, without loading it.
     pub fn page_size(&self, index: usize) -> Result<(f64, f64)> {
         let mut size = sys::SizeF::default();
@@ -509,6 +514,24 @@ impl Page {
         }
         let (w, h) = (width as c_int, height as c_int);
         let (width, height) = (width as usize, height as usize);
+        let fns = self.fns();
+        let buffer = self.paint([width, height], format, channels, |bitmap| unsafe {
+            (fns.FPDF_RenderPageBitmap)(bitmap, self.0.raw, 0, 0, w, h, 0, flags);
+            if draw_forms && !self.0.form.is_null() {
+                (fns.FPDF_FFLDraw)(self.0.form, bitmap, self.0.raw, 0, 0, w, h, 0, flags);
+            }
+        })?;
+        Ok((width, height, buffer))
+    }
+
+    /// The pixels of a white bitmap after `draw`.
+    fn paint(
+        &self,
+        [width, height]: [usize; 2],
+        format: c_int,
+        channels: usize,
+        draw: impl FnOnce(*mut c_void),
+    ) -> Result<Vec<u8>> {
         let stride = width.saturating_mul(channels);
         // PDFium counts bytes in a `c_int`, too.
         if stride > c_int::MAX as usize || height > c_int::MAX as usize {
@@ -516,18 +539,38 @@ impl Page {
         }
         let mut buffer = cores::memory::buffer(width, height, channels, 0xFF).map_err(|e| Error::new(&e))?;
         let fns = self.fns();
+        let place = buffer.as_mut_ptr().cast();
+        // SAFETY: the bitmap uses the buffer, which has its size and stays
+        // until it is destroyed.
         unsafe {
-            let bitmap = (fns.FPDFBitmap_CreateEx)(w, h, format, buffer.as_mut_ptr().cast(), stride as c_int);
+            let bitmap = (fns.FPDFBitmap_CreateEx)(width as c_int, height as c_int, format, place, stride as c_int);
             if bitmap.is_null() {
                 return Err(Error::new("Failed to create bitmap."));
             }
-            (fns.FPDF_RenderPageBitmap)(bitmap, self.0.raw, 0, 0, w, h, 0, flags);
-            if draw_forms && !self.0.form.is_null() {
-                (fns.FPDF_FFLDraw)(self.0.form, bitmap, self.0.raw, 0, 0, w, h, 0, flags);
-            }
+            draw(bitmap);
             (fns.FPDFBitmap_Destroy)(bitmap);
         }
-        Ok((width, height, buffer))
+        Ok(buffer)
+    }
+
+    /// Some rows of the picture that the page has at `scale`, without what is
+    /// filled into forms. Blue comes first.
+    pub fn render_rows(&self, scale: f64, rows: std::ops::Range<usize>) -> Result<Vec<u8>> {
+        let side = |length: f32| (f64::from(length) * scale).ceil() as usize;
+        let (width, height) = (side(self.width()), side(self.height()));
+        self.paint([width, rows.len()], 2, 3, |bitmap| unsafe {
+            let (w, h, top) = (width as c_int, height as c_int, rows.start as c_int);
+            (self.fns().FPDF_RenderPageBitmap)(bitmap, self.0.raw, 0, -top, w, h, 0, 1);
+        })
+    }
+
+    /// A picture of `size` pixels to which `matrix` takes the points of the
+    /// page. Blue comes first.
+    pub fn render_with(&self, matrix: sys::Matrix, size: [usize; 2]) -> Result<Vec<u8>> {
+        let clip = sys::RectF { left: 0.0, top: 0.0, right: size[0] as f32, bottom: size[1] as f32 };
+        self.paint(size, 2, 3, |bitmap| unsafe {
+            (self.fns().FPDF_RenderPageBitmapWithMatrix)(bitmap, self.0.raw, &matrix, &clip, 1);
+        })
     }
 
     /// `page.set_rotation(degrees)`.
@@ -748,6 +791,11 @@ impl TextPage {
 
     pub fn font_weight(&self, i: usize) -> i32 {
         unsafe { (self.fns().FPDFText_GetFontWeight)(self.raw, i as c_int) }
+    }
+
+    /// Whether a word goes on in the next line after this character.
+    pub fn is_hyphen(&self, i: usize) -> bool {
+        unsafe { (self.fns().FPDFText_IsHyphen)(self.raw(), i as c_int) == 1 }
     }
 
     pub fn is_generated(&self, i: usize) -> i32 {
