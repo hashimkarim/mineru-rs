@@ -8,7 +8,9 @@ publish.workspace = true
 
 [dependencies]
 docvortex-core.workspace = true
+imgops.workspace = true
 pdfdoc.workspace = true
+pdfium.workspace = true
 pyext.workspace = true
 smol_str.workspace = true
 unicode-normalization.workspace = true

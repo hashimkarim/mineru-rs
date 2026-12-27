@@ -4,7 +4,19 @@
 // Tuples keep what belongs to one step of a function together.
 #![allow(clippy::type_complexity)]
 
+pub mod block;
+pub mod captions;
+pub mod code;
+pub mod collect;
+pub mod drop_caps;
+pub mod evidence;
 pub mod geom;
+pub mod glyphs;
+pub mod lanes;
+pub mod layout;
 pub mod lines;
 pub mod metrics;
 pub mod model;
+pub mod rasters;
+pub mod source;
+pub mod spatial;

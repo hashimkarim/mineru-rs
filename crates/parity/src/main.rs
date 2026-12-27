@@ -1,6 +1,7 @@
 //! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
 //! `parity/` write the same lines from Python.
 
+mod collect;
 mod lines;
 mod page;
 
@@ -16,6 +17,7 @@ fn main() {
     for path in args {
         let lines = match stage.as_str() {
             "objects" => objects(&path),
+            "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),

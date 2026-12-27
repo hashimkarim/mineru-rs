@@ -1,15 +1,17 @@
 //! What the analysis works on: characters, lines of text and the drawings of
 //! a page.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::ops::{Deref, Index, IndexMut};
 use std::sync::Arc;
 
+use docvortex_core::text_spacing;
 use pyext::re;
 use smol_str::SmolStr;
 
 use crate::geom::{BBox, Size};
+use crate::glyphs::Glyphs;
 
 /// What a line or a block is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -142,6 +144,13 @@ pub struct Char {
     pub is_generated: bool,
     /// The text rendering mode.
     pub mode: Option<i32>,
+    /// A space belongs between the character before it and this one.
+    pub needs_space: bool,
+    /// A space that PDFium made up between ideographs.
+    pub is_cjk_space: bool,
+    /// For a space that comes from a ligature: how many characters before it
+    /// show this; otherwise 0.
+    pub ligature: usize,
 }
 
 impl Char {
@@ -172,8 +181,9 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
         let signature = (!f.name.is_empty()).then(|| Signature::new(&f.name, f.flags));
         Arc::new(Font { id, signature, flags: f.flags, size: f.size, weight: f.weight })
     };
+    let spacing = spacing(&text);
     let fonts: Vec<Arc<Font>> = text.fonts.into_iter().enumerate().map(font).collect();
-    let char = |c: pdfdoc::text::Character| {
+    let char = |(c, (needs_space, is_cjk_space, ligature)): (pdfdoc::text::Character, _)| {
         Arc::new(Char {
             text: c.text.into(),
             bbox: c.bbox,
@@ -186,9 +196,40 @@ pub fn chars_of(text: pdfdoc::text::TextSnapshot) -> Vec<Arc<Char>> {
             sources: c.sources.into(),
             is_generated: c.generated.unwrap_or(false),
             mode: c.mode,
+            needs_space,
+            is_cjk_space,
+            ligature,
         })
     };
-    text.chars.into_iter().map(char).collect()
+    text.chars.into_iter().zip(spacing).map(char).collect()
+}
+
+/// What each character says about the spaces around it.
+fn spacing(text: &pdfdoc::text::TextSnapshot) -> Vec<(bool, bool, usize)> {
+    let mut letters = HashSet::new();
+    let mut decimals = HashSet::new();
+    for c in text.chars.iter().flat_map(|c| c.text.chars()) {
+        if !c.is_ascii() && !text_spacing::is_cjk(c) {
+            let category = pyext::category(c);
+            if category.starts_with('L') || category == "Nd" {
+                letters.insert(c);
+            }
+            if category == "Nd" {
+                decimals.insert(c);
+            }
+        }
+    }
+    let chars: Vec<&pdfdoc::text::Character> = text.chars.iter().collect();
+    let read = |i: usize| {
+        let needs_space = i > 0 && text_spacing::needs_space(text, i - 1, i, &letters, &decimals);
+        if chars[i].text != " " || i == 0 || i + 1 == chars.len() {
+            return (needs_space, false, 0);
+        }
+        let is_cjk = text_spacing::generated_cjk_space(chars[i - 1], chars[i], chars[i + 1]);
+        let shows = |count: &usize| text_spacing::ligature_expansion_space(&chars[i - count..i + 2], *count);
+        (needs_space, is_cjk, (1..=i.min(3)).find(shows).unwrap_or(0))
+    };
+    (0..chars.len()).map(read).collect()
 }
 
 /// The ideographs of a line: font name, flags, weight and height.
@@ -261,6 +302,8 @@ pub struct Line {
     pub starts_lowercase: bool,
     pub paint_samples: Vec<usize>,
     pub rgb: Option<[u8; 3]>,
+    /// Its visible characters, if they are not those in `chars`.
+    pub glyphs: Glyphs,
 }
 
 impl Line {
@@ -318,6 +361,7 @@ impl Line {
             starts_lowercase: false,
             paint_samples: Vec::new(),
             rgb: None,
+            glyphs: Glyphs::new(),
         };
         line.read_markers();
         line
@@ -363,6 +407,16 @@ impl Lines {
         lines.into_iter().map(|l| self.push(l)).collect()
     }
 
+    /// The line of a lane's item with its upright box.
+    pub fn row(&self, item: &Item) -> Row<'_> {
+        (&self.0[item.0], item.1)
+    }
+
+    /// The listed lines with their upright boxes.
+    pub fn items(&self, ids: &[Id], size: Size) -> Vec<Item> {
+        ids.iter().map(|id| (*id, crate::geom::upright(&self.0[*id].bbox, size, self.0[*id].angle))).collect()
+    }
+
     /// The listed lines.
     pub fn view(&self, ids: &[Id]) -> Vec<&Line> {
         ids.iter().map(|i| &self.0[*i]).collect()
@@ -384,6 +438,9 @@ impl IndexMut<Id> for Lines {
 
 /// A line with its box turned upright.
 pub type Row<'a> = (&'a Line, BBox);
+
+/// The same for a line of [`Lines`].
+pub type Item = (Id, BBox);
 
 pub fn rows<'a>(lines: impl IntoIterator<Item = &'a Line>, size: Size) -> Vec<Row<'a>> {
     lines.into_iter().map(|l| (l, crate::geom::upright(&l.bbox, size, l.angle))).collect()

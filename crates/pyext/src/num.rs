@@ -369,6 +369,19 @@ pub fn fsum(values: impl IntoIterator<Item = f64>) -> f64 {
     hi
 }
 
+/// `int(text)` for digits of any script; `None` if it is something else or
+/// too large.
+pub fn parse_int(text: &str) -> Option<i64> {
+    let digits: String = crate::strip(text)
+        .chars()
+        .map(crate::digit_value)
+        .collect::<Option<Vec<u32>>>()?
+        .into_iter()
+        .filter_map(|d| char::from_digit(d, 10))
+        .collect();
+    digits.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

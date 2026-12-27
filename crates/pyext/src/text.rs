@@ -212,6 +212,16 @@ pub fn casefold(s: &str) -> String {
     out
 }
 
+/// The value of a decimal digit of any script. Unicode lists them in runs
+/// from 0 to 9.
+pub fn digit_value(c: char) -> Option<u32> {
+    if !is_decimal(c) {
+        return None;
+    }
+    let before = (0..c as u32).rev().take_while(|p| char::from_u32(*p).is_some_and(is_decimal)).count();
+    Some(before as u32 % 10)
+}
+
 /// `str.isdecimal` for one character.
 pub fn is_decimal(c: char) -> bool {
     if c.is_ascii() { c.is_ascii_digit() } else { category(c) == "Nd" }

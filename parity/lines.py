@@ -70,5 +70,6 @@ def main(path):
         print(json.dumps(output[index], ensure_ascii=False))
 
 
-for path in sys.argv[1:]:
-    main(path)
+if __name__ == "__main__":
+    for path in sys.argv[1:]:
+        main(path)

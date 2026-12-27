@@ -1,0 +1,93 @@
+//! Reads a page and prepares what is needed to find its blocks: the first
+//! part of `pipeline.py`.
+
+use pdfdoc::Document;
+use pdfdoc::images::ImageInfo;
+
+use crate::evidence::{self, GrayPage, LinkLine, SpacingLine, StyleLine};
+use crate::geom;
+use crate::model::{Line, Rule, chars_of};
+use crate::source::Source;
+use crate::{code, drop_caps, lines};
+
+/// The longest edge of a rendered page.
+const LONGEST_EDGE: f64 = 3500.0;
+
+/// A page as it was read, before the document as a whole is looked at.
+pub struct PageInput {
+    pub source: Source,
+    /// The lines, which are not in `source` yet.
+    pub lines: Vec<Line>,
+    pub images: Vec<ImageInfo>,
+    pub styles: Vec<StyleLine>,
+    pub links: Vec<LinkLine>,
+    pub spacing: Vec<SpacingLine>,
+}
+
+/// The scale at which no edge gets longer than allowed.
+pub fn fitting_scale(scale: f64, longest: f64, limit: f64) -> f64 {
+    if longest <= 0.0 {
+        return scale;
+    }
+    let mut scale = if longest * scale > limit { limit / longest } else { scale };
+    while scale > 0.0 && (longest * scale).ceil() > limit {
+        scale = scale.next_down();
+    }
+    scale
+}
+
+fn gray_page(document: &Document, index: usize) -> Option<GrayPage> {
+    let page = document.pdf.page(index).ok()?;
+    let longest = f64::from(page.width()).max(f64::from(page.height()));
+    let scale = fitting_scale(3.0, longest, LONGEST_EDGE);
+    let image = page.render(scale, true).ok()?;
+    Some(GrayPage { scale, width: image.width, height: image.height, pixels: imgops::rgb_to_l(&image.rgb) })
+}
+
+pub fn read_page(document: &Document, index: usize) -> pdfium::Result<PageInput> {
+    let page = document.read_page(index)?;
+    let (size, turn) = (page.size, page.rotation);
+    let mut chars = page.text.map(|text| chars_of(text.snapshot)).unwrap_or_default();
+    lines::drop_slanted(&mut chars, turn);
+    let mut runs = lines::build(&chars, size, turn);
+    if lines::drop_overprints(&mut chars, &runs) {
+        runs = lines::build(&chars, size, turn);
+    }
+    let mut runs = code::split_panel_numbers(runs, &page.paths, size);
+    drop_caps::mark_drop_caps(&mut runs);
+    drop_caps::mark_lettered_paragraphs(&mut runs);
+    let spacing = evidence::spacing(&runs);
+    let mut rules = lines::rules_of(&page.lines);
+    rules.extend(thin_images(&page.images, &runs));
+    let (runs, ornaments) = lines::split_ornaments(runs, size);
+    rules.extend(ornaments);
+    let mut styles = evidence::styles(&runs, &rules);
+    styles.extend(evidence::styles_by_ink(&runs, || gray_page(document, index)));
+    let links = evidence::links(&runs, &page.links);
+    let source = Source {
+        size,
+        index,
+        chars,
+        rules,
+        signatures: page.signatures,
+        form_boxes: page.form_boxes,
+        paths: page.paths,
+        forms: page.forms,
+        is_text_uncertain: page.is_text_uncertain,
+        ..Source::default()
+    };
+    Ok(PageInput { source, lines: runs, images: page.images, styles, links, spacing })
+}
+
+/// Images that are nothing but a rule.
+fn thin_images(images: &[ImageInfo], lines: &[Line]) -> Vec<Rule> {
+    let mut heights: Vec<f64> = lines.iter().map(|line| line.em).filter(|em| *em > 0.0).collect();
+    heights.sort_by(|a, b| geom::order(*a, *b));
+    let Some(em) = heights.get(heights.len() / 2) else { return Vec::new() };
+    let is_rule = |bbox: &geom::BBox| {
+        let height = geom::height(bbox);
+        geom::width(bbox) >= 2.0 * em && 0.0 < height && height <= 0.1 * em
+    };
+    let boxes = images.iter().map(|image| image.bbox).filter(is_rule).filter_map(geom::coerce);
+    boxes.map(|bbox| Rule { bbox, width: geom::height(&bbox), is_horizontal: true }).collect()
+}
