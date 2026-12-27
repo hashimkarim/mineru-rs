@@ -1,14 +1,14 @@
 //! Reads lines whose characters the file does not name from the picture of
 //! their page: the port of `flash_unicode_repair.py`.
 
-use std::sync::{Mutex, PoisonError};
-
 use imgops::Rgb;
 use native::repair::{Candidate, Transcriber};
 use pdfdoc::Document;
 use pdfdoc::render::Options;
 use pyext::log::Logger;
 use vision::text;
+
+use crate::models::Models;
 
 const LOG: Logger = Logger("mineru");
 
@@ -57,39 +57,27 @@ pub fn read_lines(
     Ok(out)
 }
 
-/// Draws pages with such lines and reads them. The model is loaded when the
-/// first one is found; without it the text of the file stays.
-pub struct PageReader<F> {
-    open: F,
-    model: Mutex<Option<Option<text::Model>>>,
-    options: Options,
+/// Draws pages with such lines and reads them. Without the model the text of
+/// the file stays.
+pub struct PageReader<'m> {
+    pub models: &'m Models,
+    pub drawing: Options,
 }
 
-impl<F: Fn() -> vision::Result<text::Model>> PageReader<F> {
-    pub fn new(open: F, options: Options) -> Self {
-        Self { open, model: Mutex::new(None), options }
-    }
-
+impl PageReader<'_> {
     /// Reads lines on a page that is drawn already. `None` for those that
     /// cannot be read.
     pub fn read_lines(&self, lines: &[Candidate], page: &Rgb, scale: f64, size: [f64; 2]) -> Vec<Option<String>> {
-        let nothing = || vec![None; lines.len()];
-        // One page at a time, so that only one copy of the model is in memory.
-        let mut model = self.model.lock().unwrap_or_else(PoisonError::into_inner);
-        let model = model.get_or_insert_with(|| {
-            (self.open)().inspect_err(|e| LOG.warning(&format!("the text model cannot be used: {e}"))).ok()
-        });
-        let Some(model) = model else { return nothing() };
-        read_lines(model, lines, page, scale, size).unwrap_or_else(|e| {
+        self.models.text().and_then(|model| read_lines(model, lines, page, scale, size)).unwrap_or_else(|e| {
             LOG.warning(&format!("a page keeps the text of the file: {e}"));
-            nothing()
+            vec![None; lines.len()]
         })
     }
 }
 
-impl<F: Fn() -> vision::Result<text::Model>> Transcriber for PageReader<F> {
+impl Transcriber for PageReader<'_> {
     fn read(&self, document: &Document, page: usize, size: [f64; 2], lines: &[Candidate]) -> Vec<Option<String>> {
-        match document.draw(page, self.options) {
+        match document.draw(page, self.drawing) {
             Ok((image, scale)) => self.read_lines(lines, &image, scale, size),
             Err(_) => vec![None; lines.len()],
         }

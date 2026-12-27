@@ -8,6 +8,7 @@ pub mod inline_images;
 pub mod language;
 pub mod layout;
 pub mod lines;
+pub mod models;
 pub mod native_text;
 pub mod ocr;
 pub mod orientation;

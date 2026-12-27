@@ -1,14 +1,12 @@
 //! Seals and the tables they are stamped on: the port of
 //! `backend/analysis/pdf/seals.py`.
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
-
 use blocks::block::{Block, Kind};
 use imgops::Rgb;
 use native::geom::{self, BBox};
+use vision::bent;
 
-use vision::{bent, detect, text};
+use crate::models::Models;
 
 use crate::ocr::{Pixels, crop, whole};
 
@@ -116,33 +114,11 @@ pub fn isolate(image: Rgb, seal: &BBox, tables: &[BBox]) -> Rgb {
     image
 }
 
-/// Reads what is written on seals.
-pub struct Reader {
-    path: PathBuf,
-    detector: Mutex<Option<Arc<detect::Model>>>,
-}
-
-impl Reader {
-    /// `path` is that of the model that finds the lines on seals.
-    pub fn new(path: PathBuf) -> Self {
-        Self { path, detector: Mutex::new(None) }
-    }
-
-    fn detector(&self) -> vision::Result<Arc<detect::Model>> {
-        let mut open = self.detector.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(model) = &*open {
-            return Ok(model.clone());
-        }
-        Ok(open.insert(Arc::new(detect::Model::open_for_seals(&self.path)?)).clone())
-    }
-
-    /// The text on a seal, one line for each line found.
-    pub fn read(&self, image: &Rgb, reader: &text::Model) -> vision::Result<String> {
-        let outlines = self.detector()?.polygons(image)?;
-        let lines: Vec<Rgb> =
-            bent::order(&outlines).into_iter().filter_map(|at| bent::cut(image, &outlines[at])).collect();
-        let read = reader.read(&lines, false)?;
-        let texts: Vec<&str> = read.iter().map(|r| pyext::strip(&r.text)).filter(|text| !text.is_empty()).collect();
-        Ok(texts.join("\n"))
-    }
+/// The text on a seal, one line for each line found.
+pub fn read(image: &Rgb, models: &Models) -> vision::Result<String> {
+    let outlines = models.seals()?.polygons(image)?;
+    let lines: Vec<Rgb> = bent::order(&outlines).into_iter().filter_map(|at| bent::cut(image, &outlines[at])).collect();
+    let read = models.text()?.read(&lines, false)?;
+    let texts: Vec<&str> = read.iter().map(|r| pyext::strip(&r.text)).filter(|text| !text.is_empty()).collect();
+    Ok(texts.join("\n"))
 }

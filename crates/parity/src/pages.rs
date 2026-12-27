@@ -28,7 +28,8 @@ pub fn repaired(path: &str) -> Vec<Value> {
     if !(0..document.page_count()).any(lacks) {
         return vec![json!({"file": path, "complete": true})];
     }
-    let reader = PageReader::new(crate::read::model, RenderOptions::default());
+    let models = crate::models();
+    let reader = PageReader { models: &models, drawing: RenderOptions::default() };
     pages(path, &document, Some(&reader))
 }
 

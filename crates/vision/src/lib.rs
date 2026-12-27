@@ -6,10 +6,12 @@ pub mod detect;
 pub mod formula;
 pub mod language;
 pub mod layout;
+mod proto;
 pub mod sample;
 mod session;
 pub mod shapes;
 pub mod text;
+mod weights;
 
 pub use session::{Bound, Input, Outputs, Session, Tensor, prepare, spread, with_threads};
 

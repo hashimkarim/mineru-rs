@@ -17,6 +17,8 @@ use crate::{Input, Result, Tensor};
 /// The model sees squares of this size.
 const SIDE: usize = 384;
 const BATCH: usize = 8;
+/// So many are in memory together; each takes a few megabytes.
+const GROUP: usize = 8 * BATCH;
 /// Darker pixels are ink.
 const INK: u8 = 200;
 const END: i64 = 2;
@@ -241,21 +243,35 @@ impl Model {
         let mut order: Vec<usize> = (0..crops.len()).collect();
         order.sort_by_key(|i| crops[*i].w * crops[*i].h);
         order.retain(|i| !crops[*i].data.is_empty());
-        let batches: Vec<&[usize]> = order.chunks(BATCH).collect();
-        let read = spread(batches.len(), |i| self.read_batch(crops, batches[i]))?;
         let mut out = vec![String::new(); crops.len()];
-        for (i, text) in order.iter().zip(read.into_iter().flatten()) {
-            out[*i] = text;
+        for group in order.chunks(GROUP) {
+            let seen = spread(group.len(), |i| self.look(&crops[group[i]]))?;
+            let seen: Vec<&[Vec<Tensor<f32>>]> = seen.chunks(BATCH).collect();
+            let read = spread(seen.len(), |i| self.write(seen[i]))?;
+            for (i, text) in group.iter().zip(read.into_iter().flatten()) {
+                out[*i] = text;
+            }
         }
         Ok(out)
     }
 
-    fn read_batch(&self, crops: &[Rgb], batch: &[usize]) -> Result<Vec<String>> {
-        let pixels: Vec<f32> = batch.iter().filter_map(|i| prepare(&crops[*i])).flatten().collect();
-        let image = Tensor::new(&[batch.len(), 1, SIDE, SIDE], pixels);
+    /// What the first model makes of a picture. The reference gives it whole
+    /// batches; the results are the same, and single ones spread better.
+    fn look(&self, crop: &Rgb) -> Result<Vec<Tensor<f32>>> {
+        let pixels = prepare(crop).ok_or("a formula has no size")?;
+        let image = Tensor::new(&[1, 1, SIDE, SIDE], pixels);
         let mut seen = self.encoder.run(&[("encoder/image", Input::F32(&image))])?;
-        let seen = (0..decoder::TENSORS).map(|i| seen.f32(i)).collect();
-        let ids = decoder::decode(&self.decoder, seen, batch.len())?;
+        Ok((0..decoder::TENSORS).map(|i| seen.f32(i)).collect())
+    }
+
+    /// The text of a batch.
+    fn write(&self, seen: &[Vec<Tensor<f32>>]) -> Result<Vec<String>> {
+        let stack = |at: usize| {
+            let mut shape = seen[0][at].shape.clone();
+            shape[0] = seen.len();
+            Tensor::new(&shape, seen.iter().flat_map(|one| &one[at].data).copied().collect())
+        };
+        let ids = decoder::decode(&self.decoder, (0..decoder::TENSORS).map(stack).collect(), seen.len())?;
         Ok(ids.iter().map(|ids| latex::repair(&self.vocabulary.write(ids))).collect())
     }
 }

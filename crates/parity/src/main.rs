@@ -79,6 +79,11 @@ fn main() {
     }
 }
 
+/// The models of the reference.
+fn models() -> mineru::models::Models {
+    mineru::models::Models::new(std::env::var_os("MODELS").expect("MODELS is set").into())
+}
+
 fn digest(data: &[u8]) -> String {
     Sha256::digest(data)[..8].iter().map(|b| format!("{b:02x}")).collect()
 }

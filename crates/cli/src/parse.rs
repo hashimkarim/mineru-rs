@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use blocks::document::Tier;
 use mineru::error::{Code, Error, Result};
+use mineru::models::Models;
 use mineru::pdf::{self, Ocr, Options};
 use mineru::selection::Selection;
 
@@ -177,7 +178,7 @@ fn models() -> PathBuf {
     base.join("MinerU-4.5_models_onnx")
 }
 
-fn convert(path: &Path, options: &Options) -> Result<blocks::document::Document> {
+fn convert(path: &Path, models: &Models, options: &Options) -> Result<blocks::document::Document> {
     let failed = |e: std::io::Error| {
         let code = match e.kind() {
             std::io::ErrorKind::NotFound => Code::FileNotFound,
@@ -190,7 +191,7 @@ fn convert(path: &Path, options: &Options) -> Result<blocks::document::Document>
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
         return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
     }
-    pdf::convert(fs::read(path).map_err(failed)?, options)
+    pdf::convert(fs::read(path).map_err(failed)?, models, options)
 }
 
 fn save(document: blocks::document::Document, to: &Path, format: Format) -> Result<()> {
@@ -215,7 +216,8 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
-    let mut options = Options::new(tier(args.value("--tier").unwrap_or("standard"))?, models());
+    let mut options = Options::new(tier(args.value("--tier").unwrap_or("standard"))?);
+    let models = Models::new(models());
     options.ocr = match args.value("--ocr-mode").unwrap_or("auto") {
         "auto" => Ocr::Auto,
         "txt" => Ocr::Txt,
@@ -241,7 +243,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     fs::create_dir_all(folder).map_err(|e| usage(format!("{}: {e}", folder.display())))?;
     let (mut succeeded, mut skipped, mut failed, mut is_stopped) = (0, 0, 0, false);
     for (path, to) in paths.iter().zip(&destinations) {
-        let result = convert(path, &options);
+        let result = convert(path, &models, &options);
         let document = match result {
             Ok(document) => document,
             Err(e) if !is_batch => {

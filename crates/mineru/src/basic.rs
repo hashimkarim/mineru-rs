@@ -6,6 +6,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use blocks::block::{BBox, Block, Content, Kind};
+use cores::timed;
 use imgops::Rgb;
 use native::geom;
 use native::output::Output;
@@ -14,13 +15,14 @@ use pdfdoc::Document;
 use pyext::log::Logger;
 use pyext::re;
 use tables::Word;
-use vision::formula::{self, Place, cut_out};
+use vision::formula::{Place, cut_out};
 use vision::layout::{Label, Region};
 use vision::shapes::{Quad, cut, lay_down};
 use vision::spread;
 
 use crate::error::{Error, Result};
 use crate::lines::{self, Form, Line, Piece};
+use crate::models::Models;
 use crate::native_text::{self, MAX_CHARS};
 use crate::ocr::{self, Area, Pixels, Strip};
 use crate::window::{self, Found, Options, Page};
@@ -36,14 +38,6 @@ const TABLE_TEXT: f64 = 0.9;
 /// read as text.
 const SMALL_FORMULA: f64 = 0.035;
 const CERTAIN_FORMULA: f64 = 0.90;
-
-pub struct Models {
-    pub shared: window::Models,
-    pub formulas: formula::Model,
-    pub tables: tables::Models,
-    /// Opened for the first seal, as few files have one.
-    pub seals: seals::Reader,
-}
 
 struct Formula {
     place: Place,
@@ -134,7 +128,7 @@ fn common_angle(runs: &[Run], table: &BBox, rotation: i32) -> Option<i32> {
 
 /// Turns tables as the text of the file runs in them, and as they look where
 /// that says too little.
-fn stand_tables(work: &mut [Work], models: &window::Models) -> vision::Result<()> {
+fn stand_tables(work: &mut [Work], models: &Models) -> vision::Result<()> {
     let angles = |work: &Work| -> HashMap<Pixels, i32> {
         let page = &work.page;
         let mut tables = page.regions.iter().filter(|r| r.label == Label::Table).peekable();
@@ -222,7 +216,7 @@ fn formulas(page: &Page) -> Vec<Formula> {
 }
 
 /// Reads the formulas of a window.
-fn read_formulas(work: &mut [Work], model: &formula::Model) -> vision::Result<()> {
+fn read_formulas(work: &mut [Work], models: &Models) -> vision::Result<()> {
     let mut crops = Vec::new();
     let mut places = Vec::new();
     for (page, w) in work.iter_mut().enumerate() {
@@ -242,7 +236,7 @@ fn read_formulas(work: &mut [Work], model: &formula::Model) -> vision::Result<()
     if crops.is_empty() {
         return Ok(());
     }
-    for ((page, at), latex) in places.into_iter().zip(model.read(&crops)?) {
+    for ((page, at), latex) in places.into_iter().zip(models.formulas()?.read(&crops)?) {
         work[page].formulas[at].latex = latex;
     }
     Ok(())
@@ -402,13 +396,13 @@ fn trim(html: &str) -> &str {
 }
 
 fn read_table(task: &Task, models: &Models) -> vision::Result<String> {
-    let Models { shared, tables, .. } = models;
     let mut masked = task.image.clone();
     ocr::mask(&mut masked, &task.masks);
-    let entries = ocr::read_table(&shared.cells, &shared.text, &masked, task.quads.as_deref()).unwrap_or_else(|e| {
-        LOG.warning(&format!("the text of a table cannot be read: {e}"));
-        Vec::new()
-    });
+    let entries =
+        ocr::read_table(models.cells()?, models.text()?, &masked, task.quads.as_deref()).unwrap_or_else(|e| {
+            LOG.warning(&format!("the text of a table cannot be read: {e}"));
+            Vec::new()
+        });
     let word = |entry: ocr::Entry| {
         let text = pyext::html_escape(pyext::strip(&entry.text)).to_string();
         let quad = entry.quad.map(|p| p.map(f64::from));
@@ -418,7 +412,7 @@ fn read_table(task: &Task, models: &Models) -> vision::Result<String> {
     words.extend(task.objects.iter().cloned());
     let least = |w: &Word, axis: usize| w.quad.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
     words.sort_by(|a, b| least(a, 1).total_cmp(&least(b, 1)).then(least(a, 0).total_cmp(&least(b, 0))));
-    let html = tables::read(tables, &shared.text, &task.image, &words)?;
+    let html = tables::read(models.tables()?, models.text()?, &task.image, &words)?;
     Ok(trim(&html).to_string())
 }
 
@@ -445,7 +439,7 @@ fn fill_formulas(work: &mut Work) {
 }
 
 /// Reads the numbers of formulas.
-fn read_numbers(work: &mut [Work], models: &window::Models) -> vision::Result<()> {
+fn read_numbers(work: &mut [Work], models: &Models) -> vision::Result<()> {
     let mut places = Vec::new();
     let mut images = Vec::new();
     for (index, w) in work.iter().enumerate() {
@@ -461,7 +455,7 @@ fn read_numbers(work: &mut [Work], models: &window::Models) -> vision::Result<()
     if images.is_empty() {
         return Ok(());
     }
-    for ((index, at), reading) in places.into_iter().zip(models.text.read(&images, false)?) {
+    for ((index, at), reading) in places.into_iter().zip(models.text()?.read(&images, false)?) {
         let text = pyext::strip(&reading.text);
         if !text.is_empty() {
             work[index].page.blocks[at].content = Content::Plain(text.into());
@@ -553,7 +547,7 @@ fn read_seals(page: &mut Page, models: &Models) -> vision::Result<()> {
         let Some(bbox) = seals::is_seal(block).then(|| page.place(block)).flatten() else { continue };
         let Some(place) = ocr::whole(&bbox, Some((page.image.w, page.image.h))) else { continue };
         let image = seals::isolate(ocr::crop(&page.image, place), &bbox, &tables);
-        let content = models.seals.read(&image, &models.shared.text)?;
+        let content = seals::read(&image, models)?;
         if !content.is_empty() {
             page.blocks[at].content = Content::Plain(content);
         }
@@ -596,17 +590,18 @@ pub fn read(
     options: &Options,
     is_scan: bool,
 ) -> Result<Vec<Found>> {
-    let shared = &models.shared;
     let failed = |e: Error| -> vision::Error { Box::new(e) };
-    let mut work = spread(window.len(), |at| {
-        let document = Document::open(data.clone())?;
-        let index = window.start + at;
-        let page = window::look(&document, index, &shared.layout, options).map_err(failed)?;
-        let source = if is_scan { None } else { Some(PageSource::read(&document, index)?) };
-        Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
+    let mut work = timed("layout", || {
+        spread(window.len(), |at| {
+            let document = Document::open(data.clone())?;
+            let index = window.start + at;
+            let page = window::look(&document, index, models.layout()?, options).map_err(failed)?;
+            let source = if is_scan { None } else { Some(PageSource::read(&document, index)?) };
+            Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
+        })
     })
     .map_err(Error::from)?;
-    stand_tables(&mut work, shared)?;
+    timed("turning tables", || stand_tables(&mut work, models))?;
     let mut work = each(work, |mut w| {
         w.page.build_blocks(is_scan);
         if let Some(source) = &w.source {
@@ -614,18 +609,23 @@ pub fn read(
         }
         Ok(w)
     })?;
-    read_formulas(&mut work, &models.formulas)?;
-    read_tables(&mut work, models)?;
+    timed("formulas", || read_formulas(&mut work, models))?;
+    timed("tables", || read_tables(&mut work, models))?;
     work.iter_mut().for_each(fill_formulas);
-    read_numbers(&mut work, shared)?;
+    read_numbers(&mut work, models)?;
     work.iter_mut().for_each(|w| window::join_numbers(&mut w.page.blocks));
-    let mut strips = spread(work.len(), |at| {
-        let how =
-            Area { masks: work[at].masks.clone(), looks_twice: is_scan, only_places: !is_scan, ..Area::default() };
-        window::find_lines(&work[at].page, &shared.lines, &how)
+    let mut strips = timed("finding lines", || {
+        spread(work.len(), |at| {
+            let how =
+                Area { masks: work[at].masks.clone(), looks_twice: is_scan, only_places: !is_scan, ..Area::default() };
+            window::find_lines(&work[at].page, models.lines()?, &how)
+        })
     })?;
     let read = if is_scan {
-        ocr::read(&shared.text, std::mem::take(&mut strips))?.into_iter().map(Some).collect()
+        timed("reading lines", || ocr::read(models.text()?, std::mem::take(&mut strips)))?
+            .into_iter()
+            .map(Some)
+            .collect()
     } else {
         work.iter().map(|_| None).collect::<Vec<_>>()
     };
@@ -637,17 +637,20 @@ pub fn read(
     })?;
     if !is_scan {
         let lines = filled.iter_mut().flat_map(|(_, f)| &mut f.lines).flat_map(|(_, lines)| lines);
-        native_text::read_pending(&shared.text, lines.flat_map(|line| &mut line.pieces).collect())?;
+        let pieces = lines.flat_map(|line| &mut line.pieces).collect();
+        timed("reading lines", || native_text::read_pending(models.text()?, pieces))?;
     }
-    let done = each(filled, |(mut page, Filled { mut lines, text })| {
-        if !is_scan {
-            native_text::drop_private(&mut lines);
-        }
-        window::fill(&mut page, lines, is_scan.then_some(shared))?;
-        style(&mut page.blocks, &text);
-        read_seals(&mut page, models)?;
-        visuals::attach(&mut page.blocks, &page.image).ok_or("a picture cannot be cut out")?;
-        Ok(Found { blocks: page.blocks, straightened: page.straightened })
+    let done = timed("finishing pages", || {
+        each(filled, |(mut page, Filled { mut lines, text })| {
+            if !is_scan {
+                native_text::drop_private(&mut lines);
+            }
+            window::fill(&mut page, lines, is_scan.then_some(models))?;
+            style(&mut page.blocks, &text);
+            read_seals(&mut page, models)?;
+            visuals::attach(&mut page.blocks, &page.image).ok_or("a picture cannot be cut out")?;
+            Ok(Found { blocks: page.blocks, straightened: page.straightened })
+        })
     })?;
     Ok(done)
 }

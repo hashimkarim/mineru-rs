@@ -2,18 +2,21 @@
 
 use std::cell::Cell;
 use std::io::Read;
+use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use ort::environment::Environment;
 use ort::ep::CPU;
 use ort::memory::{AllocationDevice, Allocator, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::{IoBinding, OutputSelector, RunOptions, Session as OrtSession};
-use ort::value::{Tensor as OrtTensor, TensorRef};
+use ort::value::{DynValue, Tensor as OrtTensor, TensorRef};
 
 use crate::Result;
+use crate::proto::field;
+use crate::weights;
 
 fn tensor<T: Copy + Default>(shape: &[i64], data: &[T]) -> Tensor<T> {
     Tensor { shape: shape.iter().map(|&d| d as usize).collect(), data: data.to_vec() }
@@ -114,13 +117,37 @@ enum Source {
     Built(&'static [u8]),
 }
 
-/// A model. ONNX Runtime does not promise that one session can run on several
-/// threads at once, so a second thread that needs the model loads its own copy.
+impl std::fmt::Display for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Source::File(path) => write!(f, "{}", path.display()),
+            Source::Packed(path, name) => write!(f, "{}/{name}", path.display()),
+            Source::Built(_) => write!(f, "a model in the program"),
+        }
+    }
+}
+
+/// A model, which is loaded when it runs for the first time. All threads use
+/// the same one.
 pub struct Session {
     model: Source,
     reduced: Option<Reduced>,
-    /// The loaded copies that no thread is using.
-    idle: Mutex<Vec<Instance>>,
+    loaded: Mutex<Loaded>,
+}
+
+#[derive(Default)]
+struct Loaded {
+    unpacked: Option<Unpacked>,
+    /// For threads that work next to others.
+    narrow: Option<Arc<Instance>>,
+    /// For one that has all cores for itself.
+    wide: Option<Arc<Instance>>,
+}
+
+/// A model without its large weights, and those.
+struct Unpacked {
+    model: Vec<u8>,
+    weights: Vec<(String, Arc<DynValue>)>,
 }
 
 /// Instead of its output, a model gives where this is greatest along an
@@ -132,19 +159,6 @@ pub struct Reduced {
 }
 
 const GREATEST: [&str; 2] = ["greatest_at", "greatest"];
-
-/// A field of a protobuf message that holds bytes.
-fn field(number: u8, bytes: &[u8]) -> Vec<u8> {
-    let mut out = vec![number << 3 | 2];
-    let mut len = bytes.len();
-    while len >= 128 {
-        out.push(len as u8 | 128);
-        len >>= 7;
-    }
-    out.push(len as u8);
-    out.extend(bytes);
-    out
-}
 
 impl Reduced {
     /// What to append to an ONNX file (up to opset 17). Protobuf adds the
@@ -177,11 +191,24 @@ impl Reduced {
 
 struct Instance {
     session: OrtSession,
-    threads: usize,
+}
+
+impl Instance {
+    /// The session for one more thread. `ort` only runs a session that nobody
+    /// else holds, as some of ONNX Runtime's back ends need that. With the one
+    /// for processors, "multiple threads are allowed" to run a session
+    /// (`InferenceSession::Run`), and the arena is off.
+    fn handle(&self) -> ManuallyDrop<OrtSession> {
+        // SAFETY: the copy is never dropped and does not outlive `self`, which
+        // its users hold on to. Running a session changes nothing in it.
+        ManuallyDrop::new(unsafe { std::ptr::read(&self.session) })
+    }
 }
 
 /// The threads of a model where nothing else is asked for.
 const THREADS: usize = 4;
+/// The most threads that all users of a model have together.
+const MOST_POOL: usize = 8;
 
 thread_local!(static MOST_THREADS: Cell<usize> = const { Cell::new(THREADS) });
 
@@ -193,12 +220,11 @@ pub fn with_threads<T>(threads: usize, f: impl FnOnce() -> T) -> T {
     out
 }
 
-/// The most copies of a model that [`spread`] uses at a time.
-const COPIES: usize = 4;
+/// The most threads of [`spread`].
+const WORKERS: usize = 4;
 
 /// `[f(0), f(1), ..., f(n - 1)]`, for work that is mostly in models. It runs
-/// on several threads, but on so few that not too many copies of a model are
-/// loaded.
+/// on few threads, as each needs memory for a page.
 pub fn spread<T: Send>(n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
     let most = MOST_THREADS.get();
     let next = AtomicUsize::new(0);
@@ -214,7 +240,7 @@ pub fn spread<T: Send>(n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Resul
             }
         })
     };
-    let parts: Result<Vec<Vec<(usize, T)>>> = cores::each(n.min(COPIES), 1, |threads| Ok(threads.min(most)), work);
+    let parts: Result<Vec<Vec<(usize, T)>>> = cores::each(n.min(WORKERS), 1, |threads| Ok(threads.min(most)), work);
     let mut done: Vec<(usize, T)> = parts?.into_iter().flatten().collect();
     done.sort_by_key(|(i, _)| *i);
     Ok(done.into_iter().map(|(_, out)| out).collect())
@@ -251,7 +277,7 @@ pub fn unpack(archive: &Path, name: &str) -> Result<Vec<u8>> {
 }
 
 impl Instance {
-    fn load(model: &Source, reduced: Option<Reduced>, threads: usize) -> Result<Instance> {
+    fn load(source: &Source, reduced: Option<Reduced>, threads: usize, more: &mut Option<Unpacked>) -> Result<Self> {
         // a process has one environment
         static ENVIRONMENT: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
         let environment = ENVIRONMENT
@@ -272,14 +298,24 @@ impl Instance {
                 .map_err(ort::Error::<()>::from)?
                 .with_optimization_level(GraphOptimizationLevel::All)
                 .map_err(ort::Error::<()>::from)?;
-            if let Source::Packed(archive, _) = model {
-                let folder = archive.parent().unwrap_or(Path::new(".")).to_string_lossy();
-                builder = builder
-                    .with_config_entry("session.model_external_initializers_file_folder_path", folder)
-                    .map_err(ort::Error::<()>::from)?;
-            }
-            Ok(match (model, reduced) {
-                (Source::Packed(archive, name), _) => builder.commit_from_memory(&unpack(archive, name)?)?,
+            Ok(match (source, reduced) {
+                (Source::Packed(archive, name), _) => {
+                    let unpacked = match more {
+                        Some(unpacked) => unpacked,
+                        None => more.insert(Unpacked::read(archive, name)?),
+                    };
+                    let folder = archive.parent().unwrap_or(Path::new(".")).to_string_lossy();
+                    builder = builder
+                        .with_config_entry("session.model_external_initializers_file_folder_path", folder)
+                        .map_err(ort::Error::<()>::from)?;
+                    for (name, weight) in &unpacked.weights {
+                        // the first for the graph, the second so that no copy is made
+                        builder =
+                            builder.with_external_initializer(name, weight.clone()).map_err(ort::Error::<()>::from)?;
+                        builder = builder.with_initializer(name, weight.clone()).map_err(ort::Error::<()>::from)?;
+                    }
+                    builder.commit_from_memory(&unpacked.model)?
+                }
                 (Source::Built(model), _) => builder.commit_from_memory(model)?,
                 (Source::File(path), None) => builder.commit_from_file(path)?,
                 (Source::File(path), Some(reduced)) => {
@@ -289,51 +325,65 @@ impl Instance {
                 }
             })
         })()
-        .map_err(|e: crate::Error| match model {
-            Source::File(path) | Source::Packed(path, _) => format!("{}: {e}", path.display()),
-            Source::Built(_) => format!("a model in the program: {e}"),
-        })?;
-        Ok(Instance { session, threads })
+        .map_err(|e: crate::Error| format!("{source}: {e}"))?;
+        Ok(Instance { session })
+    }
+}
+
+impl Unpacked {
+    fn read(archive: &Path, name: &str) -> Result<Self> {
+        let weights::Unpacked { model, weights } =
+            weights::unpack(&unpack(archive, name)?, &archive.with_file_name("weights.data"))?;
+        let shared = |(name, weight)| Ok((name, Arc::new(owned(weight)?.into_dyn())));
+        Ok(Self { model, weights: weights.into_iter().map(shared).collect::<Result<_>>()? })
     }
 }
 
 impl Session {
-    /// Loads the first copy at once, so that a missing model is known early.
     pub fn open(path: &Path) -> Result<Session> {
-        Self::load(Source::File(path.into()), None)
+        Self::new(Source::File(path.into()), None)
     }
 
     /// A model in a ZIP archive that has its weights next to it.
     pub fn packed(archive: &Path, name: &'static str) -> Result<Session> {
-        Self::load(Source::Packed(archive.into(), name), None)
+        Self::new(Source::Packed(archive.into(), name), None)
     }
 
     /// A model that is part of the program.
     pub fn built(model: &'static [u8]) -> Result<Session> {
-        Self::load(Source::Built(model), None)
+        Self::new(Source::Built(model), None)
     }
 
     /// A model that gives two outputs in place of a large one.
     pub fn reduced(path: &Path, reduced: Reduced) -> Result<Session> {
-        Self::load(Source::File(path.into()), Some(reduced))
+        Self::new(Source::File(path.into()), Some(reduced))
     }
 
-    fn load(model: Source, reduced: Option<Reduced>) -> Result<Session> {
-        let instance = Instance::load(&model, reduced, MOST_THREADS.get())?;
-        Ok(Session { model, reduced, idle: Mutex::new(vec![instance]) })
-    }
-
-    /// A copy that uses as many threads as this thread may, or a loaded one
-    /// that uses more.
-    fn instance(&self) -> Result<Instance> {
-        let threads = MOST_THREADS.get();
-        let mut idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner);
-        let best = idle.iter().enumerate().filter(|(_, c)| c.threads >= threads).min_by_key(|(_, c)| c.threads);
-        if let Some((at, _)) = best {
-            return Ok(idle.swap_remove(at));
+    /// Only looks whether the file is there, so that a missing model is known
+    /// early.
+    fn new(model: Source, reduced: Option<Reduced>) -> Result<Session> {
+        if let Source::File(path) | Source::Packed(path, _) = &model {
+            std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        drop(idle);
-        Instance::load(&self.model, self.reduced, threads)
+        Ok(Session { model, reduced, loaded: Mutex::default() })
+    }
+
+    /// Loads the model if this thread cannot use what is there.
+    fn instance(&self) -> Result<Arc<Instance>> {
+        let is_wide = MOST_THREADS.get() > 1;
+        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let Loaded { unpacked, narrow, wide } = &mut *loaded;
+        // threads next to each other lose little with the wide one
+        let there = if is_wide { &*wide } else { narrow.as_ref().map_or(&*wide, |_| &*narrow) };
+        if let Some(instance) = there {
+            return Ok(instance.clone());
+        }
+        let threads = if is_wide { cores::allowed().min(MOST_POOL) } else { 1 };
+        let instance = cores::timed(&format!("loading {}", self.model), || {
+            Instance::load(&self.model, self.reduced, threads, unpacked)
+        })?;
+        let place = if is_wide { wide } else { narrow };
+        Ok(place.insert(Arc::new(instance)).clone())
     }
 
     pub fn run(&self, inputs: &[(&str, Input)]) -> Result<Outputs> {
@@ -347,29 +397,29 @@ impl Session {
             };
             feed.push((name, value));
         }
-        let mut instance = self.instance()?;
+        let instance = self.instance()?;
+        let mut session = instance.handle();
         let [first, second] = GREATEST;
         let reduced = RunOptions::new()?.with_outputs(OutputSelector::no_default().with(first).with(second));
         let outputs = match self.reduced {
-            None => instance.session.run(feed)?,
-            Some(_) => instance.session.run_with_options(feed, &reduced)?,
+            None => session.run(feed)?,
+            Some(_) => session.run_with_options(feed, &reduced)?,
         };
         let out = outputs.iter().map(|(_, value)| Output::copy(&value)).collect::<Result<_>>()?;
-        drop(outputs);
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner).push(instance);
         Ok(Outputs(out))
     }
 }
 
-/// A copy of a model that runs many times and changes some tensors in place.
-pub struct Bound<'s> {
-    owner: &'s Session,
-    instance: Option<Instance>,
+/// A model that runs many times and changes some tensors in place.
+pub struct Bound {
     binding: IoBinding,
     fixed: Vec<(String, OrtTensor<f32>)>,
     /// Inputs that are also outputs, with both names.
     kept: Vec<([String; 2], OrtTensor<f32>)>,
     results: Vec<&'static str>,
+    session: ManuallyDrop<OrtSession>,
+    /// What `session` belongs to.
+    _instance: Arc<Instance>,
 }
 
 fn owned<T: ort::value::PrimitiveTensorElementType + std::fmt::Debug + Copy + 'static>(
@@ -378,11 +428,11 @@ fn owned<T: ort::value::PrimitiveTensorElementType + std::fmt::Debug + Copy + 's
     Ok(OrtTensor::from_array((tensor.shape, tensor.data))?)
 }
 
-impl<'s> Bound<'s> {
+impl Bound {
     /// `fixed` are inputs that stay as they are, `kept` those that the model
     /// changes, `results` the names of the outputs to return.
     pub fn new(
-        owner: &'s Session,
+        owner: &Session,
         fixed: Vec<(String, Tensor<f32>)>,
         kept: Vec<([String; 2], Tensor<f32>)>,
         results: &[&'static str],
@@ -390,8 +440,8 @@ impl<'s> Bound<'s> {
         let instance = owner.instance()?;
         let mut out = Self {
             binding: instance.session.create_binding()?,
-            owner,
-            instance: Some(instance),
+            session: instance.handle(),
+            _instance: instance,
             fixed: fixed.into_iter().map(|(name, t)| Ok((name, owned(t)?))).collect::<Result<_>>()?,
             kept: Vec::new(),
             results: results.to_vec(),
@@ -400,14 +450,10 @@ impl<'s> Bound<'s> {
         Ok(out)
     }
 
-    fn session(&mut self) -> &mut OrtSession {
-        &mut self.instance.as_mut().expect("it is there until the end").session
-    }
-
     fn keep(&mut self, kept: Vec<([String; 2], Tensor<f32>)>) -> Result<()> {
         // outputs must be memory that ONNX Runtime allocated
         let place = MemoryInfo::new(AllocationDevice::CPU, 0, AllocatorType::Device, MemoryType::Default)?;
-        let allocator = Allocator::new(self.session(), place)?;
+        let allocator = Allocator::new(&self.session, place)?;
         self.kept.clear();
         for (names, tensor) in kept {
             let mut value = OrtTensor::<f32>::new(&allocator, tensor.shape)?;
@@ -451,15 +497,8 @@ impl<'s> Bound<'s> {
         for (name, value) in inputs {
             self.binding.bind_input(*name, &owned((*value).clone())?)?;
         }
-        let instance = self.instance.as_mut().expect("it is there until the end");
-        let outputs = instance.session.run_binding(&self.binding)?;
+        let outputs = self.session.run_binding(&self.binding)?;
         let out = self.results.iter().map(|name| Output::copy(&outputs[*name])).collect::<Result<_>>()?;
         Ok(Outputs(out))
-    }
-}
-
-impl Drop for Bound<'_> {
-    fn drop(&mut self) {
-        self.owner.idle.lock().unwrap_or_else(PoisonError::into_inner).extend(self.instance.take());
     }
 }

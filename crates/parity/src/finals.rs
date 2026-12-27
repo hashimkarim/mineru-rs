@@ -1,5 +1,4 @@
 use std::io::{Cursor, Read};
-use std::path::PathBuf;
 
 use blocks::block::Block;
 use blocks::document::Tier;
@@ -11,9 +10,9 @@ use serde_json::{Value, json};
 /// What the program writes for a file: the Markdown with its pictures, and
 /// the middle JSON.
 pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
-    let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
+    let models = crate::models();
     let data = std::fs::read(path).expect("a readable file");
-    let mut document = match convert(data, &Options::new(tier, models)) {
+    let mut document = match convert(data, &models, &Options::new(tier)) {
         Ok(document) => document,
         Err(e) => return vec![json!({"file": path, "error": e.code.name()})],
     };
@@ -29,13 +28,13 @@ pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
 /// Each file in the archives that the program writes, for the whole file and
 /// for some of its pages.
 pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
-    let models = PathBuf::from(std::env::var("MODELS").expect("MODELS is set"));
+    let models = crate::models();
     let mut out = Vec::new();
     for pages in ["all", "1,3-4,r2"] {
-        let mut options = Options::new(tier, models.clone());
+        let mut options = Options::new(tier);
         options.pages = Selection::parse(pages).expect("a valid selection");
         let data = std::fs::read(path).expect("a readable file");
-        let archive = match convert(data, &options) {
+        let archive = match convert(data, &models, &options) {
             Ok(document) => mineru_cli::output::zip(document).expect("an archive"),
             Err(e) => {
                 out.push(json!({"file": path, "pages": pages, "error": e.code.name()}));

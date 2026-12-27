@@ -73,6 +73,18 @@ impl Drop for Busy {
     }
 }
 
+/// Runs a step, and says how long it took if `MINERU_RS_TIMES` is set.
+pub fn timed<T>(step: &str, f: impl FnOnce() -> T) -> T {
+    static IS_ON: OnceLock<bool> = OnceLock::new();
+    if !IS_ON.get_or_init(|| std::env::var_os("MINERU_RS_TIMES").is_some()) {
+        return f();
+    }
+    let start = std::time::Instant::now();
+    let out = f();
+    eprintln!("{:8.3} s {step}", start.elapsed().as_secs_f64());
+    out
+}
+
 /// `[f(0), f(1), ..., f(n - 1)]`, computed on several threads with at least
 /// `least` items for each. A thread first calls `start` for what `f` needs and
 /// threads cannot share; it is told how many cores there are for each thread.

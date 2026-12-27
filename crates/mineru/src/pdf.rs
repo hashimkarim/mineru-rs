@@ -1,7 +1,6 @@
 //! From a PDF to the document: the port of `backend/analyze.py` and
 //! `backend/analysis/pdf/{pipeline,window}.py`.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use blocks::block::Block;
@@ -19,10 +18,10 @@ use tagged::Found;
 use tagged::tree::Tree;
 
 use crate::error::{Code, Error, Result};
-use crate::language::Guesser;
+use crate::models::Models;
 use crate::selection::Selection;
 use crate::transcribe::PageReader;
-use crate::{basic, found, inline_images, layout, properties, seals, visuals, window};
+use crate::{basic, found, inline_images, layout, properties, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -41,8 +40,6 @@ pub struct Options {
     pub tier: Tier,
     pub ocr: Ocr,
     pub pages: Selection,
-    /// The folder with the models of this version.
-    pub models: PathBuf,
     /// `flash` lays out pages anew that it trusts less than this.
     pub least_confidence: f64,
     pub drawing: Drawing,
@@ -53,54 +50,40 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn new(tier: Tier, models: PathBuf) -> Self {
+    pub fn new(tier: Tier) -> Self {
         Self {
             tier,
             ocr: Ocr::Auto,
             pages: Selection::default(),
-            models,
             least_confidence: 0.90,
             drawing: Drawing::default(),
             straightens: true,
             window: 64,
         }
     }
-
-    fn text_model(&self) -> vision::Result<vision::text::Model> {
-        vision::text::Model::open(&self.models.join("OCR/paddleocr/ch_PP-OCRv6_small_rec_infer.onnx"))
-    }
-
-    fn layout_model(&self) -> vision::Result<vision::layout::Model> {
-        vision::layout::Model::open(&self.models.join("Layout/PP-DocLayoutV4/inference.onnx"))
-    }
 }
 
 /// The blocks of the pages of a file, found on their pictures. For the tier
 /// `flash` that is only done with scans.
-fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options, is_scan: bool) -> Result<Vec<window::Found>> {
-    let detector = |name: &str| options.models.join("OCR/paddleocr").join(name);
-    let models = window::Models {
-        layout: options.layout_model()?,
-        lines: vision::detect::Model::open(&detector("ch_PP-OCRv6_tiny_det_infer.onnx"))?,
-        cells: vision::detect::Model::open_for_tables(&detector("ch_PP-OCRv6_small_det_infer.onnx"))?,
-        text: options.text_model()?,
-    };
-    let models = match options.tier {
-        Tier::Flash => Err(models),
-        _ => Ok(basic::Models {
-            shared: models,
-            formulas: vision::formula::Model::open(&options.models.join("MFR/pp_formulanet_plus_m_lite"))?,
-            tables: tables::Models::open(&options.models.join("Table"))?,
-            seals: seals::Reader::new(detector("seal_PP-OCRv4_det_infer.onnx")),
-        }),
-    };
+fn read_pictures(
+    data: &Arc<[u8]>,
+    count: usize,
+    models: &Models,
+    options: &Options,
+    is_scan: bool,
+) -> Result<Vec<window::Found>> {
+    // before pages are read for nothing
+    match options.tier {
+        Tier::Flash => models.check_first()?,
+        _ => models.check_all()?,
+    }
     let how = window::Options { drawing: options.drawing, straightens: options.straightens && is_scan };
     let mut out = Vec::new();
     for start in (0..count).step_by(options.window.max(1)) {
         let end = count.min(start + options.window.max(1));
-        out.extend(match &models {
-            Ok(models) => basic::read(data, start..end, models, &how, is_scan)?,
-            Err(models) => window::read_flash(data, start..end, models, &how)?,
+        out.extend(match options.tier {
+            Tier::Flash => window::read_flash(data, start..end, models, &how)?,
+            _ => basic::read(data, start..end, models, &how, is_scan)?,
         });
     }
     Ok(out)
@@ -108,9 +91,9 @@ fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options, is_scan: boo
 
 /// The blocks of the pages of a file with text, from what the file says and,
 /// where that is doubtful, from the layout model.
-fn read_text(data: &Arc<[u8]>, document: &Document, options: &Options) -> Result<Vec<Vec<Block>>> {
+fn read_text(data: &Arc<[u8]>, document: &Document, models: &Models, options: &Options) -> Result<Vec<Vec<Block>>> {
     let open = |_: usize| Document::open(data.clone());
-    let reader = PageReader::new(|| options.text_model(), options.drawing);
+    let reader = PageReader { models, drawing: options.drawing };
     let found = match document.file().and_then(Tree::read) {
         Some(tree) => tagged::analyze(document, &tree, Some(&reader))?,
         None => {
@@ -135,12 +118,12 @@ fn read_text(data: &Arc<[u8]>, document: &Document, options: &Options) -> Result
     let doubtful: Vec<(usize, f64)> =
         confidence.into_iter().enumerate().filter(|(_, confidence)| is_doubtful(*confidence)).collect();
     if !doubtful.is_empty() {
-        match options.layout_model() {
+        match models.layout() {
             Ok(model) => {
                 let read = |lines: &[Candidate], page: &imgops::Rgb, scale: f64, size: Size| {
                     reader.read_lines(lines, page, scale, size)
                 };
-                layout::replace(document, &mut pages, &doubtful, &model, &read, options.drawing);
+                layout::replace(document, &mut pages, &doubtful, model, &read, options.drawing);
             }
             Err(e) => LOG.warning(&format!("doubtful pages keep their layout: {e}")),
         }
@@ -180,7 +163,7 @@ fn page_layouts(document: &Document, sizes: &[Option<Size>], rotations: Vec<Vec<
 }
 
 /// Converts a PDF, or some of its pages.
-pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
+pub fn convert(data: Vec<u8>, models: &Models, options: &Options) -> Result<Parsed> {
     let mut data: Arc<[u8]> = data.into();
     let mut document = Document::open(data.clone())?;
     let properties = properties::read(&document);
@@ -204,7 +187,7 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
     }
     let (mut sizes, mut transforms) = (Vec::new(), Vec::new());
     let mut pages = if is_scan || options.tier != Tier::Flash {
-        let found = read_pictures(&data, document.page_count(), options, is_scan)?;
+        let found = read_pictures(&data, document.page_count(), models, options, is_scan)?;
         let take = |(index, page): (usize, window::Found)| {
             sizes.push(page.straightened.as_ref().map(|s| s.size));
             transforms.extend(page.straightened.map(|s| (numbers[index], s.to_source)));
@@ -212,14 +195,14 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
         };
         found.into_iter().enumerate().map(take).collect()
     } else {
-        let mut pages = read_text(&data, &document, options)?;
+        let mut pages = read_text(&data, &document, models, options)?;
         attach_pictures(&data, &mut pages, options)?;
         pages
     };
     let rotations = pages.iter_mut().map(found::finish).collect();
     let inline_images = window::take_inline_images(&mut pages);
-    let languages = Guesser::default();
-    let mut pages = blocks::post::pages(numbers.iter().copied().zip(pages).collect(), &|code| languages.guess(code));
+    let mut pages =
+        blocks::post::pages(numbers.iter().copied().zip(pages).collect(), &|code| models.languages.guess(code));
     inline_images::link(&mut pages, &inline_images);
     let mut layout = page_layouts(&document, &sizes, rotations);
     layout.iter_mut().for_each(|page| page.index = numbers[page.index]);

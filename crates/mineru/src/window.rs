@@ -15,25 +15,16 @@ use pdfdoc::render::Options as Drawing;
 use pyext::log::Logger;
 use vision::layout::{Label, Region};
 use vision::shapes::Quad;
-use vision::{detect, layout, spread, text};
+use vision::{detect, layout, spread};
 
 use crate::lines::{self, Line, Piece};
+use crate::models::Models;
 use crate::ocr::{self, Area, Pixels, Strip};
 use crate::orientation::{Stand, stands};
 use crate::rectify::{Straight, place, straighten};
 use crate::{inline_images, visuals};
 
 const LOG: Logger = Logger("mineru");
-
-/// The models that read pictures of pages.
-pub struct Models {
-    pub layout: layout::Model,
-    /// Finds lines on pages.
-    pub lines: detect::Model,
-    /// Finds lines in tables.
-    pub cells: detect::Model,
-    pub text: text::Model,
-}
 
 /// How a page was straightened: its new size in points, and the way back to
 /// the page in the file.
@@ -175,7 +166,9 @@ pub(crate) fn stand_tables(
             images.push(ocr::crop(&page.image, bbox));
         }
     }
-    for ((at, bbox), Stand { angle, quads }) in places.into_iter().zip(stands(&models.cells, &models.text, &images)?) {
+    for ((at, bbox), Stand { angle, quads }) in
+        places.into_iter().zip(stands(models.cells()?, models.text()?, &images)?)
+    {
         pages[at].tables.push(Table { bbox, angle, quads });
     }
     Ok(())
@@ -232,7 +225,7 @@ pub(crate) fn fill(page: &mut Page, mut own: Vec<(usize, Vec<Line>)>, models: Op
     let again = |block: &Block, masks: &[BBox]| -> vision::Result<Vec<Line>> {
         let like = Area { masks: masks.to_vec(), ..Area::default() };
         let (Some(models), Some(area)) = (models, area(page, block, &like)) else { return Ok(Vec::new()) };
-        let read = ocr::read(&models.text, vec![ocr::find(&models.lines, &page.image, &area)?])?;
+        let read = ocr::read(models.text()?, vec![ocr::find(models.lines()?, &page.image, &area)?])?;
         let pieces = read.into_iter().flatten().map(|l| Piece::text(l.bbox.map(|v| v as f64), l.text)).collect();
         Ok(lines::group(pieces, None))
     };
@@ -258,7 +251,7 @@ fn table_text(page: &Page, block: &Block, models: &Models) -> vision::Result<Str
     let bbox = block.bbox.and_then(|b| page.on_image(&b)).ok_or("a table without a size")?;
     let image = ocr::crop(&page.image, bbox).rot90(block.hints.angle / 90);
     let known = page.tables.iter().find(|t| t.bbox == bbox && t.angle == block.hints.angle);
-    let entries = ocr::read_table(&models.cells, &models.text, &image, known.and_then(|t| t.quads.as_deref()))?;
+    let entries = ocr::read_table(models.cells()?, models.text()?, &image, known.and_then(|t| t.quads.as_deref()))?;
     let size = [image.w as f64, image.h as f64];
     let items: Vec<(String, BBox)> = entries
         .iter()
@@ -333,13 +326,13 @@ pub fn read_flash(
     // Each page opens the document, as threads cannot share it.
     let mut pages = spread(window.len(), |at| {
         let document = Document::open(data.clone())?;
-        look(&document, window.start + at, &models.layout, options).map_err(failed)
+        look(&document, window.start + at, models.layout()?, options).map_err(failed)
     })
     .map_err(crate::error::Error::from)?;
     stand_tables(&mut pages.iter_mut().collect::<Vec<_>>(), models, &|_, _| None)?;
     pages.iter_mut().for_each(|page| page.build_blocks(false));
-    let strips = spread(pages.len(), |at| find_lines(&pages[at], &models.lines, &Area::default()))?;
-    let read = ocr::read(&models.text, strips)?;
+    let strips = spread(pages.len(), |at| find_lines(&pages[at], models.lines()?, &Area::default()))?;
+    let read = ocr::read(models.text()?, strips)?;
     let pages: Vec<_> = pages.into_iter().zip(read).map(|page| std::sync::Mutex::new(Some(page))).collect();
     let done = spread(pages.len(), |at| {
         let page = pages[at].lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
