@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 mod marks;
-mod sys;
+pub mod sys;
 pub use marks::Mark;
 use sys::Fns;
 pub use sys::RectF;
@@ -48,6 +48,7 @@ impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub const PAGEOBJ_TEXT: i32 = 1;
+pub const PAGEOBJ_PATH: i32 = 2;
 pub const PAGEOBJ_IMAGE: i32 = 3;
 pub const PAGEOBJ_FORM: i32 = 5;
 
@@ -178,6 +179,11 @@ impl Lib {
         lib
     }
 
+    /// The entry points, for calls this crate does not wrap.
+    pub fn fns(&self) -> &Fns {
+        &self.0.fns
+    }
+
     pub fn open(&self, path: &Path, password: Option<&str>) -> Result<Document> {
         let c_path = CString::new(path.as_os_str().as_encoded_bytes()).map_err(|_| Error::new("path contains NUL"))?;
         let c_password = password.map(CString::new).transpose().map_err(|_| Error::new("password contains NUL"))?;
@@ -255,8 +261,17 @@ impl Drop for DocInner {
 pub struct Document(Rc<DocInner>);
 
 impl Document {
-    fn fns(&self) -> &Fns {
+    pub fn fns(&self) -> &Fns {
         &self.0.lib.0.fns
+    }
+
+    pub fn raw(&self) -> *mut c_void {
+        self.0.raw
+    }
+
+    /// The form environment, null without one.
+    pub fn form(&self) -> *mut c_void {
+        self.0.form.get()
     }
 
     pub fn page_count(&self) -> usize {
@@ -353,8 +368,16 @@ pub struct Bitmap {
 }
 
 impl Page {
-    fn fns(&self) -> &Fns {
+    pub fn fns(&self) -> &Fns {
         self.0.doc.fns()
+    }
+
+    pub fn raw(&self) -> *mut c_void {
+        self.0.raw
+    }
+
+    pub fn document(&self) -> &Document {
+        &self.0.doc
     }
 
     pub fn width(&self) -> f32 {
@@ -611,8 +634,12 @@ impl Drop for TextPage {
 }
 
 impl TextPage {
-    fn fns(&self) -> &Fns {
+    pub fn fns(&self) -> &Fns {
         self.page.fns()
+    }
+
+    pub fn raw(&self) -> *mut c_void {
+        self.raw
     }
 
     pub fn count_chars(&self) -> Result<usize> {

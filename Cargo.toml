@@ -14,13 +14,17 @@ publish = false
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
+flate2 = "1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
 libwebp-sys = "0.14"
+pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
+pdfobj = { path = "crates/pdfobj" }
 pictures = { path = "crates/pictures" }
 png = "0.18"
 pyext = { path = "crates/pyext" }
+sha2 = "0.10"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
 [profile.release]

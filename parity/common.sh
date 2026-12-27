@@ -1,0 +1,22 @@
+# What the parity scripts share. Source it from a script in this folder.
+#
+# A check passes only if the port and Python both ran to their end, and wrote
+# the same lines.
+set -uo pipefail
+here=$(realpath "$(dirname "${BASH_SOURCE[0]}")")
+source "$here/../env.sh"
+D=$MINERU_RS_DATA
+B=$MINERU_RS_CORPORA
+PY=$D/envs/mineru/bin/python
+# The folder with the port's programs. The self-test puts broken ones there.
+PROGRAMS=${PARITY_PROGRAMS:-$CARGO_TARGET_DIR/release}
+STAGES=$D/stages
+export PYTHONHASHSEED=0 MINERU_MODEL_ONNX_DEVICE=cpu
+export PDFIUM_LIB=${PDFIUM_LIB:-$D/envs/mineru/lib/python3.12/site-packages/pypdfium2_raw/libpdfium.so}
+
+corpus() { # name: its PDF files, one per line
+  case $1 in
+    olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;
+    *) find "$B/$1" -name '*.pdf' ;;
+  esac | sort
+}

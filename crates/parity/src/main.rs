@@ -1,0 +1,58 @@
+//! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
+//! `parity/` write the same lines from Python.
+
+use std::io::Write;
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let stage = args.next().expect("a stage");
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    for path in args {
+        let lines = match stage.as_str() {
+            "objects" => objects(&path),
+            other => panic!("no stage {other}"),
+        };
+        for line in lines {
+            writeln!(out, "{line}").expect("stdout");
+        }
+    }
+}
+
+fn digest(data: &[u8]) -> String {
+    Sha256::digest(data)[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Per page: resource fonts, the size and hash of the content and its number
+/// of operators.
+fn objects(path: &str) -> Vec<Value> {
+    let data = std::fs::read(path).expect("a readable file");
+    let Some(file) = pdfobj::File::open(data) else { return vec![json!({"file": path, "error": true})] };
+    let page = |(index, page): (usize, &pdfobj::Page)| {
+        let content = file.content(&page.dict).unwrap_or_default();
+        let mut operators = 0;
+        pdfobj::operations(&content, |_, _| operators += 1);
+        let resources = file.get_dict(&page.dict, "Resources").unwrap_or_default();
+        let fonts = file.get_dict(&resources, "Font").unwrap_or_default();
+        let mut fonts: Vec<Value> = fonts
+            .0
+            .iter()
+            .map(|(name, font)| {
+                let font = file.resolve(font);
+                let base = font.dict().and_then(|f| file.get(f, "BaseFont"));
+                let base = base.and_then(|b| b.name().map(|b| String::from_utf8_lossy(b).into_owned()));
+                let map = font.dict().and_then(|f| file.get(f, "ToUnicode"));
+                let map = map.and_then(|m| m.stream().and_then(|s| file.decode(s))).map(|m| digest(&m));
+                json!([String::from_utf8_lossy(name), base, map])
+            })
+            .collect();
+        fonts.sort_by_key(Value::to_string);
+        json!({
+            "file": path, "page": index, "box": file.numbers(&page.dict, "MediaBox"),
+            "content": [content.len(), digest(&content)], "operators": operators, "fonts": fonts,
+        })
+    };
+    file.pages.iter().enumerate().map(page).collect()
+}
