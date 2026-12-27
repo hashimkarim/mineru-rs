@@ -151,6 +151,11 @@ impl File {
         object
     }
 
+    /// Whether the file has an object with this number, be it null.
+    pub fn has(&self, id: Id) -> bool {
+        self.places.contains_key(&id.0)
+    }
+
     fn load(&self, id: Id) -> Option<Object> {
         match *self.places.get(&id.0)? {
             Place::Offset(at, generation) => {

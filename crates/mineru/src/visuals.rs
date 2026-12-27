@@ -1,0 +1,38 @@
+//! Cuts the pictures of figures, tables and formulas out of a page: the port
+//! of DocVortex's `document/pdf/visuals.py`.
+
+use blocks::block::{BBox, Block, Kind, Picture};
+use imgops::{Rgb, encode_webp};
+
+/// What `bbox` (pixels) covers of a page, turned upright.
+pub fn crop(page: &Rgb, bbox: BBox, angle: i32) -> Option<Picture> {
+    let within = |v: f64, size: usize| v.clamp(0.0, size as f64) as usize;
+    let (x0, y0) = (within(bbox[0].floor(), page.w), within(bbox[1].floor(), page.h));
+    let (x1, y1) = (within(bbox[2].ceil(), page.w), within(bbox[3].ceil(), page.h));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let image = page.crop(x0, y0, x1, y1).rot90(angle.rem_euclid(360) / 90);
+    encode_webp(&image, 90.0, 0).map(Picture::webp)
+}
+
+pub fn is_visual(kind: Kind) -> bool {
+    matches!(kind, Kind::Image | Kind::Chart | Kind::Table | Kind::Equation)
+}
+
+/// Whether a block still needs its picture.
+pub fn needs_picture(block: &Block) -> bool {
+    is_visual(block.kind) && block.image.inline.is_none()
+}
+
+/// Gives the blocks of a page their pictures. `None` if one of them has no
+/// size on the page.
+pub fn attach(blocks: &mut [Block], page: &Rgb) -> Option<()> {
+    let (w, h) = (page.w as f64, page.h as f64);
+    for block in blocks.iter_mut().filter(|b| needs_picture(b)) {
+        let [x0, y0, x1, y1] = block.bbox?;
+        let angle = if block.hints.angle % 90 == 0 { block.hints.angle } else { 0 };
+        block.image.inline = Some(crop(page, [x0 * w, y0 * h, x1 * w, y1 * h], angle)?);
+    }
+    Some(())
+}

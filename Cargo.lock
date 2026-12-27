@@ -510,6 +510,7 @@ name = "mineru"
 version = "4.5.6"
 dependencies = [
  "blocks",
+ "imgops",
  "pyext",
 ]
 

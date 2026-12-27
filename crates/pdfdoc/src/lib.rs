@@ -11,7 +11,9 @@
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 pub mod bitmap;
+pub mod classify;
 mod cover;
+pub mod font_use;
 mod fonts;
 pub mod forms;
 pub mod geom;
@@ -20,6 +22,7 @@ pub mod links;
 pub mod objects;
 pub mod paths;
 pub mod rasters;
+pub mod render;
 pub mod text;
 pub mod unicode;
 

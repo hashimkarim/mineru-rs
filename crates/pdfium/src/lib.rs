@@ -293,6 +293,15 @@ impl Document {
         Ok(())
     }
 
+    /// The size of a page, without loading it.
+    pub fn page_size(&self, index: usize) -> Result<(f64, f64)> {
+        let mut size = sys::SizeF::default();
+        if unsafe { (self.fns().FPDF_GetPageSizeByIndexF)(self.raw(), index as c_int, &mut size) } == 0 {
+            return Err(Error::new("Failed to get page size by index."));
+        }
+        Ok((f64::from(size.width), f64::from(size.height)))
+    }
+
     pub fn page(&self, index: usize) -> Result<Page> {
         let fns = self.fns();
         let raw = unsafe { (fns.FPDF_LoadPage)(self.0.raw, index as c_int) };
@@ -416,7 +425,16 @@ impl Page {
 
     /// `page.render(scale=..., draw_annots=...)` converted to RGB.
     pub fn render(&self, scale: f64, draw_annots: bool) -> Result<Bitmap> {
-        let (width, height, mut rgb) = self.render_raw(scale, 2, 3, i32::from(draw_annots))?;
+        self.render_rgb(scale, draw_annots, true)
+    }
+
+    /// The same without what is filled into forms.
+    pub fn render_without_forms(&self, scale: f64) -> Result<Bitmap> {
+        self.render_rgb(scale, true, false)
+    }
+
+    fn render_rgb(&self, scale: f64, draw_annots: bool, draw_forms: bool) -> Result<Bitmap> {
+        let (width, height, mut rgb) = self.render_raw(scale, 2, 3, i32::from(draw_annots), draw_forms)?;
         for pixel in rgb.as_chunks_mut::<3>().0 {
             pixel.swap(0, 2);
         }
@@ -425,10 +443,17 @@ impl Page {
 
     /// `page.render(scale=..., grayscale=True)`: width, height, pixels.
     pub fn render_gray(&self, scale: f64) -> Result<(usize, usize, Vec<u8>)> {
-        self.render_raw(scale, 1, 1, 0x01 | 0x08)
+        self.render_raw(scale, 1, 1, 0x01 | 0x08, true)
     }
 
-    fn render_raw(&self, scale: f64, format: c_int, channels: usize, flags: c_int) -> Result<(usize, usize, Vec<u8>)> {
+    fn render_raw(
+        &self,
+        scale: f64,
+        format: c_int,
+        channels: usize,
+        flags: c_int,
+        draw_forms: bool,
+    ) -> Result<(usize, usize, Vec<u8>)> {
         let width = (self.width() as f64 * scale).ceil() as i64;
         let height = (self.height() as f64 * scale).ceil() as i64;
         if width < 1 || height < 1 {
@@ -449,7 +474,7 @@ impl Page {
                 return Err(Error::new("Failed to create bitmap."));
             }
             (fns.FPDF_RenderPageBitmap)(bitmap, self.0.raw, 0, 0, w, h, 0, flags);
-            if !self.0.form.is_null() {
+            if draw_forms && !self.0.form.is_null() {
                 (fns.FPDF_FFLDraw)(self.0.form, bitmap, self.0.raw, 0, 0, w, h, 0, flags);
             }
             (fns.FPDFBitmap_Destroy)(bitmap);
@@ -645,6 +670,20 @@ impl TextPage {
     pub fn count_chars(&self) -> Result<usize> {
         let count = unsafe { (self.fns().FPDFText_CountChars)(self.raw) };
         usize::try_from(count).map_err(|_| Error::new("Failed to get character count."))
+    }
+
+    /// `textpage.get_text_bounded()` for the whole page.
+    pub fn bounded_text(&self) -> Result<String> {
+        let [left, bottom, right, top] = self.page.bbox()?;
+        let read = |buffer, len| unsafe {
+            (self.fns().FPDFText_GetBoundedText)(self.raw, left, top, right, bottom, buffer, len)
+        };
+        let len = read(std::ptr::null_mut(), 0);
+        let mut units = vec![0u16; usize::try_from(len).unwrap_or(0)];
+        if len > 0 {
+            read(units.as_mut_ptr(), len);
+        }
+        Ok(char::decode_utf16(units).filter_map(|c| c.ok()).collect())
     }
 
     pub fn unicode(&self, i: usize) -> u32 {

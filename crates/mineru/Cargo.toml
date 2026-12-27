@@ -8,4 +8,5 @@ publish.workspace = true
 
 [dependencies]
 blocks.workspace = true
+imgops.workspace = true
 pyext.workspace = true

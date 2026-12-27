@@ -62,6 +62,14 @@ pub struct ImageMetadata {
     pub marked_content_id: c_int,
 }
 
+/// `FS_SIZEF`.
+#[repr(C)]
+#[derive(Default)]
+pub struct SizeF {
+    pub width: c_float,
+    pub height: c_float,
+}
+
 /// `FPDF_FILEWRITE`; `data` is ours.
 #[repr(C)]
 pub struct FileWrite {
@@ -109,6 +117,7 @@ fns! {
     FORM_OnAfterLoadPage: fn(Ptr, Ptr);
     FORM_OnBeforeClosePage: fn(Ptr, Ptr);
     FPDF_FFLDraw: fn(Ptr, Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int);
+    FPDF_GetPageSizeByIndexF: fn(Ptr, c_int, *mut SizeF) -> c_int;
     FPDF_LoadPage: fn(Ptr, c_int) -> Ptr;
     FPDF_ClosePage: fn(Ptr);
     FPDF_GetPageWidthF: fn(Ptr) -> c_float;
@@ -124,6 +133,7 @@ fns! {
     FPDFText_LoadPage: fn(Ptr) -> Ptr;
     FPDFText_ClosePage: fn(Ptr);
     FPDFText_CountChars: fn(Ptr) -> c_int;
+    FPDFText_GetBoundedText: fn(Ptr, c_double, c_double, c_double, c_double, *mut u16, c_int) -> c_int;
     FPDFText_GetUnicode: fn(Ptr, c_int) -> c_uint;
     FPDFText_IsGenerated: fn(Ptr, c_int) -> c_int;
     FPDFText_GetFontSize: fn(Ptr, c_int) -> c_double;
@@ -165,6 +175,7 @@ fns! {
     FPDFPathSegment_GetType: fn(Ptr) -> c_int;
     FPDFPageObj_GetMatrix: fn(Ptr, *mut Matrix) -> c_int;
     FPDFTextObj_GetTextRenderMode: fn(Ptr) -> c_int;
+    FPDFTextObj_SetTextRenderMode: fn(Ptr, c_int) -> c_int;
     FPDFTextObj_GetFont: fn(Ptr) -> Ptr;
     FPDFFont_GetBaseFontName: fn(Ptr, Ptr, usize) -> usize;
     FPDFFont_GetIsEmbedded: fn(Ptr) -> c_int;

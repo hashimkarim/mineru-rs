@@ -1,6 +1,7 @@
 //! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
 //! `parity/` write the same lines from Python.
 
+mod classify;
 mod collect;
 mod early;
 mod formulas;
@@ -13,6 +14,7 @@ mod page;
 mod pages;
 mod paragraphs;
 mod recover;
+mod render;
 mod risk;
 mod tables;
 mod titles;
@@ -43,6 +45,8 @@ fn main() {
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
+            "classify" => classify::lines(&path),
+            "render" => self::render::lines(&path),
             "risk" => risk::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),

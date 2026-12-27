@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use docvortex_core::rule_graphics::overpainted_addresses;
-use docvortex_pdfium::objects::read_text_visibility_with_roots;
+use docvortex_pdfium::objects::{OrderedObject, read_text_visibility_with_roots};
 use pdfium::{PAGEOBJ_PATH, PAGEOBJ_TEXT, Page, sys};
 use pdfobj::{Dict, File, Id, Object};
 
@@ -16,9 +16,11 @@ use crate::text::Visibility;
 const LINE_TO: i32 = 0;
 const MOVE_TO: i32 = 2;
 
-/// The state of every text object, and whether some lie below rectangles that
-/// may be transparent.
-pub fn read(page: &Page, frame: &Frame, source: Option<(&File, &Dict)>) -> Option<(Visibility, bool)> {
+type States = (Vec<TextState>, Vec<OrderedObject>, Vec<(usize, usize, BBox)>);
+/// A text object, whether it is painted and its clip.
+pub type TextState = (usize, bool, Option<BBox>);
+
+fn states(page: &Page, frame: &Frame) -> Option<States> {
     let fns = page.fns();
     let mut functions = walk_functions(fns);
     functions.extend(addresses![fns;
@@ -28,7 +30,19 @@ pub fn read(page: &Page, frame: &Frame, source: Option<(&File, &Dict)>) -> Optio
     let read = unsafe {
         read_text_visibility_with_roots(functions, page.raw() as usize, frame.bbox, frame.rotation, MAX_DEPTH)
     };
-    let (records, roots, texts) = read.ok()?;
+    read.ok()
+}
+
+/// The state of every text object by itself.
+pub fn text_states(page: &Page, frame: &Frame) -> Option<Vec<TextState>> {
+    Some(states(page, frame)?.0)
+}
+
+/// The state of every text object, and whether some lie below rectangles that
+/// may be transparent.
+pub fn read(page: &Page, frame: &Frame, source: Option<(&File, &Dict)>) -> Option<(Visibility, bool)> {
+    let fns = page.fns();
+    let (records, roots, texts) = states(page, frame)?;
     let mut visibility: Visibility = records.iter().map(|(at, seen, clip)| (*at, (*seen, *clip))).collect();
     let roots: Vec<(usize, Member)> = roots.into_iter().map(|(order, object)| (order, object.into())).collect();
     let covers: Vec<(usize, BBox)> =
