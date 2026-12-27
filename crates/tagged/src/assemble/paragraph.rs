@@ -67,8 +67,7 @@ fn split_at_gaps(lines: &[Line], content: &[Span], members: &[Arc<Object>]) -> O
         return None;
     }
     let text = plain(content);
-    let offsets: Vec<usize> =
-        text.chars().enumerate().filter(|(_, c)| !pyext::is_space(*c)).map(|(i, _)| i).collect();
+    let offsets: Vec<usize> = text.chars().enumerate().filter(|(_, c)| !pyext::is_space(*c)).map(|(i, _)| i).collect();
     let compact = |text: &str| text.chars().filter(|c| !pyext::is_space(*c)).collect::<String>();
     let whole: String = lines.iter().map(|line| compact(&line.text)).collect();
     let glyphs: Vec<&Arc<Char>> = shown(members).collect();
@@ -150,8 +149,8 @@ impl Assembler<'_> {
     fn parts(&mut self, id: NodeId, paragraph: Option<NodeId>, out: &mut Vec<Part>) -> Kept<()> {
         let node = self.node(id);
         let role = &*node.role;
-        let is_whole = node.actual_text.is_some()
-            || role == "Formula" && self.formula(id)?.is_some_and(|latex| !latex.is_empty());
+        let is_whole =
+            node.actual_text.is_some() || role == "Formula" && self.formula(id)?.is_some_and(|latex| !latex.is_empty());
         let looks = &node.attributes;
         if role == "Artifact" {
             return Ok(());
@@ -233,13 +232,7 @@ impl Assembler<'_> {
     }
 
     /// One block of text, or none if its paragraphs were lost.
-    fn piece(
-        &mut self,
-        id: NodeId,
-        kind: Kind,
-        spans: Vec<Span>,
-        members: Vec<Arc<Object>>,
-    ) -> Kept<Option<Tagged>> {
+    fn piece(&mut self, id: NodeId, kind: Kind, spans: Vec<Span>, members: Vec<Arc<Object>>) -> Kept<Option<Tagged>> {
         let node = self.node(id);
         let is_replaced = node.actual_text.is_some();
         let content = if is_replaced { spans.clone() } else { super::spans::fold(&spans) };
@@ -369,7 +362,11 @@ impl Assembler<'_> {
             if own.is_none() || own != group_key {
                 close(&mut group, &mut out);
             }
-            if own.is_some() { group.push(tagged) } else { out.push(tagged) }
+            if own.is_some() {
+                group.push(tagged)
+            } else {
+                out.push(tagged)
+            }
             group_key = own;
         }
         close(&mut group, &mut out);
@@ -443,9 +440,7 @@ impl Assembler<'_> {
         let is_after = |c: &Arc<Char>| {
             let Some(origin) = c.origin.filter(|_| c.has_text()) else { return false };
             let x = ink(c)[0];
-            from <= x
-                && x <= (from + 1.5 * em).min(edge + 0.5 * em)
-                && (origin[1] - last.baseline).abs() <= 0.25 * em
+            from <= x && x <= (from + 1.5 * em).min(edge + 0.5 * em) && (origin[1] - last.baseline).abs() <= 0.25 * em
         };
         let index = others.last()?.index;
         let later = self.page.objects.iter().filter(|object| object.index > index);

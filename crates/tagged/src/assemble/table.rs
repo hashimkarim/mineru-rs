@@ -48,14 +48,17 @@ fn framed(bounds: BBox, body: BBox, others: &[BBox], rules: &[Rule], paths: &[Pa
     let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
     let closes = [top, bottom].iter().all(|h| near(h[0], left[2]) && near(h[2], right[0]))
         && [left, right].iter().all(|v| near(v[1], top[3]) && near(v[3], bottom[1]));
-    let divides_columns =
-        |v: &BBox| left[2] < v[0] && v[0] < right[0] && near(v[1], left[1]) && near(v[3], left[3]);
+    let divides_columns = |v: &BBox| left[2] < v[0] && v[0] < right[0] && near(v[1], left[1]) && near(v[3], left[3]);
     let divides_rows = |h: &BBox| top[3] < h[1] && h[1] < bottom[1] && near(h[0], top[0]) && near(h[2], top[2]);
     if !closes || !tall.iter().any(divides_columns) || !wide.iter().any(divides_rows) {
         return bounds;
     }
-    let black: Vec<BBox> =
-        paths.iter().filter(|p| p.filled && p.fill == Some([0, 0, 0, 255])).flat_map(|p| &p.rectangles).copied().collect();
+    let black: Vec<BBox> = paths
+        .iter()
+        .filter(|p| p.filled && p.fill == Some([0, 0, 0, 255]))
+        .flat_map(|p| &p.rectangles)
+        .copied()
+        .collect();
     let is_black = |edge: &BBox, axis: usize| {
         let cross = 1 - axis;
         let covers = |b: &&BBox| edge[cross + 2].min(b[cross + 2]) > edge[cross].max(b[cross]);

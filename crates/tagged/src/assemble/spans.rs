@@ -77,11 +77,7 @@ pub fn is_punctuation_of(before: &Object, object: &Object) -> bool {
     let em = geom::height(&edge).max(left.font.size);
     let height = geom::height(&bbox);
     let gap = bbox[0] - edge[2];
-    0.0 < height
-        && height <= 1.25 * em
-        && -0.1 * em <= gap
-        && gap <= 0.4 * em
-        && (from[1] - to[1]).abs() <= 0.15 * em
+    0.0 < height && height <= 1.25 * em && -0.1 * em <= gap && gap <= 0.4 * em && (from[1] - to[1]).abs() <= 0.15 * em
 }
 
 impl Assembler<'_> {
@@ -294,10 +290,7 @@ pub fn raised_numbers(members: &[Arc<Object>]) -> Vec<(usize, String)> {
         while let Some(next) = chars.get(at) {
             let height = geom::height(&bbox);
             let is_digit = !next.text.is_empty() && next.text.bytes().all(|b| b.is_ascii_digit());
-            if !is_digit
-                || (origin(next) - y).abs() > 0.1 * height
-                || (loose(next)[0] - bbox[2]).abs() > 0.4 * height
-            {
+            if !is_digit || (origin(next) - y).abs() > 0.1 * height || (loose(next)[0] - bbox[2]).abs() > 0.4 * height {
                 break;
             }
             bbox = geom::union(&bbox, &loose(next));

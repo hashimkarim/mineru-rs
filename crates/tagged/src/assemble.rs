@@ -50,6 +50,17 @@ impl Tagged {
         Self { block, node: None, members: Vec::new(), link: None, is_on_panel: false, parts: Vec::new() }
     }
 
+    /// The name of its element.
+    pub fn name(&self) -> Option<&str> {
+        self.node.and(self.block.hints.structure.as_ref()).map(|structure| &*structure.node)
+    }
+
+    /// The name of the figure or table that it belongs to.
+    pub fn owner(&self) -> Option<&str> {
+        let structure = self.block.hints.structure.as_ref()?;
+        structure.parent.as_deref().or(structure.inferred_parent.as_deref())
+    }
+
     fn structure(&mut self) -> &mut Structure {
         self.block.hints.structure.get_or_insert_default()
     }
@@ -108,8 +119,20 @@ enum Part {
 
 fn is_text(role: &str) -> bool {
     const ROLES: [&str; 14] = [
-        "P", "Span", "H", "Title", "Caption", "Note", "FENote", "Code", "BibEntry", "Link", "Quote", "BlockQuote",
-        "Aside", "TOCI",
+        "P",
+        "Span",
+        "H",
+        "Title",
+        "Caption",
+        "Note",
+        "FENote",
+        "Code",
+        "BibEntry",
+        "Link",
+        "Quote",
+        "BlockQuote",
+        "Aside",
+        "TOCI",
     ];
     ROLES.contains(&role)
 }
@@ -131,9 +154,10 @@ impl<'a> Assembler<'a> {
         let last = page.chars.len().saturating_sub(1);
         let inner = page.chars.iter().enumerate().filter(|(i, _)| 0 < *i && *i < last);
         let is_skipped = |c: &native::model::Char| c.is_generated && (c.is_cjk_space || c.ligature > 0);
-        let behind = page.objects.windows(2).filter(|pair| {
-            pair[1].mcid == -1 && pair[0].mcid >= 0 && spans::is_punctuation_of(&pair[0], &pair[1])
-        });
+        let behind = page
+            .objects
+            .windows(2)
+            .filter(|pair| pair[1].mcid == -1 && pair[0].mcid >= 0 && spans::is_punctuation_of(&pair[0], &pair[1]));
         Self {
             tree,
             page,
@@ -226,8 +250,11 @@ impl<'a> Assembler<'a> {
         let bbox = bbox.ok_or(Rejected)?;
         let mut block = Block::new(kind, Some(bbox), content);
         block.hints.starts_paragraph = true;
-        block.hints.structure =
-            Some(Box::new(Structure { node: node.name.clone(), logical: Some(node.name.clone()), ..Structure::default() }));
+        block.hints.structure = Some(Box::new(Structure {
+            node: node.name.clone(),
+            logical: Some(node.name.clone()),
+            ..Structure::default()
+        }));
         let is_text =
             matches!(kind, Kind::Text | Kind::ParagraphTitle | Kind::DocTitle | Kind::PageFootnote | Kind::RefText);
         if is_text {

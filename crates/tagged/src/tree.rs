@@ -41,9 +41,16 @@ pub struct Attributes {
 pub enum Child {
     Node(NodeId),
     /// Marked content of a page.
-    Content { page: Option<usize>, stream: Stream, mcid: i64 },
+    Content {
+        page: Option<usize>,
+        stream: Stream,
+        mcid: i64,
+    },
     /// An object of its own, such as an annotation.
-    Object { page: Option<usize>, id: Option<Id> },
+    Object {
+        page: Option<usize>,
+        id: Option<Id>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -214,8 +221,7 @@ impl Reader<'_> {
     fn attributes(&self, element: &Dict) -> Attributes {
         let mut found = Attributes::default();
         let class = |name: Object| self.classes.raw(std::str::from_utf8(name.name()?).ok()?).cloned();
-        let mut sources: Vec<Object> =
-            self.listed(element, "C").into_iter().filter_map(class).collect();
+        let mut sources: Vec<Object> = self.listed(element, "C").into_iter().filter_map(class).collect();
         sources.extend(element.raw("A").cloned());
         for source in sources {
             for attribute in listed(self.file, Some(&source)) {
@@ -287,11 +293,7 @@ impl Reader<'_> {
             page = owners.first().copied();
         }
         let (role, mut is_valid) = self.role(&element);
-        let inside = Place {
-            page,
-            depth: place.depth + 1,
-            sections: place.sections + i64::from(role == "Sect"),
-        };
+        let inside = Place { page, depth: place.depth + 1, sections: place.sections + i64::from(role == "Sect") };
         let text = |key: &str| self.string(&element, key);
         let at = self.nodes.len();
         self.nodes.push(Node {
@@ -319,7 +321,9 @@ impl Reader<'_> {
                 is_valid &= self.is_owned(page, mcid, &name, None);
                 Some(Child::Content { page, stream: Stream::Page(page), mcid })
             } else if is_kind("OBJR") {
-                object.dict().map(|dict| Child::Object { page: self.page_of(dict, page), id: reference(dict.raw("Obj")) })
+                object
+                    .dict()
+                    .map(|dict| Child::Object { page: self.page_of(dict, page), id: reference(dict.raw("Obj")) })
             } else if is_kind("MCR") {
                 object.dict().and_then(|dict| {
                     let mcid = dict.raw("MCID")?.int()?;
@@ -422,8 +426,7 @@ impl Tree {
         let Reader { mut nodes, references, .. } = reader;
         let by_name: HashMap<&str, NodeId> = nodes.iter().enumerate().map(|(i, n)| (&*n.name, i)).collect();
         let find = |id: &Option<Id>| by_name.get(&*id_name((*id)?)).copied();
-        let found: Vec<Vec<Option<NodeId>>> =
-            references.iter().map(|ids| ids.iter().map(find).collect()).collect();
+        let found: Vec<Vec<Option<NodeId>>> = references.iter().map(|ids| ids.iter().map(find).collect()).collect();
         nodes.iter_mut().zip(found).for_each(|(node, ids)| node.references = ids);
         let mut tree = Self { nodes, roots, declares_ua: declares_ua(file, &catalog), pages: Vec::new() };
         tree.pages = tree.membership();

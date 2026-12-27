@@ -85,9 +85,8 @@ pub fn lines(members: &[Arc<Object>]) -> Vec<Line> {
         let y = c.origin.map_or(bbox[3], |o| o[1]);
         // Small raised or lowered characters belong to the line that they stand at.
         let is_script = em < 0.85 * line_em && f64::abs(y - baseline) <= 0.65 * line_em;
-        let is_new = !is_script && f64::abs(y - baseline) > 0.45 * em
-            || bbox[0] < left - 0.5 * em
-            || bbox[0] - right > 1.5 * em;
+        let is_new =
+            !is_script && f64::abs(y - baseline) > 0.45 * em || bbox[0] < left - 0.5 * em || bbox[0] - right > 1.5 * em;
         if !chars.is_empty() && is_new {
             out.push(line(&chars));
             chars.clear();

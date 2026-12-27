@@ -222,7 +222,7 @@ fn opening(alpha: &Gray, bbox: BBox, cut_top: bool, cut_bottom: bool) -> Option<
     ])
 }
 
-fn fits_opening(opening: BBox, screen: BBox) -> bool {
+pub fn fits_opening(opening: BBox, screen: BBox) -> bool {
     let ((width, height), (sw, sh)) = (dimensions(opening), dimensions(screen));
     if width <= 0.0 || height <= 0.0 || sw < 0.83 * width || sh < 0.77 * height {
         return false;

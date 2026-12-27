@@ -15,9 +15,32 @@ pub struct Math {
 
 /// The elements that are understood.
 const KNOWN: [&str; 26] = [
-    "math", "semantics", "annotation", "annotation-xml", "mrow", "mstyle", "mpadded", "mphantom", "mi", "mn", "mo",
-    "mtext", "mspace", "mfrac", "msqrt", "mroot", "msup", "msub", "msubsup", "mover", "munder", "munderover",
-    "mfenced", "mtable", "mtr", "mlabeledtr",
+    "math",
+    "semantics",
+    "annotation",
+    "annotation-xml",
+    "mrow",
+    "mstyle",
+    "mpadded",
+    "mphantom",
+    "mi",
+    "mn",
+    "mo",
+    "mtext",
+    "mspace",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "msup",
+    "msub",
+    "msubsup",
+    "mover",
+    "munder",
+    "munderover",
+    "mfenced",
+    "mtable",
+    "mtr",
+    "mlabeledtr",
 ];
 
 fn operator(text: &str) -> Option<&'static str> {
@@ -191,9 +214,7 @@ impl Math {
                 }
                 format!(r"\begin{{matrix}}{}\end{{matrix}}", rows.join(r" \\ "))
             }
-            ("mtr" | "mlabeledtr", _) => {
-                self.children.iter().map(Self::convert).collect::<Vec<String>>().join(" & ")
-            }
+            ("mtr" | "mlabeledtr", _) => self.children.iter().map(Self::convert).collect::<Vec<String>>().join(" & "),
             _ if self.says_tex() => text.to_string(),
             _ => Some(self.joined()).filter(|inside| !inside.is_empty()).unwrap_or_else(|| text.to_string()),
         }
@@ -236,7 +257,8 @@ mod tests {
     fn mathml() {
         let fraction = "<math><mfrac><mi>α</mi><msup><mi>x</mi><mn>2</mn></msup></mfrac><mo>≤</mo><mn>1</mn></math>";
         assert_eq!(latex(fraction).unwrap(), r"\frac{\alpha }{{x}^{2}}\le 1");
-        let table = "<math><mtable><mtr><mtd><mi>x</mi><mo>#</mo><mo>(</mo><mn>3</mn><mo>)</mo></mtd></mtr></mtable></math>";
+        let table =
+            "<math><mtable><mtr><mtd><mi>x</mi><mo>#</mo><mo>(</mo><mn>3</mn><mo>)</mo></mtd></mtr></mtable></math>";
         assert_eq!(latex(table).unwrap(), r"x\tag{3}");
         let annotated = r#"<math><semantics><mi>x</mi><annotation encoding="application/x-tex"> y </annotation></semantics></math>"#;
         assert_eq!(latex(annotated).unwrap(), "y");

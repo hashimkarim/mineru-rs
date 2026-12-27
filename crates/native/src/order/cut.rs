@@ -14,12 +14,15 @@ struct Cut {
     gap: f64,
 }
 
-/// The boxes with a cut of the page.
-struct Boxes<'a>(&'a [BBox]);
+struct Boxes<'a> {
+    all: &'a [BBox],
+    /// The least gap between columns.
+    column_gap: f64,
+}
 
 impl Boxes<'_> {
     fn by_top(&self, i: usize, j: usize) -> Ordering {
-        geom::by_top(&self.0[i], &self.0[j]).then(i.cmp(&j))
+        geom::by_top(&self.all[i], &self.all[j]).then(i.cmp(&j))
     }
 
     fn sorted(&self, mut ids: Vec<usize>) -> Vec<usize> {
@@ -30,7 +33,7 @@ impl Boxes<'_> {
     /// The widest gap between boxes along an axis.
     fn widest_gap(&self, ids: &[usize], axis: usize) -> Cut {
         let mut spans: Vec<(f64, f64, usize)> =
-            ids.iter().map(|i| (self.0[*i][axis], self.0[*i][axis + 2], *i)).collect();
+            ids.iter().map(|i| (self.all[*i][axis], self.all[*i][axis + 2], *i)).collect();
         spans.sort_by(|a, b| geom::order(a.0, b.0).then(geom::order(a.1, b.1)).then(a.2.cmp(&b.2)));
         let mut cut = Cut::default();
         let mut end = f64::INFINITY;
@@ -46,17 +49,17 @@ impl Boxes<'_> {
     /// The widest gap between columns. Narrow boxes may stand in it.
     fn column_gap(&self, ids: &[usize]) -> Cut {
         let cut = self.widest_gap(ids, 0);
-        if cut.gap >= LEAST_GAP || ids.len() < 3 {
+        if cut.gap >= self.column_gap || ids.len() < 3 {
             return cut;
         }
-        let whole = geom::hull(ids.iter().map(|i| &self.0[*i])).unwrap_or_default();
-        let is_wide = |i: &usize| geom::width(&self.0[*i]) >= geom::width(&whole) * 0.1;
+        let whole = geom::hull(ids.iter().map(|i| &self.all[*i])).unwrap_or_default();
+        let is_wide = |i: &usize| geom::width(&self.all[*i]) >= geom::width(&whole) * 0.1;
         let wide: Vec<usize> = ids.iter().copied().filter(is_wide).collect();
         if wide.len() < 2 || wide.len() == ids.len() {
             return cut;
         }
         let other = self.widest_gap(&wide, 0);
-        if other.gap > cut.gap && other.gap >= LEAST_GAP { other } else { cut }
+        if other.gap > cut.gap && other.gap >= self.column_gap { other } else { cut }
     }
 
     /// Wide boxes that several others stand above or below.
@@ -64,10 +67,10 @@ impl Boxes<'_> {
         if ids.len() < 3 {
             return Vec::new();
         }
-        let width = |i: &usize| geom::width(&self.0[*i]);
+        let width = |i: &usize| geom::width(&self.all[*i]);
         let usual = usual.filter(|usual| *usual > 0.0).unwrap_or_else(|| geom::median(ids.iter().map(width)));
         let spans = |i: &usize| {
-            let shares = |j: &&usize| *j != i && geom::overlap_x(&self.0[*i], &self.0[**j]) >= 0.1;
+            let shares = |j: &&usize| *j != i && geom::overlap_x(&self.all[*i], &self.all[**j]) >= 0.1;
             width(i) >= 1.3 * usual && ids.iter().filter(shares).nth(1).is_some()
         };
         ids.iter().copied().filter(spans).collect()
@@ -75,9 +78,9 @@ impl Boxes<'_> {
 
     /// Whether boxes fill nearly all the space that they span.
     fn are_dense(&self, ids: &[usize]) -> bool {
-        let whole = geom::hull(ids.iter().map(|i| &self.0[*i])).unwrap_or_default();
+        let whole = geom::hull(ids.iter().map(|i| &self.all[*i])).unwrap_or_default();
         let space = geom::width(&whole) * geom::height(&whole);
-        let filled = pyext::pysum(ids.iter().map(|i| geom::width(&self.0[*i]) * geom::height(&self.0[*i])));
+        let filled = pyext::pysum(ids.iter().map(|i| geom::width(&self.all[*i]) * geom::height(&self.all[*i])));
         space <= 0.0 || (filled / space).min(1.0) > 0.9
     }
 
@@ -90,7 +93,7 @@ impl Boxes<'_> {
         let mut main = self.sort_main(main);
         let mut sorted = Vec::new();
         for i in spanning {
-            let (above, below) = main.iter().partition::<Vec<usize>, _>(|j| self.0[**j][3] <= self.0[i][1]);
+            let (above, below) = main.iter().partition::<Vec<usize>, _>(|j| self.all[**j][3] <= self.all[i][1]);
             sorted.extend(above);
             sorted.push(i);
             main = below;
@@ -105,10 +108,11 @@ impl Boxes<'_> {
         }
         let (rows, columns) = ((self.widest_gap(&ids, 1), 1), (self.column_gap(&ids), 0));
         let cuts = if self.are_dense(&ids) { [rows, columns] } else { [columns, rows] };
-        let Some((cut, axis)) = cuts.into_iter().find(|(cut, _)| cut.gap >= LEAST_GAP) else {
+        let least = [self.column_gap, LEAST_GAP];
+        let Some((cut, axis)) = cuts.into_iter().find(|(cut, axis)| cut.gap >= least[*axis]) else {
             return self.sorted(ids);
         };
-        let center = |i: &usize| (self.0[*i][axis] + self.0[*i][axis + 2]) / 2.0;
+        let center = |i: &usize| (self.all[*i][axis] + self.all[*i][axis + 2]) / 2.0;
         let (first, second): (Vec<usize>, Vec<usize>) = ids.iter().partition(|i| center(i) < cut.at);
         if first.is_empty() || second.is_empty() {
             return self.sorted(ids);
@@ -122,12 +126,17 @@ impl Boxes<'_> {
 /// The order in which boxes are read. `usual` is the usual width of a box, if
 /// it is not the median of all.
 pub fn sort_boxes(boxes: &[BBox], usual: Option<f64>) -> Vec<usize> {
+    sort_boxes_with(boxes, usual, LEAST_GAP)
+}
+
+/// The same with another least gap between columns.
+pub fn sort_boxes_with(boxes: &[BBox], usual: Option<f64>, column_gap: f64) -> Vec<usize> {
     let is_valid = |i: &usize| {
         let b = &boxes[*i];
         b.iter().all(|v| v.is_finite()) && b[2] > b[0] && b[3] > b[1]
     };
     let (valid, invalid): (Vec<usize>, Vec<usize>) = (0..boxes.len()).partition(is_valid);
-    let mut sorted = Boxes(boxes).sort(valid, usual);
+    let mut sorted = Boxes { all: boxes, column_gap }.sort(valid, usual);
     sorted.extend(invalid);
     sorted
 }

@@ -4,9 +4,13 @@
 //! DocVortex's `tagged.py` and the modules around it.
 
 mod assemble;
+pub mod captions;
+pub mod frames;
 mod lines;
 pub mod math;
+pub mod order;
 pub mod page;
 pub mod tree;
+pub mod visible;
 
 pub use assemble::{Assembled, Assembler, Tagged};

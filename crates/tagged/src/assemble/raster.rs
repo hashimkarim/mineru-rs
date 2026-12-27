@@ -38,8 +38,7 @@ impl Assembler<'_> {
 
         let picture = self.objects(figure)?;
         let mut own: BTreeSet<usize> = picture.iter().map(|object| object.index).collect();
-        let rasters: Vec<&Arc<Object>> =
-            picture.iter().filter(|o| o.kind == Kind::Image && o.bbox.is_some()).collect();
+        let rasters: Vec<&Arc<Object>> = picture.iter().filter(|o| o.kind == Kind::Image && o.bbox.is_some()).collect();
         let [raster] = rasters[..] else { return Ok(None) };
         let Some(bbox) = page::hull(picture.iter()) else { return Ok(None) };
         if members.len() <= own.len()
@@ -49,9 +48,8 @@ impl Assembler<'_> {
             return Ok(None);
         }
         let outside: Vec<&Arc<Object>> = members.iter().filter(|o| !own.contains(&o.index)).collect();
-        let is_beside = |o: &&Arc<Object>| {
-            o.kind == Kind::Text && o.bbox.is_some_and(|bbox| geom::share_in(&bbox, link) <= 0.0)
-        };
+        let is_beside =
+            |o: &&Arc<Object>| o.kind == Kind::Text && o.bbox.is_some_and(|bbox| geom::share_in(&bbox, link) <= 0.0);
         if !outside.iter().all(is_beside) || !outside.iter().any(|object| object.has_text()) {
             return Ok(None);
         }

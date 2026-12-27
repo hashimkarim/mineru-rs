@@ -48,17 +48,12 @@ impl Assembler<'_> {
         let is_separator = |bar: &&BBox| {
             let gap = top - bar[3];
             let length = geom::width(bar);
-            (bar[0] - left).abs() < em
-                && 0.0 <= gap
-                && gap <= 2.0 * em
-                && 3.0 * em < length
-                && length < 0.5 * width
+            (bar[0] - left).abs() < em && 0.0 <= gap && gap <= 2.0 * em && 3.0 * em < length && length < 0.5 * width
         };
         let of = |orientation| rules.iter().filter(move |rule| rule.orientation == orientation).map(|rule| &rule.bbox);
         let is_free = |bar: &BBox| {
-            let meets = |v: &BBox| {
-                v[1] - 1.0 <= bar[3] && bar[3] <= v[3] + 1.0 && bar[0] - 1.0 <= v[0] && v[0] <= bar[2] + 1.0
-            };
+            let meets =
+                |v: &BBox| v[1] - 1.0 <= bar[3] && bar[3] <= v[3] + 1.0 && bar[0] - 1.0 <= v[0] && v[0] <= bar[2] + 1.0;
             let is_over = |b: &BBox| b[0] * width < bar[2] && b[2] * width > bar[0];
             let is_between = |(i, tagged): (usize, &Tagged)| {
                 let b = bbox(tagged);
