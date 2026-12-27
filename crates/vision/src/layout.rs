@@ -9,7 +9,7 @@ use std::path::Path;
 use imgops::{Rgb, resize_lanczos};
 
 use crate::{Input, Result, Session, Tensor};
-use decode::Raw;
+use decode::{Candidate, Found, Order};
 
 macro_rules! labels {
     ($($label:ident $name:literal $threshold:literal,)*) => {
@@ -72,6 +72,9 @@ impl Label {
     }
 }
 
+/// The corners of a region, from the top left one clockwise.
+pub type Quad = [[f64; 2]; 4];
+
 /// Whole pixels: left, top, right, bottom.
 pub type Pixels = [i64; 4];
 
@@ -97,15 +100,20 @@ impl Model {
 
     /// The regions of each page.
     pub fn read(&self, pages: &[&Rgb]) -> Result<Vec<Vec<Region>>> {
-        if pages.is_empty() {
-            return Ok(Vec::new());
-        }
-        let raw = self.run(pages)?;
-        Ok(raw.into_iter().zip(pages).map(|(raw, page)| clean::clean(regions(&raw, page))).collect())
+        let shapes = self.run(pages)?;
+        Ok(shapes.into_iter().zip(pages).map(|(shape, page)| shape.regions(page.w, page.h)).collect())
     }
 
-    fn run(&self, pages: &[&Rgb]) -> Result<Vec<Raw>> {
+    /// The same with the corners of the regions and how the page is bent.
+    pub fn read_shape(&self, page: &Rgb) -> Result<Shape> {
+        Ok(self.run(&[page])?.pop().ok_or("the layout model gives no page")?)
+    }
+
+    fn run(&self, pages: &[&Rgb]) -> Result<Vec<Shape>> {
         let n = pages.len();
+        if n == 0 {
+            return Ok(Vec::new());
+        }
         let mut image = Tensor::zeros(&[n, 3, SIDE, SIDE]);
         for (page, slot) in pages.iter().zip(image.data.as_chunks_mut::<{ 3 * SIDE * SIDE }>().0) {
             let small = resize_lanczos(page, SIDE, SIDE);
@@ -126,33 +134,72 @@ impl Model {
             return Err("the layout model does not give six outputs".into());
         }
         let (boxes, counts, queries) = (out.f32(0), out.i64(1), out.i64(2));
-        let (relative, successor) = (out.f32(3), out.f32(4));
+        let (relative, successor, bends) = (out.f32(3), out.f32(4), out.f32(5));
         let mut at = 0;
         (0..n)
             .map(|page| {
                 let count = counts.data[page] as usize;
                 let rows = &boxes.data[at * 10..(at + count) * 10];
                 at += count;
-                let queries = &queries.at(page)[..count];
-                decode::decode(rows, queries, relative.at(page), successor.at(page), relative.shape[1])
+                let n = relative.shape[1];
+                let candidates = decode::candidates(rows, &queries.at(page)[..count], n)?;
+                let bend = <[f32; 5]>::try_from(bends.at(page)).ok().map(|b| b.map(f64::from));
+                let (relative, successor) = (relative.at(page).to_vec(), successor.at(page).to_vec());
+                let found = decode::decode(&candidates, &Order { relative: &relative, successor: &successor, n });
+                let bend = bend.filter(|b| b.iter().all(|v| v.is_finite()));
+                Ok(Shape { found, candidates, relative, successor, n, bend })
             })
             .collect()
     }
 }
 
+/// What the model says about one page.
+pub struct Shape {
+    found: Vec<Found>,
+    candidates: Vec<Candidate>,
+    relative: Vec<f32>,
+    successor: Vec<f32>,
+    n: usize,
+    /// How the page is turned and bent: the turn in degrees, how certain this
+    /// is, the shear in degrees, and the tilt across and down.
+    pub bend: Option<[f64; 5]>,
+}
+
+impl Shape {
+    /// The regions on the page, which has `w` by `h` pixels.
+    pub fn regions(&self, w: usize, h: usize) -> Vec<Region> {
+        clean::clean(regions(&self.found, w, h))
+    }
+
+    /// The labels and corners of the regions.
+    pub fn corners(&self) -> impl Iterator<Item = (Label, &Quad)> {
+        self.found.iter().map(|found| (found.label, &found.quad))
+    }
+
+    /// The regions after the page was changed, with `place` giving the new
+    /// corners. Regions without new corners are left out.
+    pub fn moved(&self, place: impl Fn(&Quad) -> Option<Quad>, w: usize, h: usize) -> Vec<Region> {
+        // Which images count depends on the shapes of all candidates.
+        let found = if self.candidates.iter().any(Candidate::may_be_image) {
+            let candidates = self.candidates.iter().filter(|c| c.may_count());
+            let candidates: Vec<Candidate> = candidates.filter_map(|c| Some(c.moved(place(&c.quad)?))).collect();
+            decode::decode(&candidates, &Order { relative: &self.relative, successor: &self.successor, n: self.n })
+        } else {
+            let found = self.found.iter();
+            found.filter_map(|f| Some(Found { label: f.label, score: f.score, quad: place(&f.quad)? })).collect()
+        };
+        clean::clean(regions(&found, w, h))
+    }
+}
+
 /// The regions as they are on the page, with those outside of it left out.
-fn regions(raw: &Raw, page: &Rgb) -> Vec<Region> {
+fn regions(found: &[Found], w: usize, h: usize) -> Vec<Region> {
     let within = |v: f64, size: usize| (v as i64).clamp(0, size as i64);
-    let region = |(at, found): (usize, &decode::Found)| {
-        let [x0, y0, x1, y1] = found.bbox.map(f64::from);
-        let bbox = [
-            within(x0.floor(), page.w),
-            within(y0.floor(), page.h),
-            within(x1.ceil(), page.w),
-            within(y1.ceil(), page.h),
-        ];
+    let region = |(at, found): (usize, &Found)| {
+        let [x0, y0, x1, y1] = found.bbox();
+        let bbox = [within(x0.floor(), w), within(y0.floor(), h), within(x1.ceil(), w), within(y1.ceil(), h)];
         let score = pyext::round_n(f64::from(found.score), 4);
         (bbox[2] > bbox[0] && bbox[3] > bbox[1]).then_some(Region { label: found.label, score, bbox, index: at + 1 })
     };
-    raw.found.iter().enumerate().filter_map(region).collect()
+    found.iter().enumerate().filter_map(region).collect()
 }

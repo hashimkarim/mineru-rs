@@ -39,6 +39,9 @@ enum Limit {
 /// For the lines of pages and tables.
 pub const LINES: Settings = Settings { limit: Limit::Longest(960), pixel: 0.3, least: 0.5, growth: 1.5 };
 /// For the bent text of seals.
+/// For the lines in tables.
+pub const TABLES: Settings = Settings { growth: 1.6, ..LINES };
+
 pub const SEALS: Settings = Settings { limit: Limit::Shortest(736), pixel: 0.2, least: 0.6, growth: 0.5 };
 
 /// The size that an image gets for the model.
@@ -197,7 +200,12 @@ pub struct Model {
 }
 
 impl Model {
-    /// A model for the lines of pages and tables.
+    /// A model for the lines of tables.
+    pub fn open_for_tables(path: &Path) -> Result<Self> {
+        Ok(Self { settings: TABLES, ..Self::open(path)? })
+    }
+
+    /// A model for the lines of pages.
     pub fn open(path: &Path) -> Result<Self> {
         Ok(Self { session: Session::open(path)?, settings: LINES, input: "x" })
     }

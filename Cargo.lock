@@ -541,6 +541,7 @@ dependencies = [
  "pdfobj",
  "pyext",
  "soup",
+ "unicode-normalization",
  "vision",
  "xml",
 ]
@@ -1154,6 +1155,7 @@ name = "vision"
 version = "4.5.6"
 dependencies = [
  "clipper",
+ "cores",
  "docvortex-core",
  "imgops",
  "ort",

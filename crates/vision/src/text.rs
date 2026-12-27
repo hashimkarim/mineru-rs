@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use imgops::{Image, Rgb};
 
 use crate::sample::resize_linear;
-use crate::session::{Reduced, Session};
+use crate::session::{Reduced, Session, spread};
 use crate::{Input, Result, Tensor};
 
 const HEIGHT: usize = 48;
@@ -77,13 +77,15 @@ impl Model {
     /// The text of each image, which must not be empty.
     pub fn read(&self, lines: &[Rgb], split_wide: bool) -> Result<Vec<Reading>> {
         let ratios: Vec<f64> = lines.iter().map(|line| line.w as f64 / line.h as f64).collect();
-        let mut out = vec![Reading::default(); lines.len()];
-        for rows in batches(&ratios, split_wide) {
-            let ratio = ratios[rows[rows.len() - 1]];
+        let batches = batches(&ratios, split_wide);
+        let done = spread(batches.len(), |at| {
+            let rows = &batches[at];
             let images: Vec<&Rgb> = rows.iter().map(|row| &lines[*row]).collect();
-            for (row, reading) in rows.iter().zip(self.read_batch(&images, batch_width(ratio))?) {
-                out[*row] = reading;
-            }
+            self.read_batch(&images, batch_width(ratios[rows[rows.len() - 1]]))
+        })?;
+        let mut out = vec![Reading::default(); lines.len()];
+        for (row, reading) in batches.iter().flatten().zip(done.into_iter().flatten()) {
+            out[*row] = reading;
         }
         Ok(out)
     }

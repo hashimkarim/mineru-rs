@@ -16,5 +16,6 @@ pdfium.workspace = true
 pdfobj.workspace = true
 pyext.workspace = true
 soup.workspace = true
+unicode-normalization.workspace = true
 vision.workspace = true
 xml.workspace = true

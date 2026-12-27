@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use pyext::{exp_f32, mean_f32, median_f32, pairwise_sum_f32};
 
-use super::Label;
+use super::{Label, Quad};
 use crate::Result;
 
 /// The least score for candidates that context can still let in.
@@ -16,23 +16,46 @@ type BBox = [f32; 4];
 pub struct Found {
     pub label: Label,
     pub score: f32,
-    pub bbox: BBox,
+    pub quad: Quad,
 }
 
-/// What the model found on one page, in reading order.
-pub struct Raw {
-    pub found: Vec<Found>,
+impl Found {
+    pub fn bbox(&self) -> [f64; 4] {
+        around(&self.quad)
+    }
 }
 
-struct Candidate {
-    label: Label,
-    score: f32,
+#[derive(Clone)]
+pub struct Candidate {
+    pub label: Label,
+    pub score: f32,
+    pub quad: Quad,
     /// The size over the corners as they are given.
     bbox: BBox,
     query: usize,
 }
 
+fn around(quad: &Quad) -> [f64; 4] {
+    let least = |axis: usize| quad.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
+    let most = |axis: usize| quad.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, f64::max);
+    [least(0), least(1), most(0), most(1)]
+}
+
 impl Candidate {
+    /// The same candidate with other corners.
+    pub fn moved(&self, quad: Quad) -> Self {
+        Self { quad, bbox: around(&quad).map(|v| v as f32), ..self.clone() }
+    }
+
+    /// An image that may count although its score is too low by itself.
+    pub fn may_be_image(&self) -> bool {
+        self.label == Label::Image && self.score >= RECOVERY_SCORE
+    }
+
+    pub fn may_count(&self) -> bool {
+        self.score >= RECOVERY_SCORE
+    }
+
     fn passes(&self) -> bool {
         self.score >= Label::THRESHOLDS[self.label as usize]
     }
@@ -47,32 +70,42 @@ impl Candidate {
     }
 }
 
+/// How the queries of a page follow each other: `n` by `n` values.
+pub struct Order<'a> {
+    pub relative: &'a [f32],
+    pub successor: &'a [f32],
+    pub n: usize,
+}
+
 /// `rows` has ten values per candidate: label, score and four corners.
-/// `relative` and `successor` are `n` by `n` and compare queries.
-pub fn decode(rows: &[f32], queries: &[i64], relative: &[f32], successor: &[f32], n: usize) -> Result<Raw> {
-    let candidates = rows.as_chunks::<10>().0.iter().zip(queries).map(|(row, query)| {
+pub fn candidates(rows: &[f32], queries: &[i64], n: usize) -> Result<Vec<Candidate>> {
+    let candidate = |(row, query): (&[f32; 10], &i64)| {
         let label = Label::ALL.get(row[0] as usize).filter(|_| row[0] > -1.0).ok_or("an unknown label of a region")?;
         let query = usize::try_from(*query).ok().filter(|q| *q < n).ok_or("a region of an unknown query")?;
-        let least = |from: usize| (0..4).map(|i| row[from + 2 * i]).fold(f32::INFINITY, f32::min);
-        let most = |from: usize| (0..4).map(|i| row[from + 2 * i]).fold(f32::NEG_INFINITY, f32::max);
-        Ok(Candidate { label: *label, score: row[1], bbox: [least(2), least(3), most(2), most(3)], query })
-    });
-    let candidates: Vec<Candidate> = candidates.collect::<Result<_>>()?;
-    let mut keep = select(&candidates);
-    recover_images(&candidates, &mut keep);
+        let quad: Quad = std::array::from_fn(|i| [f64::from(row[2 + 2 * i]), f64::from(row[3 + 2 * i])]);
+        Ok(Candidate { label: *label, score: row[1], quad, bbox: around(&quad).map(|v| v as f32), query })
+    };
+    rows.as_chunks::<10>().0.iter().zip(queries).map(candidate).collect()
+}
+
+/// Those that count, in reading order.
+pub fn decode(candidates: &[Candidate], order: &Order) -> Vec<Found> {
+    let n = order.n;
+    let mut keep = select(candidates);
+    recover_images(candidates, &mut keep);
     let lowest = Label::THRESHOLDS.iter().copied().fold(f32::INFINITY, f32::min);
     let selected: Vec<usize> = (0..candidates.len()).filter(|&i| candidates[i].score >= lowest || keep[i]).collect();
     let ids: Vec<usize> = selected.iter().map(|&i| candidates[i].query).collect::<BTreeSet<_>>().into_iter().collect();
     let part = |all: &[f32]| ids.iter().flat_map(|&i| ids.iter().map(move |&j| all[i * n + j])).collect::<Vec<f32>>();
-    let ranks = ranks(&part(relative), &part(successor), ids.len());
+    let ranks = ranks(&part(order.relative), &part(order.successor), ids.len());
     let rank = |i: usize| ranks[ids.binary_search(&candidates[i].query).expect("a selected query")];
-    let mut order = selected;
-    order.sort_by_key(|&i| rank(i));
-    let found = order.into_iter().filter(|&i| keep[i]).map(|i| {
-        let Candidate { label, score, bbox, .. } = candidates[i];
-        Found { label, score, bbox }
+    let mut selected = selected;
+    selected.sort_by_key(|&i| rank(i));
+    let found = selected.into_iter().filter(|&i| keep[i]).map(|i| {
+        let Candidate { label, score, quad, .. } = candidates[i];
+        Found { label, score, quad }
     });
-    Ok(Raw { found: found.collect() })
+    found.collect()
 }
 
 /// Those with a sufficient score. A wide and uncertain image is a formula if

@@ -18,7 +18,7 @@ use pyext::log::Logger;
 use crate::error::{Code, Error, Result};
 use crate::language::Guesser;
 use crate::transcribe::PageReader;
-use crate::{found, layout, properties, visuals};
+use crate::{found, inline_images, layout, properties, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -41,11 +41,23 @@ pub struct Options {
     /// `flash` lays out pages anew that it trusts less than this.
     pub least_confidence: f64,
     pub drawing: Drawing,
+    /// Whether pictures of pages that were turned or bent are made straight.
+    pub straightens: bool,
+    /// The pages of a window, which are in memory together.
+    pub window: usize,
 }
 
 impl Options {
     pub fn new(tier: Tier, models: PathBuf) -> Self {
-        Self { tier, ocr: Ocr::Auto, models, least_confidence: 0.90, drawing: Drawing::default() }
+        Self {
+            tier,
+            ocr: Ocr::Auto,
+            models,
+            least_confidence: 0.90,
+            drawing: Drawing::default(),
+            straightens: true,
+            window: 64,
+        }
     }
 
     fn text_model(&self) -> vision::Result<vision::text::Model> {
@@ -55,6 +67,24 @@ impl Options {
     fn layout_model(&self) -> vision::Result<vision::layout::Model> {
         vision::layout::Model::open(&self.models.join("Layout/PP-DocLayoutV4/inference.onnx"))
     }
+}
+
+/// The blocks of the pages of a file, read from their pictures.
+fn read_pictures(data: &Arc<[u8]>, count: usize, options: &Options) -> Result<Vec<window::Found>> {
+    let detector = |name: &str| options.models.join("OCR/paddleocr").join(name);
+    let models = window::Models {
+        layout: options.layout_model()?,
+        lines: vision::detect::Model::open(&detector("ch_PP-OCRv6_tiny_det_infer.onnx"))?,
+        cells: vision::detect::Model::open_for_tables(&detector("ch_PP-OCRv6_small_det_infer.onnx"))?,
+        text: options.text_model()?,
+    };
+    let how = window::Options { drawing: options.drawing, straightens: options.straightens };
+    let mut out = Vec::new();
+    for start in (0..count).step_by(options.window.max(1)) {
+        let end = count.min(start + options.window.max(1));
+        out.extend(window::read_flash(data, start..end, &models, &how)?);
+    }
+    Ok(out)
 }
 
 /// The blocks of the pages of a file with text, from what the file says and,
@@ -114,10 +144,10 @@ fn attach_pictures(data: &Arc<[u8]>, pages: &mut [Vec<Block>], options: &Options
 }
 
 /// The sizes of the pages, and how the pictures on them were turned. Pages
-/// smaller than a point have none.
-fn page_layouts(document: &Document, rotations: Vec<Vec<(usize, i32)>>) -> Vec<PageLayout> {
+/// smaller than a point have none. `sizes` has those of straightened pages.
+fn page_layouts(document: &Document, sizes: &[Option<Size>], rotations: Vec<Vec<(usize, i32)>>) -> Vec<PageLayout> {
     let layout = |(index, image_rotations): (usize, Vec<(usize, i32)>)| {
-        let [width, height] = document.page_size(index).ok()?;
+        let [width, height] = sizes.get(index).copied().flatten().or_else(|| document.page_size(index).ok())?;
         Some(PageLayout { index, width_pt: whole_points(width)?, height_pt: whole_points(height)?, image_rotations })
     };
     rotations.into_iter().enumerate().filter_map(layout).collect()
@@ -133,20 +163,35 @@ pub fn convert(data: Vec<u8>, options: &Options) -> Result<Parsed> {
         Ocr::Txt => false,
         Ocr::Ocr => true,
     };
-    if options.tier != Tier::Flash || is_scan {
-        return Err(Error::new(Code::InvalidRequest, "only text files with the tier flash can be converted so far"));
+    if options.tier != Tier::Flash {
+        return Err(Error::new(Code::InvalidRequest, "only the tier flash is there so far"));
     }
-    let mut pages = read_text(&data, &document, options)?;
-    attach_pictures(&data, &mut pages, options)?;
+    let (mut sizes, mut transforms) = (Vec::new(), Vec::new());
+    let mut pages = if is_scan {
+        let found = read_pictures(&data, document.page_count(), options)?;
+        let take = |(index, page): (usize, window::Found)| {
+            sizes.push(page.straightened.as_ref().map(|s| s.size));
+            transforms.extend(page.straightened.map(|s| (index, s.to_source)));
+            page.blocks
+        };
+        found.into_iter().enumerate().map(take).collect()
+    } else {
+        let mut pages = read_text(&data, &document, options)?;
+        attach_pictures(&data, &mut pages, options)?;
+        pages
+    };
     let rotations = pages.iter_mut().map(found::finish).collect();
+    let inline_images = window::take_inline_images(&mut pages);
     let languages = Guesser::default();
-    let pages = blocks::post::pages(pages.into_iter().enumerate().collect(), &|code| languages.guess(code));
+    let mut pages = blocks::post::pages(pages.into_iter().enumerate().collect(), &|code| languages.guess(code));
+    inline_images::link(&mut pages, &inline_images);
     Ok(Parsed {
         suffix: "pdf",
         properties,
         tier: options.tier,
-        source: TextSource::Txt,
-        layout: Some(page_layouts(&document, rotations)),
+        source: if is_scan { TextSource::Ocr } else { TextSource::Txt },
+        layout: Some(page_layouts(&document, &sizes, rotations)),
+        transforms,
         pages,
         is_full: true,
     })

@@ -162,8 +162,21 @@ pub struct Hints {
     pub glyphs: Vec<(usize, usize)>,
     /// The boxes of its lines by the structure that the PDF itself has.
     pub tagged_lines: Vec<BBox>,
+    /// The layout model says that its text runs from top to bottom.
+    pub is_vertical: bool,
+    pub inline_images: Option<Box<InlineImages>>,
     /// It comes from the structure that the PDF itself has.
     pub structure: Option<Box<Structure>>,
+}
+
+/// Small pictures that stand inside a text: a stamp, a button, a symbol.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InlineImages {
+    /// The text without spaces.
+    pub text: String,
+    /// How many characters of it stand before each picture.
+    pub offsets: Vec<usize>,
+    pub boxes: Vec<BBox>,
 }
 
 /// Where a block stands in the structure tree of a PDF.

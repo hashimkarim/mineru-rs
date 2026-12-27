@@ -150,12 +150,20 @@ fn as_map<S: Serializer>(pairs: &[(usize, i32)], serializer: S) -> Result<S::Ok,
     serializer.collect_map(pairs.iter().map(|(index, angle)| (index.to_string(), angle)))
 }
 
+fn transforms_as_map<S: Serializer>(pairs: &&[Transform], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_map(pairs.iter().map(|(index, matrix)| (index.to_string(), matrix)))
+}
+
 /// The nearest whole number of points; `None` for less than one.
 pub fn whole_points(length: f64) -> Option<i64> {
     let whole = length.floor();
     let whole = whole as i64 + i64::from(length - whole >= 0.5);
     (length.is_finite() && whole > 0).then_some(whole)
 }
+
+/// The page and the matrix, by rows, that takes shares of the straightened
+/// page to shares of the page in the file.
+pub type Transform = (usize, [[f64; 3]; 3]);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -183,6 +191,8 @@ pub struct Document {
     pub source: TextSource,
     /// `None` for formats without pages of a fixed size.
     pub layout: Option<Vec<PageLayout>>,
+    /// For the pages that were straightened.
+    pub transforms: Vec<Transform>,
     pub pages: Vec<Page>,
     /// Whether these are all pages of the file.
     pub is_full: bool,
@@ -217,6 +227,8 @@ impl Serialize for Document {
             mineru: Mineru,
             #[serde(skip_serializing_if = "Option::is_none")]
             docvortex_layout: Option<Layout<'a>>,
+            #[serde(skip_serializing_if = "<[_]>::is_empty", serialize_with = "transforms_as_map")]
+            mineru_source_transforms: &'a [Transform],
         }
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry(
@@ -230,6 +242,7 @@ impl Serialize for Document {
         let extensions = Extensions {
             mineru: Mineru { tier: self.tier, parse_mode: self.source },
             docvortex_layout: self.layout.as_deref().map(|pages| Layout { version: 1, pages }),
+            mineru_source_transforms: &self.transforms,
         };
         map.serialize_entry("extensions", &extensions)?;
         map.serialize_entry("pages", &self.pages)?;

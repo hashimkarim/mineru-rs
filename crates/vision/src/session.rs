@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ort::environment::Environment;
@@ -172,6 +173,33 @@ pub fn with_threads<T>(threads: usize, f: impl FnOnce() -> T) -> T {
     let out = f();
     MOST_THREADS.set(before);
     out
+}
+
+/// The most copies of a model that [`spread`] uses at a time.
+const COPIES: usize = 4;
+
+/// `[f(0), f(1), ..., f(n - 1)]`, for work that is mostly in models. It runs
+/// on several threads, but on so few that not too many copies of a model are
+/// loaded.
+pub fn spread<T: Send>(n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
+    let most = MOST_THREADS.get();
+    let next = AtomicUsize::new(0);
+    let work = |threads: &usize, _| {
+        with_threads(*threads, || {
+            let mut done = Vec::new();
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    return Ok(done);
+                }
+                done.push((i, f(i).inspect_err(|_| next.store(n, Ordering::Relaxed))?));
+            }
+        })
+    };
+    let parts: Result<Vec<Vec<(usize, T)>>> = cores::each(n.min(COPIES), 1, |threads| Ok(threads.min(most)), work);
+    let mut done: Vec<(usize, T)> = parts?.into_iter().flatten().collect();
+    done.sort_by_key(|(i, _)| *i);
+    Ok(done.into_iter().map(|(_, out)| out).collect())
 }
 
 /// Has to run before anything loads ONNX Runtime, while there is one thread:

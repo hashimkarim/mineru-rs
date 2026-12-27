@@ -45,8 +45,7 @@ impl From<Output> for Block {
             starts_paragraph: found.starts_paragraph,
             owner: found.owner,
             glyphs: found.glyphs,
-            tagged_lines: Vec::new(),
-            structure: None,
+            ..Default::default()
         };
         block
     }
