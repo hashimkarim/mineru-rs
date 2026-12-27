@@ -35,31 +35,18 @@ impl NativeFillBands {
     fn new(py: Python<'_>, boxes: Vec<Vec<Py<PyAny>>>) -> PyResult<Self> {
         let raw: Vec<[Py<PyAny>; 4]> = boxes
             .into_iter()
-            .map(|box_| {
-                box_.try_into()
-                    .map_err(|_| PyValueError::new_err("Expected four fill-band coordinates"))
-            })
+            .map(|box_| box_.try_into().map_err(|_| PyValueError::new_err("Expected four fill-band coordinates")))
             .collect::<PyResult<_>>()?;
         let plain = raw.iter().map(|box_| plain_bbox(py, box_)).collect();
         Ok(Self { raw, plain })
     }
 
     /// 每个查询保留边界、重叠去重和首个分组语义，特殊数值仍由 Rust 控制完整循环。
-    fn count(
-        &self,
-        py: Python<'_>,
-        rule: Vec<Py<PyAny>>,
-        em: &Bound<'_, PyAny>,
-    ) -> PyResult<usize> {
-        let rule: [Py<PyAny>; 4] = rule
-            .try_into()
-            .map_err(|_| PyValueError::new_err("Expected four rule coordinates"))?;
-        if let (Some(boxes), Some(bounds), Some(height)) =
-            (&self.plain, plain_bbox(py, &rule), number(em))
-        {
-            return Ok(py.detach(|| {
-                docvortex_core::table_candidates::repeated_fill_bands(boxes, bounds, height)
-            }));
+    fn count(&self, py: Python<'_>, rule: Vec<Py<PyAny>>, em: &Bound<'_, PyAny>) -> PyResult<usize> {
+        let rule: [Py<PyAny>; 4] =
+            rule.try_into().map_err(|_| PyValueError::new_err("Expected four rule coordinates"))?;
+        if let (Some(boxes), Some(bounds), Some(height)) = (&self.plain, plain_bbox(py, &rule), number(em)) {
+            return Ok(py.detach(|| docvortex_core::table_candidates::repeated_fill_bands(boxes, bounds, height)));
         }
         count_generic(py, &self.raw, &rule, em)
     }
@@ -85,26 +72,23 @@ fn count_generic(
     let le = operators.getattr("le")?;
     let gt = operators.getattr("gt")?;
     let ge = operators.getattr("ge")?;
-    let axis_overlap =
-        |a: &[Py<PyAny>; 4], b: &[Py<PyAny>; 4], axis: usize| -> PyResult<Bound<'_, PyAny>> {
-            maximum.call1((
-                0.0,
-                sub.call1((
-                    minimum.call1((a[axis + 2].bind(py), b[axis + 2].bind(py)))?,
-                    maximum.call1((a[axis].bind(py), b[axis].bind(py)))?,
-                ))?,
-            ))
-        };
+    let axis_overlap = |a: &[Py<PyAny>; 4], b: &[Py<PyAny>; 4], axis: usize| -> PyResult<Bound<'_, PyAny>> {
+        maximum.call1((
+            0.0,
+            sub.call1((
+                minimum.call1((a[axis + 2].bind(py), b[axis + 2].bind(py)))?,
+                maximum.call1((a[axis].bind(py), b[axis].bind(py)))?,
+            ))?,
+        ))
+    };
     let area = |box_: &[Py<PyAny>; 4]| -> PyResult<Bound<'_, PyAny>> {
         mul.call1((
             maximum.call1((0.0, sub.call1((box_[2].bind(py), box_[0].bind(py)))?))?,
             maximum.call1((0.0, sub.call1((box_[3].bind(py), box_[1].bind(py)))?))?,
         ))
     };
-    let minimum_width = maximum.call1((
-        mul.call1((8.0, em))?,
-        mul.call1((0.3, sub.call1((rule[2].bind(py), rule[0].bind(py)))?))?,
-    ))?;
+    let minimum_width =
+        maximum.call1((mul.call1((8.0, em))?, mul.call1((0.3, sub.call1((rule[2].bind(py), rule[0].bind(py)))?))?))?;
     let mut candidates: Vec<usize> = Vec::new();
     for (index, box_) in boxes.iter().enumerate() {
         let width = sub.call1((box_[2].bind(py), box_[0].bind(py)))?;
@@ -116,9 +100,7 @@ fn count_generic(
             continue;
         }
         let center = div.call1((add.call1((box_[1].bind(py), box_[3].bind(py)))?, 2.0))?;
-        if lt.call1((&center, rule[1].bind(py)))?.is_truthy()?
-            || gt.call1((&center, rule[3].bind(py)))?.is_truthy()?
-        {
+        if lt.call1((&center, rule[1].bind(py)))?.is_truthy()? || gt.call1((&center, rule[3].bind(py)))?.is_truthy()? {
             continue;
         }
         let shorter = minimum.call1((&width, sub.call1((rule[2].bind(py), rule[0].bind(py)))?))?;
@@ -135,10 +117,8 @@ fn count_generic(
             let other = &boxes[prior];
             let smaller = minimum.call1((area(box_)?, area(other)?))?;
             if gt.call1((&smaller, 0))?.is_truthy()? {
-                let ratio = div.call1((
-                    mul.call1((axis_overlap(box_, other, 0)?, axis_overlap(box_, other, 1)?))?,
-                    smaller,
-                ))?;
+                let ratio =
+                    div.call1((mul.call1((axis_overlap(box_, other, 0)?, axis_overlap(box_, other, 1)?))?, smaller))?;
                 if ge.call1((ratio, 0.9))?.is_truthy()? {
                     duplicate = true;
                     break;
@@ -157,16 +137,10 @@ fn count_generic(
         for (first, count) in &mut groups {
             let initial = &boxes[*first];
             if le
-                .call1((
-                    absolute.call1((sub.call1((box_[0].bind(py), initial[0].bind(py)))?,))?,
-                    &tolerance,
-                ))?
+                .call1((absolute.call1((sub.call1((box_[0].bind(py), initial[0].bind(py)))?,))?, &tolerance))?
                 .is_truthy()?
                 && le
-                    .call1((
-                        absolute.call1((sub.call1((box_[2].bind(py), initial[2].bind(py)))?,))?,
-                        &tolerance,
-                    ))?
+                    .call1((absolute.call1((sub.call1((box_[2].bind(py), initial[2].bind(py)))?,))?, &tolerance))?
                     .is_truthy()?
                 && le
                     .call1((
@@ -192,9 +166,6 @@ fn count_generic(
 
 /// 在当前构建边界准备完整原生快照，任何合法数值都不再退回 Python 计数。
 #[pyfunction]
-pub(super) fn prepare_fill_bands(
-    py: Python<'_>,
-    boxes: Vec<Vec<Py<PyAny>>>,
-) -> PyResult<NativeFillBands> {
+pub(super) fn prepare_fill_bands(py: Python<'_>, boxes: Vec<Vec<Py<PyAny>>>) -> PyResult<NativeFillBands> {
     NativeFillBands::new(py, boxes)
 }

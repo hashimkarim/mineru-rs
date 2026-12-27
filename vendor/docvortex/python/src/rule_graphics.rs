@@ -14,11 +14,7 @@ pub(super) fn overlap_member_groups(
         if let Some(member_boxes) = finite_float_boxes(members)? {
             if let Some(region_boxes) = finite_float_boxes(regions)? {
                 return Ok(py.detach(|| {
-                    docvortex_core::rule_graphics::overlap_member_groups(
-                        &member_boxes,
-                        &region_boxes,
-                        threshold,
-                    )
+                    docvortex_core::rule_graphics::overlap_member_groups(&member_boxes, &region_boxes, threshold)
                 }));
             }
         }
@@ -26,15 +22,10 @@ pub(super) fn overlap_member_groups(
     // 特殊序列仍走原始下标和二次提取流程，保留自定义数值、迭代器及异常的语义。
     let member_objects = super::tables::object_boxes(members)?;
     let region_objects = super::tables::object_boxes(regions)?;
-    if ordinary_table_boxes(py, &member_objects)
-        && ordinary_table_boxes(py, &region_objects)
-        && threshold.is_finite()
-    {
+    if ordinary_table_boxes(py, &member_objects) && ordinary_table_boxes(py, &region_objects) && threshold.is_finite() {
         let members = members.extract::<Vec<[f64; 4]>>()?;
         let regions = regions.extract::<Vec<[f64; 4]>>()?;
-        return Ok(py.detach(|| {
-            docvortex_core::rule_graphics::overlap_member_groups(&members, &regions, threshold)
-        }));
+        return Ok(py.detach(|| docvortex_core::rule_graphics::overlap_member_groups(&members, &regions, threshold)));
     }
     let operators = py.import("operator")?;
     let builtins = py.import("builtins")?;
@@ -59,10 +50,7 @@ pub(super) fn overlap_member_groups(
                         maximum.call1((bbox[axis].bind(py), region[axis].bind(py)))?,
                     ))?,
                 ))?);
-                areas.push(maximum.call1((
-                    0.0,
-                    sub.call1((bbox[axis + 2].bind(py), bbox[axis].bind(py)))?,
-                ))?);
+                areas.push(maximum.call1((0.0, sub.call1((bbox[axis + 2].bind(py), bbox[axis].bind(py)))?))?);
             }
             let area = multiply.call1((&areas[0], &areas[1]))?;
             let ratio = if greater.call1((&area, 0))?.is_truthy()? {
@@ -87,9 +75,7 @@ fn finite_float_boxes(values: &Bound<'_, PyAny>) -> PyResult<Option<Vec<[f64; 4]
     let mut boxes = Vec::with_capacity(values.len()?);
     for row in values.try_iter()? {
         let row = row?;
-        if !(row.is_exact_instance_of::<PyList>() || row.is_exact_instance_of::<PyTuple>())
-            || row.len()? != 4
-        {
+        if !(row.is_exact_instance_of::<PyList>() || row.is_exact_instance_of::<PyTuple>()) || row.len()? != 4 {
             return Ok(None);
         }
         let mut bbox = [0.0; 4];
@@ -112,13 +98,8 @@ fn finite_float_boxes(values: &Bound<'_, PyAny>) -> PyResult<Option<Vec<[f64; 4]
 /// 普通有限浮点继续使用无 GIL 批量内核，其他合法数值交由原生通用算术保持精度。
 fn ordinary_table_boxes(py: Python<'_>, boxes: &[Vec<Py<PyAny>>]) -> bool {
     boxes.iter().flatten().all(|value| {
-        value
-            .bind(py)
-            .is_exact_instance_of::<pyo3::types::PyFloat>()
-            && value
-                .bind(py)
-                .extract::<f64>()
-                .is_ok_and(|value| value.is_finite() && value.abs() <= 2f64.powi(50))
+        value.bind(py).is_exact_instance_of::<pyo3::types::PyFloat>()
+            && value.bind(py).extract::<f64>().is_ok_and(|value| value.is_finite() && value.abs() <= 2f64.powi(50))
     })
 }
 
@@ -148,14 +129,7 @@ pub(super) fn code_rule_windows(
         return None;
     }
     Some(py.detach(|| {
-        docvortex_core::rule_graphics::code_rule_windows(
-            &horizontal,
-            &vertical,
-            &lines,
-            &excluded,
-            em,
-            page_height,
-        )
+        docvortex_core::rule_graphics::code_rule_windows(&horizontal, &vertical, &lines, &excluded, em, page_height)
     }))
 }
 
@@ -173,27 +147,18 @@ pub(super) fn detached_formula_component(
             "formula boxes and operator flags must have equal lengths",
         ));
     }
-    Ok(py.detach(|| {
-        docvortex_core::rule_text::detached_formula_component(&boxes, &operators, em, &available)
-    }))
+    Ok(py.detach(|| docvortex_core::rule_text::detached_formula_component(&boxes, &operators, em, &available)))
 }
 
 /// 一次传入本页所有未缓存复合路径，纯数值计算可释放 GIL。
 #[pyfunction]
-pub(super) fn compound_baselines(
-    py: Python<'_>,
-    groups: Vec<Vec<[f64; 4]>>,
-    em: f64,
-) -> Vec<(bool, bool)> {
+pub(super) fn compound_baselines(py: Python<'_>, groups: Vec<Vec<[f64; 4]>>, em: f64) -> Vec<(bool, bool)> {
     py.detach(|| docvortex_core::rule_graphics::compound_baselines(&groups, em))
 }
 
 /// 只借用不可变内容字节，返回原始操作数区间而不创建无关 PDF 对象。
 #[pyfunction]
-pub(super) fn form_state_events(
-    py: Python<'_>,
-    data: Vec<u8>,
-) -> Option<Vec<docvortex_core::form_events::FormEvent>> {
+pub(super) fn form_state_events(py: Python<'_>, data: Vec<u8>) -> Option<Vec<docvortex_core::form_events::FormEvent>> {
     py.detach(|| docvortex_core::form_events::form_state_events(&data))
 }
 
@@ -218,10 +183,7 @@ pub(super) fn numeric_noise_candidates(
 
 /// 原始数值和几何一次传入，返回通过规则的刻度源索引与实际中位字号。
 #[pyfunction]
-pub(super) fn raster_axis_groups(
-    py: Python<'_>,
-    lines: Vec<([f64; 4], f64, f64)>,
-) -> Vec<(bool, Vec<usize>, f64)> {
+pub(super) fn raster_axis_groups(py: Python<'_>, lines: Vec<([f64; 4], f64, f64)>) -> Vec<(bool, Vec<usize>, f64)> {
     py.detach(|| docvortex_core::rule_graphics::raster_axis_groups(&lines))
 }
 
@@ -249,11 +211,7 @@ pub(super) fn short_tail_destinations(
 
 /// 路径几何一次分组；图体最终成员与文本过滤仍由原有阶段独立计算。
 #[pyfunction]
-pub(super) fn isolated_path_groups(
-    py: Python<'_>,
-    boxes: Vec<[f64; 4]>,
-    em: f64,
-) -> Option<Vec<Vec<usize>>> {
+pub(super) fn isolated_path_groups(py: Python<'_>, boxes: Vec<[f64; 4]>, em: f64) -> Option<Vec<Vec<usize>>> {
     py.detach(|| docvortex_core::rule_graphics::isolated_path_groups(&boxes, em))
 }
 
@@ -275,11 +233,9 @@ pub(super) fn fragment_row_groups(
     mean: &Bound<'_, PyAny>,
 ) -> PyResult<Option<Vec<Vec<usize>>>> {
     if !tolerance.is_finite()
-        || items.iter().any(|item| {
-            !item.0.is_finite()
-                || !item.1.is_finite()
-                || item.0.abs().max(item.1.abs()) > 2f64.powi(50)
-        })
+        || items
+            .iter()
+            .any(|item| !item.0.is_finite() || !item.1.is_finite() || item.0.abs().max(item.1.abs()) > 2f64.powi(50))
     {
         return Ok(None);
     }
@@ -318,33 +274,20 @@ pub(super) fn prose_rule_conflicts(
         .chain(line_objects.iter().map(|line| &line.0))
         .collect();
     if all_boxes.iter().any(|bbox| bbox.len() < 4) {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "table rule boxes need four coordinates",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("table rule boxes need four coordinates"));
     }
     let ordinary = |value: &Py<PyAny>| {
-        value
-            .bind(py)
-            .is_exact_instance_of::<pyo3::types::PyFloat>()
-            && value
-                .bind(py)
-                .extract::<f64>()
-                .is_ok_and(|value| value.is_finite() && value.abs() <= 2f64.powi(50))
+        value.bind(py).is_exact_instance_of::<pyo3::types::PyFloat>()
+            && value.bind(py).extract::<f64>().is_ok_and(|value| value.is_finite() && value.abs() <= 2f64.powi(50))
     };
-    if all_boxes
-        .iter()
-        .all(|bbox| bbox.len() == 4 && bbox.iter().all(ordinary))
-        && draft_objects
-            .iter()
-            .all(|draft| [&draft.0, &draft.1, &draft.2].into_iter().all(ordinary))
+    if all_boxes.iter().all(|bbox| bbox.len() == 4 && bbox.iter().all(ordinary))
+        && draft_objects.iter().all(|draft| [&draft.0, &draft.1, &draft.2].into_iter().all(ordinary))
     {
         let drafts = drafts.extract::<Vec<docvortex_core::rule_text::ProseRuleDraft>>()?;
         let grids = grids.extract::<Vec<[f64; 4]>>()?;
         let rules = rules.extract::<Vec<([f64; 4], bool)>>()?;
         let lines = lines.extract::<Vec<docvortex_core::rule_text::ProseRuleLine>>()?;
-        return Ok(py.detach(|| {
-            docvortex_core::rule_text::prose_rule_conflicts(&drafts, &grids, &rules, &lines)
-        }));
+        return Ok(py.detach(|| docvortex_core::rule_text::prose_rule_conflicts(&drafts, &grids, &rules, &lines)));
     }
     // 特殊尺度和整数坐标在 Rust 循环内使用宿主数值运算，避免先缩窄为 f64 改写候选边界。
     let operators = py.import("operator")?;
@@ -362,11 +305,7 @@ pub(super) fn prose_rule_conflicts(
         };
     }
     let center = |bbox: &[Py<PyAny>], axis: usize| -> PyResult<Bound<'_, PyAny>> {
-        Ok(calculate!(
-            "truediv",
-            calculate!("add", bbox[axis].bind(py), bbox[axis + 2].bind(py)),
-            2.0
-        ))
+        Ok(calculate!("truediv", calculate!("add", bbox[axis].bind(py), bbox[axis + 2].bind(py)), 2.0))
     };
     let axis_overlap = |first: &[Py<PyAny>], second: &[Py<PyAny>]| -> PyResult<f64> {
         let overlap = maximum.call1((
@@ -401,16 +340,8 @@ pub(super) fn prose_rule_conflicts(
                     calculate!("sub", core[1].bind(py), first.bind(py)),
                     calculate!("mul", 5, em.bind(py))
                 )
-                || !compare!(
-                    "le",
-                    calculate!("sub", core[1].bind(py), em.bind(py)),
-                    last.bind(py)
-                )
-                || !compare!(
-                    "le",
-                    last.bind(py),
-                    calculate!("add", core[3].bind(py), em.bind(py))
-                )
+                || !compare!("le", calculate!("sub", core[1].bind(py), em.bind(py)), last.bind(py))
+                || !compare!("le", last.bind(py), calculate!("add", core[3].bind(py), em.bind(py)))
                 || axis_overlap(boundary, core)? < 0.9
             {
                 continue;
@@ -421,23 +352,19 @@ pub(super) fn prose_rule_conflicts(
                     continue;
                 }
                 let x = center(bbox, 0)?;
-                if compare!(
-                    "le",
-                    calculate!("sub", core[0].bind(py), calculate!("mul", 0.5, em.bind(py))),
-                    &x
-                ) && compare!(
-                    "le",
-                    &x,
-                    calculate!("add", core[2].bind(py), calculate!("mul", 0.5, em.bind(py)))
-                ) && compare!(
-                    "le",
-                    bbox[1].bind(py),
-                    calculate!("add", core[1].bind(py), calculate!("mul", 0.5, em.bind(py)))
-                ) && compare!(
-                    "ge",
-                    bbox[3].bind(py),
-                    calculate!("sub", core[3].bind(py), calculate!("mul", 0.5, em.bind(py)))
-                ) {
+                if compare!("le", calculate!("sub", core[0].bind(py), calculate!("mul", 0.5, em.bind(py))), &x)
+                    && compare!("le", &x, calculate!("add", core[2].bind(py), calculate!("mul", 0.5, em.bind(py))))
+                    && compare!(
+                        "le",
+                        bbox[1].bind(py),
+                        calculate!("add", core[1].bind(py), calculate!("mul", 0.5, em.bind(py)))
+                    )
+                    && compare!(
+                        "ge",
+                        bbox[3].bind(py),
+                        calculate!("sub", core[3].bind(py), calculate!("mul", 0.5, em.bind(py)))
+                    )
+                {
                     verticals.append(x)?;
                 }
             }
@@ -445,11 +372,7 @@ pub(super) fn prose_rule_conflicts(
             let mut tracks: Vec<Py<PyAny>> = Vec::new();
             for x in verticals.iter() {
                 let separated = if let Some(previous) = tracks.last() {
-                    compare!(
-                        "gt",
-                        calculate!("sub", &x, previous.bind(py)),
-                        calculate!("mul", 0.3, em.bind(py))
-                    )
+                    compare!("gt", calculate!("sub", &x, previous.bind(py)), calculate!("mul", 0.3, em.bind(py)))
                 } else {
                     true
                 };
@@ -465,11 +388,8 @@ pub(super) fn prose_rule_conflicts(
                 let mut found = false;
                 for (bbox, vertical) in &rule_objects {
                     if !vertical && axis_overlap(bbox, core)? >= 0.9 {
-                        let gap = operators.getattr("abs")?.call1((calculate!(
-                            "sub",
-                            center(bbox, 1)?,
-                            y.bind(py)
-                        ),))?;
+                        let gap =
+                            operators.getattr("abs")?.call1((calculate!("sub", center(bbox, 1)?, y.bind(py)),))?;
                         if compare!("le", gap, calculate!("mul", 0.5, em.bind(py))) {
                             found = true;
                             break;
@@ -490,11 +410,8 @@ pub(super) fn prose_rule_conflicts(
                     continue;
                 }
                 let y = center(bbox, 1)?;
-                if compare!(
-                    "lt",
-                    calculate!("add", first.bind(py), calculate!("mul", 0.5, em.bind(py))),
-                    &y
-                ) && compare!("lt", &y, calculate!("sub", core[1].bind(py), em.bind(py)))
+                if compare!("lt", calculate!("add", first.bind(py), calculate!("mul", 0.5, em.bind(py))), &y)
+                    && compare!("lt", &y, calculate!("sub", core[1].bind(py), em.bind(py)))
                     && compare!(
                         "ge",
                         calculate!("sub", bbox[2].bind(py), bbox[0].bind(py)),
@@ -509,11 +426,7 @@ pub(super) fn prose_rule_conflicts(
             let mut rows: Vec<Py<PyAny>> = Vec::new();
             for y in centers.iter() {
                 let separated = if let Some(previous) = rows.last() {
-                    compare!(
-                        "gt",
-                        calculate!("sub", &y, previous.bind(py)),
-                        calculate!("mul", 0.6, em.bind(py))
-                    )
+                    compare!("gt", calculate!("sub", &y, previous.bind(py)), calculate!("mul", 0.6, em.bind(py)))
                 } else {
                     true
                 };
@@ -551,15 +464,10 @@ pub(super) fn year_header_groups(
 ) -> PyResult<Vec<Vec<usize>>> {
     let line_objects = super::tables::object_boxes(lines)?;
     let rule_objects = super::tables::object_boxes(rules)?;
-    if ordinary_table_boxes(py, &line_objects)
-        && ordinary_table_boxes(py, &rule_objects)
-        && em.is_finite()
-    {
+    if ordinary_table_boxes(py, &line_objects) && ordinary_table_boxes(py, &rule_objects) && em.is_finite() {
         let lines = lines.extract::<Vec<[f64; 4]>>()?;
         let rules = rules.extract::<Vec<[f64; 4]>>()?;
-        return Ok(
-            py.detach(|| docvortex_core::rule_graphics::year_header_groups(&lines, &rules, em))
-        );
+        return Ok(py.detach(|| docvortex_core::rule_graphics::year_header_groups(&lines, &rules, em)));
     }
     let operators = py.import("operator")?;
     let add = operators.getattr("add")?;
@@ -569,12 +477,8 @@ pub(super) fn year_header_groups(
     for rule in rule_objects {
         let mut selected = Vec::new();
         for (index, bbox) in line_objects.iter().enumerate() {
-            if !le
-                .call1((sub.call1((rule[0].bind(py), 0.3 * em))?, bbox[0].bind(py)))?
-                .is_truthy()?
-                || !le
-                    .call1((bbox[2].bind(py), add.call1((rule[2].bind(py), 0.3 * em))?))?
-                    .is_truthy()?
+            if !le.call1((sub.call1((rule[0].bind(py), 0.3 * em))?, bbox[0].bind(py)))?.is_truthy()?
+                || !le.call1((bbox[2].bind(py), add.call1((rule[2].bind(py), 0.3 * em))?))?.is_truthy()?
             {
                 continue;
             }

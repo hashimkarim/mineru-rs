@@ -48,11 +48,7 @@ pub(super) fn glyph_bold_indices_owned(
                         return Ok(None);
                     }
                     for name in ["name", "flags", "weight"] {
-                        if font
-                            .cast::<PyDict>()?
-                            .get_item(name)?
-                            .is_some_and(|value| !plain_field(&value))
-                        {
+                        if font.cast::<PyDict>()?.get_item(name)?.is_some_and(|value| !plain_field(&value)) {
                             return Ok(None);
                         }
                     }

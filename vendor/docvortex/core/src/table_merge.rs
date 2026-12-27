@@ -55,8 +55,7 @@ fn area(b: Box4) -> f64 {
 
 /// 保持较小框面积作为分母，退化框返回零。
 fn overlap(a: Box4, b: Box4) -> f64 {
-    let intersection =
-        (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+    let intersection = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0) * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
     let denominator = ((a[2] - a[0]) * (a[3] - a[1])).min((b[2] - b[0]) * (b[3] - b[1]));
     if denominator > 0.0 {
         intersection / denominator
@@ -70,12 +69,7 @@ fn inverse(b: Box4, size: Size, angle: i32) -> Box4 {
     match angle {
         270 => [b[1], size[1] - b[2], b[3], size[1] - b[0]],
         90 => [size[0] - b[3], b[0], size[0] - b[1], b[2]],
-        180 => [
-            size[0] - b[2],
-            size[1] - b[3],
-            size[0] - b[0],
-            size[1] - b[1],
-        ],
+        180 => [size[0] - b[2], size[1] - b[3], size[0] - b[0], size[1] - b[1]],
         _ => b,
     }
 }
@@ -89,20 +83,12 @@ pub struct Members {
 impl Members {
     /// 普通已构造候选没有共享基底，后续可精确转换到首个网格基底。
     pub fn plain(added: Ids) -> Self {
-        Self {
-            base: Arc::new(Ids::default()),
-            added,
-            removed: Ids::default(),
-        }
+        Self { base: Arc::new(Ids::default()), added, removed: Ids::default() }
     }
     /// 未扩展核心共享不可变成员，不在每个候选上复制完整集合。
     pub fn new(base: Arc<Ids>, excluded: Ids) -> Self {
         let removed = excluded.into_iter().filter(|v| base.contains(v)).collect();
-        Self {
-            base,
-            added: Ids::default(),
-            removed,
-        }
+        Self { base, added: Ids::default(), removed }
     }
     /// 查询当前可见成员，包括共享基底上的删改差集。
     fn contains(&self, value: &i64) -> bool {
@@ -110,11 +96,7 @@ impl Members {
     }
     /// 仅在跨基底合并或最终输出时枚举实际成员。
     pub fn values(&self) -> impl Iterator<Item = i64> + '_ {
-        self.base
-            .iter()
-            .filter(|v| !self.removed.contains(v))
-            .chain(&self.added)
-            .copied()
+        self.base.iter().filter(|v| !self.removed.contains(v)).chain(&self.added).copied()
     }
     /// 网格扩展先并入基底，再排除注释，和共享 Python 集合的构造顺序相同。
     fn expand(&mut self, base: Arc<Ids>, excluded: &Ids) {
@@ -184,30 +166,15 @@ pub struct GridContext {
 }
 impl GridContext {
     /// 页面只准备一次网格及片段中心数据；拒绝特殊数值而不改变候选覆盖。
-    pub fn new(
-        grids: Vec<Box4>,
-        rows: Vec<Row>,
-        size: Size,
-        angle: i32,
-        height: f64,
-    ) -> Option<Self> {
+    pub fn new(grids: Vec<Box4>, rows: Vec<Row>, size: Size, angle: i32, height: f64) -> Option<Self> {
         if grids.iter().any(|b| !valid(b))
-            || rows
-                .iter()
-                .any(|r| !r.0.is_finite() || r.1.iter().any(|(_, b)| !valid(b)))
+            || rows.iter().any(|r| !r.0.is_finite() || r.1.iter().any(|(_, b)| !valid(b)))
             || size.iter().any(|v| !v.is_finite() || v.abs() > 1e100)
             || !height.is_finite()
         {
             return None;
         }
-        Some(Self {
-            grids,
-            rows,
-            size,
-            angle,
-            tolerance: 2.0_f64.max(height),
-            cache: HashMap::new(),
-        })
+        Some(Self { grids, rows, size, angle, tolerance: 2.0_f64.max(height), cache: HashMap::new() })
     }
     /// 扩展后才参与候选合并；首见并列网格及页面旋转往返均保持原顺序。
     pub fn expand(&mut self, candidate: &mut Candidate) {
@@ -218,22 +185,13 @@ impl GridContext {
         let mut selected = None;
         for grid in &self.grids {
             let shorter = (core[2] - core[0]).min(grid[2] - grid[0]);
-            let share = if shorter > 0.0 {
-                (core[2].min(grid[2]) - core[0].max(grid[0])).max(0.0) / shorter
-            } else {
-                0.0
-            };
-            if share < 0.9
-                || core[3] < grid[1] - self.tolerance
-                || core[1] > grid[3] + self.tolerance
-            {
+            let share =
+                if shorter > 0.0 { (core[2].min(grid[2]) - core[0].max(grid[0])).max(0.0) / shorter } else { 0.0 };
+            if share < 0.9 || core[3] < grid[1] - self.tolerance || core[1] > grid[3] + self.tolerance {
                 continue;
             }
             let score = (core[3].min(grid[3]) - core[1].max(grid[1]), area(*grid));
-            if selected
-                .as_ref()
-                .is_none_or(|(previous, _)| score > *previous)
-            {
+            if selected.as_ref().is_none_or(|(previous, _)| score > *previous) {
                 selected = Some((score, *grid));
             }
         }
@@ -254,8 +212,7 @@ impl GridContext {
                 for (id, b) in fragments {
                     let x = (b[0] + b[2]) / 2.0;
                     let y = (b[1] + b[3]) / 2.0;
-                    if expanded[0] <= x && x <= expanded[2] && expanded[1] <= y && y <= expanded[3]
-                    {
+                    if expanded[0] <= x && x <= expanded[2] && expanded[1] <= y && y <= expanded[3] {
                         ids.insert(*id);
                     }
                 }
@@ -267,11 +224,7 @@ impl GridContext {
             }
             members
         });
-        let excluded = candidate
-            .annotations
-            .iter()
-            .flat_map(|a| a.members.iter().copied())
-            .collect();
+        let excluded = candidate.annotations.iter().flat_map(|a| a.members.iter().copied()).collect();
         candidate.members.expand(members, &excluded);
     }
 }
@@ -279,11 +232,7 @@ impl GridContext {
 /// 动态合并注释；表体优先，行框保留首次插入顺序，再计算注释并集。
 fn merge_annotations(target: &mut Candidate, annotations: Vec<Annotation>) {
     for annotation in annotations {
-        if let Some(existing) = target
-            .annotations
-            .iter_mut()
-            .find(|a| a.kind == annotation.kind)
-        {
+        if let Some(existing) = target.annotations.iter_mut().find(|a| a.kind == annotation.kind) {
             existing.bbox = union(existing.bbox, annotation.bbox);
             existing.members.extend(annotation.members);
             for (id, bbox) in annotation.rows {
@@ -299,15 +248,9 @@ fn merge_annotations(target: &mut Candidate, annotations: Vec<Annotation>) {
     }
     for annotation in &mut target.annotations {
         annotation.members.retain(|id| !target.members.contains(id));
-        annotation
-            .rows
-            .retain(|(id, _)| annotation.members.contains(id));
+        annotation.rows.retain(|(id, _)| annotation.members.contains(id));
         if let Some((_, first)) = annotation.rows.first() {
-            annotation.bbox = annotation
-                .rows
-                .iter()
-                .skip(1)
-                .fold(*first, |b, (_, next)| union(b, *next));
+            annotation.bbox = annotation.rows.iter().skip(1).fold(*first, |b, (_, next)| union(b, *next));
         }
     }
     target.annotations.retain(|a| !a.members.is_empty());
@@ -320,10 +263,8 @@ pub struct Merger {
 impl Merger {
     /// 调用方按分数稳定降序追加；始终与已经合并更新后的首个目标比较。
     pub fn push(&mut self, candidate: Candidate) {
-        let Some(target) = self
-            .candidates
-            .iter_mut()
-            .find(|c| c.angle == candidate.angle && overlap(candidate.bbox, c.bbox) >= 0.2)
+        let Some(target) =
+            self.candidates.iter_mut().find(|c| c.angle == candidate.angle && overlap(candidate.bbox, c.bbox) >= 0.2)
         else {
             self.candidates.push(candidate);
             return;
@@ -343,11 +284,7 @@ impl Merger {
     }
     /// 只在最终边界稳定按页面位置排序，不在中间阶段重排目标。
     pub fn finish(mut self) -> Vec<Candidate> {
-        self.candidates.sort_by(|a, b| {
-            (a.bbox[1], a.bbox[0])
-                .partial_cmp(&(b.bbox[1], b.bbox[0]))
-                .unwrap()
-        });
+        self.candidates.sort_by(|a, b| (a.bbox[1], a.bbox[0]).partial_cmp(&(b.bbox[1], b.bbox[0])).unwrap());
         self.candidates
     }
 }

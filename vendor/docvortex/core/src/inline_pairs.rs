@@ -27,11 +27,7 @@ fn candidate(a: &Record, b: &Record) -> Option<(f64, bool, bool)> {
     let legacy_b = 0.1_f64.max(b.1);
     let ratio = legacy_a / legacy_b;
     let canonical = a.4 && !(0.35..=0.8).contains(&ratio) && (0.35..=0.8).contains(&(a.2 / b.2));
-    let (small, base) = if canonical {
-        (a.2, b.2)
-    } else {
-        (legacy_a, legacy_b)
-    };
+    let (small, base) = if canonical { (a.2, b.2) } else { (legacy_a, legacy_b) };
     if !(0.35..=0.8).contains(&(small / base)) || (a.3 > 8 && a.0[2] - a.0[0] > 3.0 * base) {
         return None;
     }
@@ -47,10 +43,7 @@ fn candidate(a: &Record, b: &Record) -> Option<(f64, bool, bool)> {
     }
     let mut best: Option<(f64, bool, f64)> = None;
     for (prefix, gap) in [(true, b.0[0] - a.0[2]), (false, a.0[0] - b.0[2])] {
-        if gap >= -0.35 * base
-            && gap <= 1.5_f64.max(0.35 * base)
-            && best.is_none_or(|old| gap.abs() < old.0)
-        {
+        if gap >= -0.35 * base && gap <= 1.5_f64.max(0.35 * base) && best.is_none_or(|old| gap.abs() < old.0) {
             best = Some((gap.abs(), prefix, gap));
         }
     }
@@ -59,11 +52,7 @@ fn candidate(a: &Record, b: &Record) -> Option<(f64, bool, bool)> {
     if outside < 0.5_f64.max(0.08 * base) && gap.abs() > 1.0_f64.max(0.1 * base) {
         return None;
     }
-    Some((
-        gap.abs() + (1.0 - overlap_ratio) * base,
-        prefix,
-        outside_pair,
-    ))
+    Some((gap.abs() + (1.0 - overlap_ratio) * base, prefix, outside_pair))
 }
 
 /// 每页建立边缘索引，严格按小行和主体原索引裁决相同度量，存储规模为线性。
@@ -103,10 +92,9 @@ pub fn matches(records: Vec<Record>) -> Option<Vec<(usize, usize, bool, bool)>> 
         let padding = 0.35 * scales[a.6];
         let gap = 1.5_f64.max(padding);
         let mut bases = Vec::new();
-        for (values, low, high) in [
-            (&left[a.6], a.0[2] - padding, a.0[2] + gap),
-            (&right[a.6], a.0[0] - gap, a.0[0] + padding),
-        ] {
+        for (values, low, high) in
+            [(&left[a.6], a.0[2] - padding, a.0[2] + gap), (&right[a.6], a.0[0] - gap, a.0[0] + padding)]
+        {
             let start = values.partition_point(|v| v.0 < low);
             let end = values.partition_point(|v| v.0 <= high);
             bases.extend(values[start..end].iter().map(|v| v.1));
@@ -134,8 +122,7 @@ pub fn matches(records: Vec<Record>) -> Option<Vec<(usize, usize, bool, bool)>> 
             .enumerate()
             .filter_map(|(i, best)| {
                 let (_, base, prefix, outside) = (*best)?;
-                (best_small[base][usize::from(!prefix)].map(|x| x.1) == Some(i))
-                    .then_some((i, base, prefix, outside))
+                (best_small[base][usize::from(!prefix)].map(|x| x.1) == Some(i)).then_some((i, base, prefix, outside))
             })
             .collect(),
     )

@@ -35,11 +35,9 @@ impl NativeClassificationSnapshot {
         ] {
             output.set_item(name, value)?;
         }
-        for (field, position) in [
-            ("font_name_counts", 0),
-            ("font_non_generated_char_counts", 1),
-            ("font_non_generated_cjk_char_counts", 2),
-        ] {
+        for (field, position) in
+            [("font_name_counts", 0), ("font_non_generated_char_counts", 1), ("font_non_generated_cjk_char_counts", 2)]
+        {
             let values = PyDict::new(py);
             // 各统计字典按各自首次满足条件的字符排序，不能共用字体首次出现顺序。
             let mut indices: Vec<_> = (0..self.names.len()).collect();
@@ -51,11 +49,7 @@ impl NativeClassificationSnapshot {
                 if name.is_empty() || count == 0 {
                     continue;
                 }
-                let previous = values
-                    .get_item(name)?
-                    .map(|v| v.extract::<usize>())
-                    .transpose()?
-                    .unwrap_or(0);
+                let previous = values.get_item(name)?.map(|v| v.extract::<usize>()).transpose()?.unwrap_or(0);
                 values.set_item(name, previous + count)?;
             }
             output.set_item(field, values)?;
@@ -80,13 +74,11 @@ pub fn read_pdfium_classification(
     normalize_font: &Bound<'_, PyAny>,
 ) -> PyResult<NativeClassificationSnapshot> {
     let (records, fonts) =
-        unsafe { docvortex_pdfium::classification::read(addresses, handle, count) }.map_err(
-            |error| match error {
-                ReadError::InvalidInput(message) => PyValueError::new_err(message),
-                ReadError::Pdfium(message) => super::pdfium::PdfiumReadError::new_err(message),
-                ReadError::Allocation(message) => PyMemoryError::new_err(message),
-            },
-        )?;
+        unsafe { docvortex_pdfium::classification::read(addresses, handle, count) }.map_err(|error| match error {
+            ReadError::InvalidInput(message) => PyValueError::new_err(message),
+            ReadError::Pdfium(message) => super::pdfium::PdfiumReadError::new_err(message),
+            ReadError::Allocation(message) => PyMemoryError::new_err(message),
+        })?;
     let names = fonts
         .iter()
         .map(|name| {
@@ -95,9 +87,7 @@ pub fn read_pdfium_classification(
         })
         .collect::<PyResult<Vec<_>>>()?;
     let allowed: HashSet<_> = allowed_controls.into_iter().collect();
-    let counts = py.detach(|| {
-        text_classification::count(&records, fonts.len(), &cjk_ranges, &allowed, private_range)
-    });
+    let counts = py.detach(|| text_classification::count(&records, fonts.len(), &cjk_ranges, &allowed, private_range));
     CALLS.fetch_add(1, Ordering::Relaxed);
     Ok(NativeClassificationSnapshot { counts, names })
 }
@@ -148,9 +138,7 @@ impl NativeImageTextSnapshot {
             || page_width <= 0.0
             || page_height <= 0.0
         {
-            return Err(PyValueError::new_err(
-                "invalid image text pixel buffer or page size",
-            ));
+            return Err(PyValueError::new_err("invalid image text pixel buffer or page size"));
         }
         let bytes = data.as_bytes();
         let count = py.detach(|| {
@@ -183,21 +171,15 @@ pub fn read_pdfium_image_text(
     overlap: f64,
 ) -> PyResult<Option<NativeImageTextSnapshot>> {
     let records =
-        unsafe { docvortex_pdfium::classification::read_image_text(addresses, handle, count) }
-            .map_err(|error| match error {
+        unsafe { docvortex_pdfium::classification::read_image_text(addresses, handle, count) }.map_err(|error| {
+            match error {
                 ReadError::InvalidInput(message) => PyValueError::new_err(message),
                 ReadError::Pdfium(message) => super::pdfium::PdfiumReadError::new_err(message),
                 ReadError::Allocation(message) => PyMemoryError::new_err(message),
-            })?;
+            }
+        })?;
     let candidates = py.detach(|| {
-        docvortex_core::classification_visuals::candidates(
-            &records,
-            frame,
-            rotation,
-            &images,
-            &visibility,
-            overlap,
-        )
+        docvortex_core::classification_visuals::candidates(&records, frame, rotation, &images, &visibility, overlap)
     });
     IMAGE_CALLS.fetch_add(1, Ordering::Relaxed);
     Ok(candidates.map(|candidates| NativeImageTextSnapshot { candidates }))
@@ -206,8 +188,5 @@ pub fn read_pdfium_image_text(
 /// 分别报告成功完成的批量读取与像素查询次数，不与原始字体统计混计。
 #[pyfunction]
 pub fn image_text_snapshot_stats() -> (u64, u64) {
-    (
-        IMAGE_CALLS.load(Ordering::Relaxed),
-        PIXEL_CALLS.load(Ordering::Relaxed),
-    )
+    (IMAGE_CALLS.load(Ordering::Relaxed), PIXEL_CALLS.load(Ordering::Relaxed))
 }

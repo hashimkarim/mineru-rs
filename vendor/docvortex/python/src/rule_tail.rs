@@ -49,17 +49,9 @@ fn pack_line(
     fonts: &mut HashMap<(String, i64), usize>,
 ) -> Option<docvortex_core::rule_text::TailLine> {
     let em = number(&line.getattr(pyo3::intern!(line.py(), "em_height")).ok()?)?;
-    let height = number(
-        &line
-            .getattr(pyo3::intern!(line.py(), "effective_height"))
-            .ok()?,
-    )?;
-    let repaired = line
-        .getattr(pyo3::intern!(line.py(), "style_scale_repaired"))
-        .ok()?;
-    let restored = line
-        .getattr(pyo3::intern!(line.py(), "restored_inline_cluster"))
-        .ok()?;
+    let height = number(&line.getattr(pyo3::intern!(line.py(), "effective_height")).ok()?)?;
+    let repaired = line.getattr(pyo3::intern!(line.py(), "style_scale_repaired")).ok()?;
+    let restored = line.getattr(pyo3::intern!(line.py(), "restored_inline_cluster")).ok()?;
     if !repaired.is_exact_instance_of::<PyBool>() || !restored.is_exact_instance_of::<PyBool>() {
         return None;
     }
@@ -70,9 +62,7 @@ fn pack_line(
     } else {
         bbox[3] - bbox[1]
     };
-    let signature = line
-        .getattr(pyo3::intern!(line.py(), "font_signature"))
-        .ok()?;
+    let signature = line.getattr(pyo3::intern!(line.py(), "font_signature")).ok()?;
     let font = if signature.is_none() {
         None
     } else {
@@ -88,20 +78,10 @@ fn pack_line(
         let next = fonts.len();
         Some(*fonts.entry(key).or_insert(next))
     };
-    let coverage = number(
-        &line
-            .getattr(pyo3::intern!(line.py(), "font_coverage"))
-            .ok()?,
-    )?;
-    let weight = optional_number(
-        &line
-            .getattr(pyo3::intern!(line.py(), "dominant_font_weight"))
-            .ok()?,
-    )?;
+    let coverage = number(&line.getattr(pyo3::intern!(line.py(), "font_coverage")).ok()?)?;
+    let weight = optional_number(&line.getattr(pyo3::intern!(line.py(), "dominant_font_weight")).ok()?)?;
     let baseline = optional_number(&line.getattr(pyo3::intern!(line.py(), "baseline")).ok()?)?;
-    let visual = line
-        .getattr(pyo3::intern!(line.py(), "visual_row_id"))
-        .ok()?;
+    let visual = line.getattr(pyo3::intern!(line.py(), "visual_row_id")).ok()?;
     let visual = if visual.is_none() {
         None
     } else {
@@ -110,11 +90,7 @@ fn pack_line(
         }
         Some(visual.extract::<i64>().ok()?)
     };
-    let index = line
-        .getattr(pyo3::intern!(line.py(), "source_index"))
-        .ok()?
-        .extract::<i64>()
-        .ok()?;
+    let index = line.getattr(pyo3::intern!(line.py(), "source_index")).ok()?.extract::<i64>().ok()?;
     Some((
         bbox,
         scale.max(0.1),
@@ -167,15 +143,12 @@ pub(super) fn short_tail_lane_events(
             let line = row.get_item(0).ok()?;
             let bbox_obj = row.get_item(1).ok()?;
             if !line.get_type().is(line_type)
-                || (!bbox_obj.is_exact_instance_of::<PyTuple>()
-                    && !bbox_obj.is_exact_instance_of::<PyList>())
+                || (!bbox_obj.is_exact_instance_of::<PyTuple>() && !bbox_obj.is_exact_instance_of::<PyList>())
                 || bbox_obj.len().ok()? != 4
             {
                 return None;
             }
-            let index_obj = line
-                .getattr(pyo3::intern!(line.py(), "source_index"))
-                .ok()?;
+            let index_obj = line.getattr(pyo3::intern!(line.py(), "source_index")).ok()?;
             if !index_obj.is_exact_instance_of::<PyInt>() {
                 return None;
             }
@@ -185,9 +158,7 @@ pub(super) fn short_tail_lane_events(
             for (i, value) in bbox.iter_mut().enumerate() {
                 *value = number(&bbox_obj.get_item(i).ok()?)?;
             }
-            let semantic = line
-                .getattr(pyo3::intern!(line.py(), "semantic_type"))
-                .ok()?;
+            let semantic = line.getattr(pyo3::intern!(line.py(), "semantic_type")).ok()?;
             if !semantic.is_none() {
                 if !semantic.is_exact_instance_of::<PyString>() {
                     return None;
@@ -198,14 +169,8 @@ pub(super) fn short_tail_lane_events(
             references.push((source, row.unbind()));
         }
     }
-    let moves =
-        py.detach(|| docvortex_core::rule_text::short_tail_destinations(&records, &bounds, median));
-    Some(
-        moves
-            .into_iter()
-            .map(|(i, target)| (references[i].0, references[i].1.clone_ref(py), target))
-            .collect(),
-    )
+    let moves = py.detach(|| docvortex_core::rule_text::short_tail_destinations(&records, &bounds, median));
+    Some(moves.into_iter().map(|(i, target)| (references[i].0, references[i].1.clone_ref(py), target)).collect())
 }
 
 /// 数据读取保留 GIL；完成普通数值快照后才释放 GIL 计算完整短尾事件。
@@ -218,9 +183,7 @@ pub(super) fn short_tail_destinations_owned(
 ) -> Option<Vec<(usize, usize)>> {
     if !median.is_finite()
         || median.abs() > 2f64.powi(50)
-        || lanes
-            .iter()
-            .any(|&(a, b)| !a.is_finite() || !b.is_finite() || a.abs().max(b.abs()) > 2f64.powi(50))
+        || lanes.iter().any(|&(a, b)| !a.is_finite() || !b.is_finite() || a.abs().max(b.abs()) > 2f64.powi(50))
     {
         return None;
     }
@@ -250,8 +213,7 @@ fn lane_geometry(
         let line = row.get_item(0).ok()?;
         let box_obj = row.get_item(1).ok()?;
         if !line.get_type().is(line_type)
-            || (!box_obj.is_exact_instance_of::<PyTuple>()
-                && !box_obj.is_exact_instance_of::<PyList>())
+            || (!box_obj.is_exact_instance_of::<PyTuple>() && !box_obj.is_exact_instance_of::<PyList>())
             || box_obj.len().ok()? != 4
         {
             return None;
@@ -262,8 +224,7 @@ fn lane_geometry(
         }
         // 常规成员分栏只消费框；嵌套栏才读取语义，锚点推断另外读取字号。
         let semantic = if need_semantic {
-            line.getattr(pyo3::intern!(line.py(), "semantic_type"))
-                .ok()?
+            line.getattr(pyo3::intern!(line.py(), "semantic_type")).ok()?
         } else {
             line.py().None().into_bound(line.py())
         };
@@ -276,18 +237,12 @@ fn lane_geometry(
             semantic.extract::<String>().ok()?
         };
         let scale = if need_scale {
-            let repaired = line
-                .getattr(pyo3::intern!(line.py(), "style_scale_repaired"))
-                .ok()?;
+            let repaired = line.getattr(pyo3::intern!(line.py(), "style_scale_repaired")).ok()?;
             if !repaired.is_exact_instance_of::<PyBool>() {
                 return None;
             }
             let em = number(&line.getattr(pyo3::intern!(line.py(), "em_height")).ok()?)?;
-            let height = number(
-                &line
-                    .getattr(pyo3::intern!(line.py(), "effective_height"))
-                    .ok()?,
-            )?;
+            let height = number(&line.getattr(pyo3::intern!(line.py(), "effective_height")).ok()?)?;
             if repaired.extract::<bool>().ok()? && em > 0.0 {
                 em
             } else if height != 0.0 {
@@ -298,16 +253,8 @@ fn lane_geometry(
         } else {
             0.1
         };
-        let excluded = matches!(
-            semantic.as_str(),
-            "header" | "footer" | "page_number" | "aside_text"
-        );
-        output.push((
-            bbox,
-            scale.max(0.1),
-            !excluded,
-            excluded || semantic == "page_footnote",
-        ));
+        let excluded = matches!(semantic.as_str(), "header" | "footer" | "page_number" | "aside_text");
+        output.push((bbox, scale.max(0.1), !excluded, excluded || semantic == "page_footnote"));
     }
     Some(output)
 }
@@ -327,16 +274,8 @@ pub(super) fn supported_lane_intervals_owned(
     }
     let width = number(width)?;
     let median = number(median)?;
-    let anchors = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| line.2)
-        .map(|(i, _)| i)
-        .collect();
-    Some((
-        py.detach(|| docvortex_core::rule_text::supported_lane_intervals(&lines, width, median)),
-        anchors,
-    ))
+    let anchors = lines.iter().enumerate().filter(|(_, line)| line.2).map(|(i, _)| i).collect();
+    Some((py.detach(|| docvortex_core::rule_text::supported_lane_intervals(&lines, width, median)), anchors))
 }
 
 /// 分栏判断批量读取新鲜字段，释放 GIL 以后只处理自有数值，原对象由 Python 继续持有。
@@ -369,9 +308,5 @@ pub(super) fn lane_assignments_owned(
             number(&lane.getattr(pyo3::intern!(lane.py(), "right")).ok()?)?,
         ));
     }
-    Some(
-        py.detach(|| {
-            docvortex_core::rule_text::lane_assignments(&lines, &bounds, tolerance, nested)
-        }),
-    )
+    Some(py.detach(|| docvortex_core::rule_text::lane_assignments(&lines, &bounds, tolerance, nested)))
 }

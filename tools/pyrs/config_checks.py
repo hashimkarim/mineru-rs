@@ -8,6 +8,6 @@ sys.path.insert(0, str(HERE.parent / "port"))
 import stdlib  # noqa: E402
 
 LIBRARIES = stdlib.LIBRARIES
-NATIVES = {"np": "crates/np/src"}
+NATIVES = {"np": "crates/np/src", "pydantic": "crates/pydantic/src"}
 PACKAGES = [*stdlib.PACKAGES, ("checks", HERE / "checks", "pycheck", None)]
 TARGETS = {"pycheck": "crates/pycheck"}

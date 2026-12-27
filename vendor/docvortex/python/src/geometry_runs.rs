@@ -19,18 +19,7 @@ pub(super) fn build_geometry_runs<'py>(
     sample_type: &Bound<'py, PyAny>,
     run_type: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
-    Ok(prepare(
-        py,
-        samples,
-        by_line,
-        keys,
-        sample_type,
-        run_type,
-        None,
-        None,
-        None,
-    )?
-    .map(|v| v.0))
+    Ok(prepare(py, samples, by_line, keys, sample_type, run_type, None, None, None)?.map(|v| v.0))
 }
 
 /// 合并 run 统计、跨页样式判定和逐行字号计算，仅在最终边界导出对象。
@@ -45,33 +34,13 @@ pub(super) fn build_geometry_style<'py>(
     line_type: &Bound<'py, PyAny>,
     page_sizes: Option<&Bound<'py, PyList>>,
     bbox_type: Option<&Bound<'py, PyAny>>,
-) -> PyResult<
-    Option<(
-        Bound<'py, PyDict>,
-        Bound<'py, PySet>,
-        Bound<'py, PyDict>,
-        bool,
-    )>,
-> {
-    prepare(
-        py,
-        samples,
-        by_line,
-        keys,
-        sample_type,
-        run_type,
-        Some(line_type),
-        page_sizes,
-        bbox_type,
-    )
+) -> PyResult<Option<(Bound<'py, PyDict>, Bound<'py, PySet>, Bound<'py, PyDict>, bool)>> {
+    prepare(py, samples, by_line, keys, sample_type, run_type, Some(line_type), page_sizes, bbox_type)
 }
 
 /// 只读取内置整数，越界和自定义转换明确交回参考实现。
 fn read_index(value: &Bound<'_, PyAny>) -> Option<i64> {
-    value
-        .is_exact_instance_of::<PyInt>()
-        .then(|| value.extract::<i64>().ok())
-        .flatten()
+    value.is_exact_instance_of::<PyInt>().then(|| value.extract::<i64>().ok()).flatten()
 }
 
 /// 验证有效高度，保留超大整数和特殊数值的 Python 运算路径。
@@ -99,14 +68,7 @@ fn prepare<'py>(
     line_type: Option<&Bound<'py, PyAny>>,
     page_sizes: Option<&Bound<'py, PyList>>,
     bbox_type: Option<&Bound<'py, PyAny>>,
-) -> PyResult<
-    Option<(
-        Bound<'py, PyDict>,
-        Bound<'py, PySet>,
-        Bound<'py, PyDict>,
-        bool,
-    )>,
-> {
+) -> PyResult<Option<(Bound<'py, PyDict>, Bound<'py, PySet>, Bound<'py, PyDict>, bool)>> {
     // 属性名和重复字段只准备一次，减少每个样本的 Python C API 开销。
     let attr_angle = pyo3::intern!(py, "angle");
     let attr_chars = pyo3::intern!(py, "chars");
@@ -176,11 +138,9 @@ fn prepare<'py>(
         let source = sample.getattr(attr_local_source_bbox)?;
         let tight = sample.getattr(attr_local_tight_bbox)?;
         let origin = sample.getattr(attr_local_origin)?;
-        let (Some(Some(source)), Some(Some(tight)), Some(Some(origin))) = (
-            plain_coordinates::<4>(&source),
-            plain_coordinates::<4>(&tight),
-            plain_coordinates::<2>(&origin),
-        ) else {
+        let (Some(Some(source)), Some(Some(tight)), Some(Some(origin))) =
+            (plain_coordinates::<4>(&source), plain_coordinates::<4>(&tight), plain_coordinates::<2>(&origin))
+        else {
             return Ok(None);
         };
         let position_value = sample.getattr(attr_position)?;
@@ -213,30 +173,17 @@ fn prepare<'py>(
             let (source, height) = if let Some(values) = line_cache.get(&identity) {
                 *values
             } else {
-                let (Some(source), Some(height)) = (
-                    read_index(&line.getattr(attr_source_index)?),
-                    height(&line.getattr(attr_effective_height)?),
-                ) else {
+                let (Some(source), Some(height)) =
+                    (read_index(&line.getattr(attr_source_index)?), height(&line.getattr(attr_effective_height)?))
+                else {
                     return Ok(None);
                 };
                 line_cache.insert(identity, (source, height));
                 (source, height)
             };
-            metadata.push(Metadata {
-                page,
-                source,
-                height,
-            });
+            metadata.push(Metadata { page, source, height });
         }
-        records.push(Sample {
-            run,
-            position,
-            source,
-            tight,
-            origin,
-            size,
-            anchor,
-        });
+        records.push(Sample { run, position, source, tight, origin, size, anchor });
     }
     let mut lines = Vec::with_capacity(by_line.len());
     let mut line_keys = Vec::with_capacity(by_line.len());
@@ -260,10 +207,7 @@ fn prepare<'py>(
         let style = if with_style {
             geometry_style::prepare(&records, &lines, &runs, &metadata)?
         } else {
-            Style {
-                inflated: Vec::new(),
-                scales: Vec::new(),
-            }
+            Style { inflated: Vec::new(), scales: Vec::new() }
         };
         Some((runs, style))
     }) else {
@@ -282,11 +226,7 @@ fn prepare<'py>(
             let Some(page) = read_index(&key.get_item(0)?) else {
                 return Ok(None);
             };
-            let page = if page < 0 {
-                pages.len() as i64 + page
-            } else {
-                page
-            };
+            let page = if page < 0 { pages.len() as i64 + page } else { page };
             if page < 0 || page as usize >= pages.len() {
                 return Ok(None);
             }
@@ -306,11 +246,7 @@ fn prepare<'py>(
                     return Ok(None);
                 };
                 let position = records[*index].position;
-                let position = if position < 0 {
-                    chars.len() as i64 + position
-                } else {
-                    position
-                };
+                let position = if position < 0 { chars.len() as i64 + position } else { position };
                 if position < 0 || position as usize >= chars.len() {
                     return Ok(None);
                 }
@@ -318,9 +254,7 @@ fn prepare<'py>(
                 let Ok(char) = char.cast_exact::<PyDict>() else {
                     return Ok(None);
                 };
-                let raw = char
-                    .get_item(pyo3::intern!(py, "bbox"))?
-                    .unwrap_or_else(|| py.None().into_bound(py));
+                let raw = char.get_item(pyo3::intern!(py, "bbox"))?.unwrap_or_else(|| py.None().into_bound(py));
                 let raw = if bbox_type.is_some_and(|ty| raw.get_type().is(ty)) {
                     raw.getattr(pyo3::intern!(py, "bbox"))?
                 } else {
@@ -354,11 +288,7 @@ fn prepare<'py>(
         if let Some((index, source, local, angle)) = repair {
             let sample = samples.get_item(index)?;
             let source = shared_coordinates(py, source, &[raw])?;
-            let local = if angle == 0 {
-                source.clone()
-            } else {
-                shared_coordinates(py, local, &[])?
-            };
+            let local = if angle == 0 { source.clone() } else { shared_coordinates(py, local, &[])? };
             sample.setattr(pyo3::intern!(py, "source_bbox"), source)?;
             sample.setattr(pyo3::intern!(py, "local_source_bbox"), local)?;
         }
@@ -400,10 +330,7 @@ pub(super) fn materialize_runs<'py>(
         object.setattr(pyo3::intern!(py, "advances"), run.advances)?;
         object.setattr(pyo3::intern!(py, "tight_left_bearings"), run.bearings)?;
         object.setattr(pyo3::intern!(py, "median_advance"), run.median_advance)?;
-        object.setattr(
-            pyo3::intern!(py, "median_tight_left_bearing"),
-            run.median_bearing,
-        )?;
+        object.setattr(pyo3::intern!(py, "median_tight_left_bearing"), run.median_bearing)?;
         object.setattr(pyo3::intern!(py, "strong_x_bad"), run.strong)?;
         object.setattr(pyo3::intern!(py, "sibling_x_bad"), run.sibling)?;
         if inflated_flags[index] {

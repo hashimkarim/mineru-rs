@@ -167,7 +167,8 @@ fn write_repr(out: &mut String, v: &Val, depth: usize) -> R<()> {
             list_of(out, &s[..], depth)?;
             out.push(')');
         }
-        Val::Class(c) => out.push_str(&format!("<{} '{}'>", if c.on_enum() { "enum" } else { "class" }, c.full_name())),
+        Val::Class(c) if c.on_enum() => out.push_str(&format!("<enum '{}'>", &*c.name)),
+        Val::Class(c) => out.push_str(&format!("<class '{}'>", c.full_name())),
         Val::Func(f) => out.push_str(&if f.is_builtin() {
             format!("<built-in function {}>", &*f.name())
         } else {

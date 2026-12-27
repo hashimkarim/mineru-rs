@@ -47,32 +47,21 @@ fn check_tiles(
             return Err("Invalid iWork tile reference".into());
         };
         let entry = Message::decode(raw)?;
-        let id = entry
-            .bytes(2)
-            .and_then(table::reference)
-            .ok_or("Missing iWork table tile")?;
+        let id = entry.bytes(2).and_then(table::reference).ok_or("Missing iWork table tile")?;
         if !seen.insert(id) {
             return Err("Duplicate iWork table tile".into());
         }
-        let (_, tile) = doc
-            .object(id)
-            .filter(|(_, o)| o.message_type() == table::TYPE_TILE)
-            .ok_or("Missing iWork table tile")?;
+        let (_, tile) =
+            doc.object(id).filter(|(_, o)| o.message_type() == table::TYPE_TILE).ok_or("Missing iWork table tile")?;
         let tile = Message::decode(tile.payload())?;
-        let base = entry
-            .varint(1)
-            .unwrap_or(0)
-            .checked_mul(tile_size)
-            .ok_or("Invalid iWork tile position")?;
+        let base = entry.varint(1).unwrap_or(0).checked_mul(tile_size).ok_or("Invalid iWork tile position")?;
         for row in tile.all(5) {
             let Field::Bytes(raw) = row else { continue };
             let info = Message::decode(raw)?;
             let (Some(data), Some(offsets)) = (info.bytes(6), info.bytes(7)) else {
                 continue; // 旧存储沿用原有的不支持格式诊断。
             };
-            let row = base
-                .checked_add(info.varint(1).unwrap_or(0))
-                .ok_or("Invalid iWork row")?;
+            let row = base.checked_add(info.varint(1).unwrap_or(0)).ok_or("Invalid iWork row")?;
             // 偏移表可含空列，不能直接按模型列数截断。
             if offsets.len() / 2 > MAX_GRID_SLOTS as usize {
                 return Err("resource_limit: iWork row offset limit exceeded".into());
@@ -91,13 +80,8 @@ fn check_tiles(
                     continue;
                 };
                 let size = match record.cell_type {
-                    cell_type::TEXT => record
-                        .string_id
-                        .and_then(|key| strings.string(key))
-                        .map(str::len),
-                    cell_type::RICH_TEXT => record
-                        .rich_id
-                        .and_then(|key| rich_text_bytes(doc, &rich, key)),
+                    cell_type::TEXT => record.string_id.and_then(|key| strings.string(key)).map(str::len),
+                    cell_type::RICH_TEXT => record.rich_id.and_then(|key| rich_text_bytes(doc, &rich, key)),
                     _ => None,
                 };
                 *text_budget = text_budget
@@ -114,10 +98,7 @@ fn check_models(doc: &Document, mut text_budget: usize) -> Result<HashSet<u64>, 
     let mut titles = HashSet::new();
     let mut remaining = MAX_GRID_SLOTS;
     let mut storage_budget = super::MAX_IWA_BYTES;
-    for (_, object) in doc
-        .objects()
-        .filter(|(_, o)| o.message_type() == table::TYPE_TABLE_INFO)
-    {
+    for (_, object) in doc.objects().filter(|(_, o)| o.message_type() == table::TYPE_TABLE_INFO) {
         let info = Message::decode(object.payload())?;
         let (_, model) = info
             .bytes(2)
@@ -126,10 +107,7 @@ fn check_models(doc: &Document, mut text_budget: usize) -> Result<HashSet<u64>, 
             .filter(|(_, obj)| obj.message_type() == table::TYPE_TABLE_MODEL)
             .ok_or("Missing iWork table model")?;
         let model = Message::decode(model.payload())?;
-        let store = model
-            .bytes(4)
-            .and_then(decode_nested)
-            .ok_or("Missing iWork table data store")?;
+        let store = model.bytes(4).and_then(decode_nested).ok_or("Missing iWork table data store")?;
         // 上游会为每张表单独解码字典，同一份字典被多张表共享时按引用次数计费。
         for field in [4, 5, 6, 17, 21, 22] {
             if let Some(id) = store.bytes(field).and_then(table::reference) {
@@ -145,14 +123,7 @@ fn check_models(doc: &Document, mut text_budget: usize) -> Result<HashSet<u64>, 
             return Err("resource_limit: iWork table grid exceeds the document limit".into());
         }
         remaining -= rows.max(1) * columns.max(1);
-        check_tiles(
-            doc,
-            &store,
-            rows,
-            columns,
-            &mut text_budget,
-            &mut storage_budget,
-        )?;
+        check_tiles(doc, &store, rows, columns, &mut text_budget, &mut storage_budget)?;
         if model.varint(22) == Some(1) {
             titles.insert(object.identifier);
         }
@@ -162,11 +133,7 @@ fn check_models(doc: &Document, mut text_budget: usize) -> Result<HashSet<u64>, 
 
 // 只传输隐藏的行列下标，保留原始坐标用于计算合并区域的可见跨度。
 fn hidden(extents: &[Extent]) -> Vec<usize> {
-    extents
-        .iter()
-        .enumerate()
-        .filter_map(|(i, item)| item.hidden().then_some(i))
-        .collect()
+    extents.iter().enumerate().filter_map(|(i, item)| item.hidden().then_some(i)).collect()
 }
 
 // 早期 IWA 用两个绝对单元格和冒号表达合并区域，iwork 0.4 仅返回左上角。
@@ -182,20 +149,13 @@ fn legacy_merge(entry: &Field) -> Option<[usize; 4]> {
         return None;
     }
     let (start, end) = (a.reference()?, b.reference()?);
-    let (Absolute(r), Absolute(c), Absolute(y), Absolute(x)) =
-        (start.row, start.column, end.row, end.column)
-    else {
+    let (Absolute(r), Absolute(c), Absolute(y), Absolute(x)) = (start.row, start.column, end.row, end.column) else {
         return None;
     };
     if start.table != end.table || r < 0 || c < 0 || y < r || x < c {
         return None;
     }
-    Some([
-        r as usize,
-        c as usize,
-        (y - r) as usize + 1,
-        (x - c) as usize + 1,
-    ])
+    Some([r as usize, c as usize, (y - r) as usize + 1, (x - c) as usize + 1])
 }
 
 // 仅当存在单格占位时补读旧版范围，其余沿用库给出的合并结果。
@@ -224,11 +184,7 @@ fn numeric_cell(table: &TableInfo, cell: &Cell, value: table::Decimal) -> Value 
     let record = &cell.record;
     let format = record
         .format_id_in_current()
-        .or_else(|| {
-            record
-                .applicable_format()
-                .and_then(|slot| record.format_id_in(slot))
-        })
+        .or_else(|| record.applicable_format().and_then(|slot| record.format_id_in(slot)))
         .and_then(|id| table.side_tables().formats.entries.get(&id))
         .and_then(|entry| entry.format.as_ref());
     let unit = match format.and_then(|f| f.varint(1)) {
@@ -241,10 +197,8 @@ fn numeric_cell(table: &TableInfo, cell: &Cell, value: table::Decimal) -> Value 
         _ => "",
     };
     // 253 表示自动精度。十进制用字符串传输，避免 f64 改变价格和长整数。
-    let places = format
-        .filter(|f| matches!(f.varint(1), Some(256..=258)))
-        .and_then(|f| f.varint(2))
-        .filter(|&n| n <= 15);
+    let places =
+        format.filter(|f| matches!(f.varint(1), Some(256..=258))).and_then(|f| f.varint(2)).filter(|&n| n <= 15);
     let text = if (-40..=32).contains(&value.exponent) {
         value.to_string()
     } else {
@@ -280,8 +234,7 @@ pub(super) fn tables(doc: &Document) -> Result<Value, String> {
                 CellValue::Bool(value) => json!([row, col, if *value { "TRUE" } else { "FALSE" }]),
                 CellValue::Empty if cell.record.formula_id.is_some() => {
                     unresolved += 1;
-                    let Some(formula) = table.formula(row, col).filter(|f| f.validate().is_ok())
-                    else {
+                    let Some(formula) = table.formula(row, col).filter(|f| f.validate().is_ok()) else {
                         continue;
                     };
                     let index = names.get_or_init(|| table::names(&tables));
@@ -321,9 +274,7 @@ mod tests {
         table.set("A1", text).unwrap();
         table.set("A2", text).unwrap();
         assert!(check_models(&doc, 2 * text.len()).is_ok());
-        assert!(check_models(&doc, 2 * text.len() - 1)
-            .unwrap_err()
-            .starts_with("resource_limit:"));
+        assert!(check_models(&doc, 2 * text.len() - 1).unwrap_err().starts_with("resource_limit:"));
     }
 
     // 即使表格很小，重复引用同一分块也不能让上游重复追加整块单元格。
@@ -337,10 +288,7 @@ mod tests {
         store.set(3, Field::Bytes(tiles.encode()));
         let mut text = 100;
         let mut storage = 1024;
-        assert_eq!(
-            check_tiles(&doc, &store, 2, 1, &mut text, &mut storage).unwrap_err(),
-            "Duplicate iWork table tile"
-        );
+        assert_eq!(check_tiles(&doc, &store, 2, 1, &mut text, &mut storage).unwrap_err(), "Duplicate iWork table tile");
     }
 
     // 两张表各自合法，重复展开同一份非文本记录也必须消耗同一份文档预算。
@@ -356,8 +304,6 @@ mod tests {
         let mut one_table = 1024 - storage;
         check_tiles(&doc, &store, 1, 1, &mut text, &mut one_table).unwrap();
         assert_eq!(one_table, 0);
-        assert!(check_tiles(&doc, &store, 1, 1, &mut text, &mut one_table)
-            .unwrap_err()
-            .starts_with("resource_limit:"));
+        assert!(check_tiles(&doc, &store, 1, 1, &mut text, &mut one_table).unwrap_err().starts_with("resource_limit:"));
     }
 }

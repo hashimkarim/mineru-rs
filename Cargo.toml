@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 libc = "0.2"
 np = { path = "crates/np" }
+pydantic = { path = "crates/pydantic" }
 py = { path = "crates/py" }
 pyo3 = { path = "crates/pyo3" }
 pystd = { path = "crates/pystd" }

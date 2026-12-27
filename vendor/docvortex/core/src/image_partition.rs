@@ -6,9 +6,7 @@ mod headings;
 mod pictures;
 mod planning;
 mod tables;
-pub use planning::{
-    analysis_image, plan_rgb, plan_rgb_protected, plan_rgb_with_guards, PartitionPlan,
-};
+pub use planning::{analysis_image, plan_rgb, plan_rgb_protected, plan_rgb_with_guards, PartitionPlan};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Component {
@@ -83,9 +81,7 @@ impl RunComponents {
             return Err("component row width mismatch".into());
         }
         let next_row = self.row.checked_add(1).ok_or("component height overflow")?;
-        next_row
-            .checked_mul(self.width)
-            .ok_or("component pixel count overflow")?;
+        next_row.checked_mul(self.width).ok_or("component pixel count overflow")?;
         let mut runs = Vec::new();
         let mut x = 0;
         while x < self.width {
@@ -101,11 +97,7 @@ impl RunComponents {
             if self.runs_seen > self.max_runs {
                 return Err("resource_limit: component run budget exceeded".into());
             }
-            runs.push(Run {
-                start,
-                end: x,
-                component: self.active.len() + runs.len(),
-            });
+            runs.push(Run { start, end: x, component: self.active.len() + runs.len() });
         }
         let mut members = std::mem::take(&mut self.active);
         for run in &runs {
@@ -142,10 +134,7 @@ impl RunComponents {
                 merged.insert(key, component);
             }
         }
-        let active_roots: BTreeSet<usize> = runs
-            .iter()
-            .map(|run| root(&mut parents, run.component))
-            .collect();
+        let active_roots: BTreeSet<usize> = runs.iter().map(|run| root(&mut parents, run.component)).collect();
         let mut indices = BTreeMap::new();
         for (key, component) in merged {
             if active_roots.contains(&key) {
@@ -169,8 +158,7 @@ impl RunComponents {
     /// 结束末行活跃组件并按几何排序，返回统计而不是全幅标签数组。
     pub fn finish(mut self) -> Vec<Component> {
         self.finished.append(&mut self.active);
-        self.finished
-            .sort_by_key(|item| (item.y0, item.x0, item.y1, item.x1));
+        self.finished.sort_by_key(|item| (item.y0, item.x0, item.y1, item.x1));
         self.finished
     }
 }
@@ -178,11 +166,7 @@ impl RunComponents {
 /// 使用现有整数灰度权重读取 RGB 像素，不创建整幅灰度副本。
 fn gray(rgb: &[u8], pixel: usize) -> u64 {
     let offset = pixel * 3;
-    (rgb[offset] as u64 * 9798
-        + rgb[offset + 1] as u64 * 19235
-        + rgb[offset + 2] as u64 * 3735
-        + 16384)
-        >> 15
+    (rgb[offset] as u64 * 9798 + rgb[offset + 1] as u64 * 19235 + rgb[offset + 2] as u64 * 3735 + 16384) >> 15
 }
 
 struct LocalColumns {
@@ -235,17 +219,8 @@ pub fn visit_foreground_rows<F>(
 where
     F: FnMut(usize, &[u8]) -> Result<(), String>,
 {
-    let size = width
-        .checked_mul(height)
-        .and_then(|v| v.checked_mul(3))
-        .ok_or("image dimensions overflow")?;
-    if width == 0
-        || height == 0
-        || rgb.len() != size
-        || radius == 0
-        || radius > 64
-        || min_delta == 0
-    {
+    let size = width.checked_mul(height).and_then(|v| v.checked_mul(3)).ok_or("image dimensions overflow")?;
+    if width == 0 || height == 0 || rgb.len() != size || radius == 0 || radius > 64 || min_delta == 0 {
         return Err("invalid foreground input or local window".into());
     }
     let mut columns = LocalColumns::new(width);
@@ -298,16 +273,13 @@ where
             let count = rows * column_count;
             let background = (0..16).max_by_key(|&bin| (counts[bin], bin)).unwrap();
             let background_count = counts[background];
-            let difference =
-                (gray(rgb, y * width + x) * background_count).abs_diff(bin_sums[background]);
+            let difference = (gray(rgb, y * width + x) * background_count).abs_diff(bin_sums[background]);
             let variance_numerator = squared * count - sum * sum;
             // 同时检查明暗两种极性；整数方差比较避免平台浮点边界漂移。
             *output = u8::from(
                 difference >= min_delta as u64 * background_count
                     && difference as u128 * difference as u128 * 16 * count as u128 * count as u128
-                        >= variance_numerator as u128
-                            * background_count as u128
-                            * background_count as u128,
+                        >= variance_numerator as u128 * background_count as u128 * background_count as u128,
             );
         }
         consume(y, &mask)?;
@@ -338,13 +310,7 @@ mod tests {
             };
             while let Some(index) = stack.pop() {
                 let (x, y) = (index % width, index / width);
-                item.merge(&Component {
-                    x0: x,
-                    x1: x + 1,
-                    y0: y,
-                    y1: y + 1,
-                    pixels: 1,
-                });
+                item.merge(&Component { x0: x, x1: x + 1, y0: y, y1: y + 1, pixels: 1 });
                 for ny in y.saturating_sub(1)..=(y + 1).min(height - 1) {
                     for nx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
                         let target = ny * width + nx;
@@ -378,9 +344,7 @@ mod tests {
     /// 朴素窗口独立累加，核对流式局部统计在图像边缘的分母和极性。
     fn foreground_matches_naive_local_windows() {
         let (width, height) = (13, 9);
-        let rgb: Vec<u8> = (0..width * height * 3)
-            .map(|i| ((i * 37 + i / 5) % 256) as u8)
-            .collect();
+        let rgb: Vec<u8> = (0..width * height * 3).map(|i| ((i * 37 + i / 5) % 256) as u8).collect();
         for radius in [1, 2, 4, 8] {
             let mut actual = Vec::new();
             visit_foreground_rows(&rgb, width, height, radius, 7, |_, row| {
@@ -421,16 +385,10 @@ mod tests {
                     for &value in &values {
                         bins[value as usize / 16].push(value);
                     }
-                    let background = bins
-                        .iter()
-                        .enumerate()
-                        .max_by_key(|(bin, items)| (items.len(), *bin))
-                        .unwrap()
-                        .1;
+                    let background = bins.iter().enumerate().max_by_key(|(bin, items)| (items.len(), *bin)).unwrap().1;
                     let background_count = background.len() as u64;
                     let background_sum: u64 = background.iter().sum();
-                    let diff =
-                        (gray(&rgb, y * width + x) * background_count).abs_diff(background_sum);
+                    let diff = (gray(&rgb, y * width + x) * background_count).abs_diff(background_sum);
                     expected.push(u8::from(
                         diff >= 7 * background_count
                             && diff as u128 * diff as u128 * 16 * count as u128 * count as u128
@@ -448,10 +406,7 @@ mod tests {
     /// 病理噪声达到预算后明确失败，不丢弃剩余组件以伪造安全空隙。
     fn budgets_fail_explicitly() {
         let mut scan = RunComponents::new(5, 2, 10).unwrap();
-        assert!(scan
-            .push(&[1, 0, 1, 0, 1])
-            .unwrap_err()
-            .contains("resource_limit"));
+        assert!(scan.push(&[1, 0, 1, 0, 1]).unwrap_err().contains("resource_limit"));
         assert!(visit_foreground_rows(&[], usize::MAX, 2, 2, 7, |_, _| Ok(())).is_err());
     }
 

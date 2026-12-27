@@ -12,30 +12,16 @@ pub type RawPage = (Vec<RawRecord>, Vec<Vec<u8>>);
 ///
 /// # Safety
 /// 调用方必须校验同库函数 ABI，并在整个调用期间持有运行时锁与有效文本页。
-pub unsafe fn read(
-    addresses: [usize; 4],
-    handle: usize,
-    count: usize,
-) -> Result<RawPage, ReadError> {
+pub unsafe fn read(addresses: [usize; 4], handle: usize, count: usize) -> Result<RawPage, ReadError> {
     if addresses.contains(&0) || handle == 0 || count > c_int::MAX as usize {
-        return Err(ReadError::InvalidInput(
-            "invalid classification ABI or character count",
-        ));
+        return Err(ReadError::InvalidInput("invalid classification ABI or character count"));
     }
     unsafe {
-        let unicode: unsafe extern "system" fn(*mut c_void, c_int) -> c_uint =
-            std::mem::transmute(addresses[0]);
-        let generated: unsafe extern "system" fn(*mut c_void, c_int) -> c_int =
-            std::mem::transmute(addresses[1]);
-        let map_error: unsafe extern "system" fn(*mut c_void, c_int) -> c_int =
-            std::mem::transmute(addresses[2]);
-        let font_info: unsafe extern "system" fn(
-            *mut c_void,
-            c_int,
-            *mut c_void,
-            c_ulong,
-            *mut c_int,
-        ) -> c_ulong = std::mem::transmute(addresses[3]);
+        let unicode: unsafe extern "system" fn(*mut c_void, c_int) -> c_uint = std::mem::transmute(addresses[0]);
+        let generated: unsafe extern "system" fn(*mut c_void, c_int) -> c_int = std::mem::transmute(addresses[1]);
+        let map_error: unsafe extern "system" fn(*mut c_void, c_int) -> c_int = std::mem::transmute(addresses[2]);
+        let font_info: unsafe extern "system" fn(*mut c_void, c_int, *mut c_void, c_ulong, *mut c_int) -> c_ulong =
+            std::mem::transmute(addresses[3]);
         let page = handle as *mut c_void;
         let mut records = Vec::new();
         records
@@ -55,24 +41,15 @@ pub unsafe fn read(
             let name = if length == 0 {
                 &[][..]
             } else {
-                buffer.try_reserve_exact(length).map_err(|_| {
-                    ReadError::Allocation("classification font buffer allocation failed")
-                })?;
+                buffer
+                    .try_reserve_exact(length)
+                    .map_err(|_| ReadError::Allocation("classification font buffer allocation failed"))?;
                 buffer.resize(length, 0);
-                let actual = font_info(
-                    page,
-                    index,
-                    buffer.as_mut_ptr().cast(),
-                    length as c_ulong,
-                    &mut flags,
-                );
+                let actual = font_info(page, index, buffer.as_mut_ptr().cast(), length as c_ulong, &mut flags);
                 if actual == 0 {
                     &[][..]
                 } else {
-                    &buffer[..buffer
-                        .iter()
-                        .position(|&value| value == 0)
-                        .unwrap_or(buffer.len())]
+                    &buffer[..buffer.iter().position(|&value| value == 0).unwrap_or(buffer.len())]
                 }
             };
             let font = if let Some(&id) = font_ids.get(name) {
@@ -99,14 +76,10 @@ pub unsafe fn read_image_text(
     count: usize,
 ) -> Result<Vec<(u32, usize, [f64; 4])>, ReadError> {
     if addresses.contains(&0) || handle == 0 || count > c_int::MAX as usize {
-        return Err(ReadError::InvalidInput(
-            "invalid image text ABI or character count",
-        ));
+        return Err(ReadError::InvalidInput("invalid image text ABI or character count"));
     }
-    let unicode: unsafe extern "system" fn(*mut c_void, c_int) -> c_uint =
-        std::mem::transmute(addresses[0]);
-    let object: unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void =
-        std::mem::transmute(addresses[1]);
+    let unicode: unsafe extern "system" fn(*mut c_void, c_int) -> c_uint = std::mem::transmute(addresses[0]);
+    let object: unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void = std::mem::transmute(addresses[1]);
     let bounds: unsafe extern "system" fn(
         *mut c_void,
         c_int,

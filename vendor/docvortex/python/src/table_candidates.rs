@@ -4,10 +4,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 /// 返回原框坐标的首见极值索引；精确整数与 NaN 使用解释器比较，不复制数值。
-pub(super) fn union_source_indices(
-    py: Python<'_>,
-    boxes: &[Vec<Py<PyAny>>],
-) -> PyResult<Option<[usize; 4]>> {
+pub(super) fn union_source_indices(py: Python<'_>, boxes: &[Vec<Py<PyAny>>]) -> PyResult<Option<[usize; 4]>> {
     if boxes.iter().any(|b| b.len() != 4) {
         return Err(PyValueError::new_err("invalid row geometry"));
     }
@@ -22,11 +19,7 @@ pub(super) fn union_source_indices(
         for axis in 0..4 {
             let previous = boxes[indices[axis]][axis].bind(py);
             let next = boxes[index][axis].bind(py);
-            let better = if axis < 2 {
-                lt.call1((next, previous))?
-            } else {
-                gt.call1((next, previous))?
-            };
+            let better = if axis < 2 { lt.call1((next, previous))? } else { gt.call1((next, previous))? };
             if better.is_truthy()? {
                 indices[axis] = index;
             }
@@ -56,14 +49,8 @@ impl PreparedRuleCandidates {
         let bisect = py.import("bisect")?.getattr("bisect_left")?;
         let equal = py.import("operator")?.getattr("eq")?;
         for (index, value) in rows.iter().enumerate() {
-            let position = bisect
-                .call1((centers, value.bind(py)))?
-                .extract::<usize>()?;
-            if position < centers.len()
-                && equal
-                    .call1((centers.get_item(position)?, value.bind(py)))?
-                    .is_truthy()?
-            {
+            let position = bisect.call1((centers, value.bind(py)))?.extract::<usize>()?;
+            if position < centers.len() && equal.call1((centers.get_item(position)?, value.bind(py)))?.is_truthy()? {
                 if position > 0 {
                     groups[position - 1].push(index);
                 }
@@ -87,8 +74,8 @@ impl PreparedRuleCandidates {
         use pyo3::types::PySet;
         let members = PySet::empty(py)?;
         let rule_count = rules.len();
-        let mut indices = union_source_indices(py, &rules)?
-            .ok_or_else(|| PyValueError::new_err("empty rule bounds"))?;
+        let mut indices =
+            union_source_indices(py, &rules)?.ok_or_else(|| PyValueError::new_err("empty rule bounds"))?;
         let mut row_boxes = Vec::with_capacity(rows.len());
         for (sources, bbox) in rows {
             for source in sources {
@@ -96,19 +83,15 @@ impl PreparedRuleCandidates {
             }
             row_boxes.push(bbox);
         }
-        let row_indices = union_source_indices(py, &row_boxes)?
-            .ok_or_else(|| PyValueError::new_err("empty candidate core"))?;
+        let row_indices =
+            union_source_indices(py, &row_boxes)?.ok_or_else(|| PyValueError::new_err("empty candidate core"))?;
         let operators = py.import("operator")?;
         let lt = operators.getattr("lt")?;
         let gt = operators.getattr("gt")?;
         for axis in 0..4 {
             let previous = rules[indices[axis]][axis].bind(py);
             let next = row_boxes[row_indices[axis]][axis].bind(py);
-            let better = if axis < 2 {
-                lt.call1((next, previous))?
-            } else {
-                gt.call1((next, previous))?
-            };
+            let better = if axis < 2 { lt.call1((next, previous))? } else { gt.call1((next, previous))? };
             if better.is_truthy()? {
                 indices[axis] = rule_count + row_indices[axis];
             }
@@ -141,10 +124,7 @@ impl PreparedRuleCandidates {
         for index in order.extract::<Vec<usize>>()? {
             let separate = if let Some(previous) = groups.last().and_then(|g| g.last()) {
                 gt.call1((
-                    maximum.call1((
-                        0.0,
-                        subtract.call1((boxes[index][1].bind(py), boxes[*previous][3].bind(py)))?,
-                    ))?,
+                    maximum.call1((0.0, subtract.call1((boxes[index][1].bind(py), boxes[*previous][3].bind(py)))?))?,
                     &limit,
                 ))?
                 .is_truthy()?
@@ -162,14 +142,8 @@ impl PreparedRuleCandidates {
 
     /// Python 准入验证之后一次创建不可变走廊数据，计算错误显式传播。
     #[new]
-    fn new(
-        py: Python<'_>,
-        centers: Vec<f64>,
-        rows: Vec<(f64, usize, [f64; 4], Vec<i64>)>,
-    ) -> PyResult<Self> {
-        py.detach(|| RuleCandidates::new(centers, rows))
-            .map(|state| Self { state })
-            .map_err(PyValueError::new_err)
+    fn new(py: Python<'_>, centers: Vec<f64>, rows: Vec<(f64, usize, [f64; 4], Vec<i64>)>) -> PyResult<Self> {
+        py.detach(|| RuleCandidates::new(centers, rows)).map(|state| Self { state }).map_err(PyValueError::new_err)
     }
     /// 保留核心成员于 Rust，不为候选注释和合并提前创建 Python 集合。
     fn owned_core(
@@ -179,15 +153,8 @@ impl PreparedRuleCandidates {
         end: usize,
         rules: Vec<[f64; 4]>,
     ) -> PyResult<(super::table_merge::OwnedRuleCore, [usize; 4])> {
-        let (members, sources) = py
-            .detach(|| self.state.core(start, end, &rules))
-            .map_err(PyValueError::new_err)?;
-        Ok((
-            super::table_merge::OwnedRuleCore {
-                members: std::sync::Arc::new(members.into_iter().collect()),
-            },
-            sources,
-        ))
+        let (members, sources) = py.detach(|| self.state.core(start, end, &rules)).map_err(PyValueError::new_err)?;
+        Ok((super::table_merge::OwnedRuleCore { members: std::sync::Arc::new(members.into_iter().collect()) }, sources))
     }
     /// 一个原生调用同时完成闭区间分配与首区间表头例外判定。
     fn partition(
@@ -199,8 +166,7 @@ impl PreparedRuleCandidates {
         rule_count: usize,
         height: f64,
     ) -> PyResult<(Vec<Vec<usize>>, bool)> {
-        py.detach(|| self.state.partition(start, end, first, rule_count, height))
-            .map_err(PyValueError::new_err)
+        py.detach(|| self.state.partition(start, end, first, rule_count, height)).map_err(PyValueError::new_err)
     }
     /// 一次跨边界取得闭区间证据和完整物理行分段，复用同一走廊输入状态。
     fn partition_with_segments(
@@ -213,9 +179,7 @@ impl PreparedRuleCandidates {
         height: f64,
     ) -> PyResult<(Vec<Vec<usize>>, bool, Vec<Vec<usize>>, bool)> {
         py.detach(|| {
-            let (groups, accepted) = self
-                .state
-                .partition(start, end, first, rule_count, height)?;
+            let (groups, accepted) = self.state.partition(start, end, first, rule_count, height)?;
             let segments = self.state.segments(start, end, height)?;
             let short = self.state.short_intervals(first, rule_count, height)?;
             Ok::<_, &'static str>((groups, accepted, segments, short))
@@ -223,14 +187,7 @@ impl PreparedRuleCandidates {
         .map_err(PyValueError::new_err)
     }
     /// 在已准备走廊上完成成员去重和核心几何展开，返回原对象来源索引。
-    fn core(
-        &self,
-        py: Python<'_>,
-        start: usize,
-        end: usize,
-        rules: Vec<[f64; 4]>,
-    ) -> PyResult<(Vec<i64>, [usize; 4])> {
-        py.detach(|| self.state.core(start, end, &rules))
-            .map_err(PyValueError::new_err)
+    fn core(&self, py: Python<'_>, start: usize, end: usize, rules: Vec<[f64; 4]>) -> PyResult<(Vec<i64>, [usize; 4])> {
+        py.detach(|| self.state.core(start, end, &rules)).map_err(PyValueError::new_err)
     }
 }

@@ -22,11 +22,7 @@ pub(super) fn detect(
     thresholds: [f64; 8],
     min_bold: usize,
 ) -> PyResult<Option<Vec<Payload>>> {
-    if rows
-        .iter()
-        .flat_map(|r| &r.2)
-        .any(|&i| i >= data.chars.len())
-    {
+    if rows.iter().flat_map(|r| &r.2).any(|&i| i >= data.chars.len()) {
         return Err(PyValueError::new_err("invalid style member index"));
     }
     if thresholds.iter().any(|v| !v.is_finite() || *v < 0.0) {
@@ -35,16 +31,8 @@ pub(super) fn detect(
     if rows
         .iter()
         .flat_map(|r| &r.0)
-        .chain(
-            drawings
-                .iter()
-                .flat_map(|r| r.0.iter().chain(std::iter::once(&r.1))),
-        )
-        .chain(
-            data.chars
-                .iter()
-                .flat_map(|c| c.bbox.iter().chain(c.tight.iter().flatten())),
-        )
+        .chain(drawings.iter().flat_map(|r| r.0.iter().chain(std::iter::once(&r.1))))
+        .chain(data.chars.iter().flat_map(|c| c.bbox.iter().chain(c.tight.iter().flatten())))
         .any(|v| !v.is_finite() || v.abs() > 1e100)
     {
         return Ok(None);
@@ -79,20 +67,9 @@ pub(super) fn detect(
             bold,
         });
     }
-    let lines = rows
-        .into_iter()
-        .map(|(bbox, source, members)| Line {
-            bbox,
-            source,
-            members,
-        })
-        .collect();
-    let drawings: Vec<_> = drawings
-        .into_iter()
-        .map(|(bbox, width)| Drawing { bbox, width })
-        .collect();
-    let output =
-        py.detach(|| inline_styles::detect(&chars, lines, &drawings, thresholds, min_bold));
+    let lines = rows.into_iter().map(|(bbox, source, members)| Line { bbox, source, members }).collect();
+    let drawings: Vec<_> = drawings.into_iter().map(|(bbox, width)| Drawing { bbox, width }).collect();
+    let output = py.detach(|| inline_styles::detect(&chars, lines, &drawings, thresholds, min_bold));
     if output.is_some() {
         CALLS.fetch_add(1, Ordering::Relaxed);
     }

@@ -11,31 +11,18 @@ pub(super) fn glyph_masks<'py>(
     boxes: Vec<[i64; 4]>,
 ) -> PyResult<Vec<Option<(Bound<'py, PyBytes>, f64)>>> {
     if width.checked_mul(height) != Some(data.as_bytes().len())
-        || boxes
-            .iter()
-            .flatten()
-            .any(|v| v.unsigned_abs() > 1_000_000_000)
+        || boxes.iter().flatten().any(|v| v.unsigned_abs() > 1_000_000_000)
     {
-        return Err(PyValueError::new_err(
-            "invalid grayscale buffer or glyph bounds",
-        ));
+        return Err(PyValueError::new_err("invalid grayscale buffer or glyph bounds"));
     }
     let input = data.as_bytes();
     let values = py.detach(|| docvortex_core::pixels::glyph_masks(input, width, height, &boxes));
-    Ok(values
-        .into_iter()
-        .map(|v| v.map(|(bits, aspect)| (PyBytes::new(py, &bits), aspect)))
-        .collect())
+    Ok(values.into_iter().map(|v| v.map(|(bits, aspect)| (PyBytes::new(py, &bits), aspect))).collect())
 }
 
 /// 按原阈值检查合成后的 RGB 字节，不创建整图差分和掩码副本。
 #[pyfunction]
-pub(super) fn blank_top_rgb(
-    py: Python<'_>,
-    data: &Bound<'_, PyBytes>,
-    width: usize,
-    height: usize,
-) -> PyResult<f64> {
+pub(super) fn blank_top_rgb(py: Python<'_>, data: &Bound<'_, PyBytes>, width: usize, height: usize) -> PyResult<f64> {
     if width.checked_mul(height).and_then(|n| n.checked_mul(3)) != Some(data.as_bytes().len()) {
         return Err(PyValueError::new_err("invalid RGB buffer"));
     }
@@ -45,12 +32,7 @@ pub(super) fn blank_top_rgb(
 
 /// 灰度图保持原始字节和阈值，纯扫描释放 GIL。
 #[pyfunction]
-pub(super) fn blank_top_gray(
-    py: Python<'_>,
-    data: &Bound<'_, PyBytes>,
-    width: usize,
-    height: usize,
-) -> PyResult<f64> {
+pub(super) fn blank_top_gray(py: Python<'_>, data: &Bound<'_, PyBytes>, width: usize, height: usize) -> PyResult<f64> {
     if width.checked_mul(height) != Some(data.as_bytes().len()) {
         return Err(PyValueError::new_err("invalid grayscale buffer"));
     }
@@ -72,9 +54,7 @@ pub fn crop_bitmap_bgr<'py>(
 ) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
     let input = data.as_bytes();
     let (output, width, height) = py
-        .detach(|| {
-            docvortex_core::pixels::crop_bgr(input, width, height, stride, mode, bbox, angle)
-        })
+        .detach(|| docvortex_core::pixels::crop_bgr(input, width, height, stride, mode, bbox, angle))
         .map_err(PyValueError::new_err)?;
     Ok((PyBytes::new(py, &output), width, height))
 }

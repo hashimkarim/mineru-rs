@@ -20,9 +20,7 @@ pub(super) fn rtf_group_spans(
     max_depth: usize,
 ) -> ScanRecord {
     let input = data.as_bytes();
-    let result = py.detach(|| {
-        docvortex_core::rtf_groups::group_spans(input, direct_only, max_tokens, max_depth)
-    });
+    let result = py.detach(|| docvortex_core::rtf_groups::group_spans(input, direct_only, max_tokens, max_depth));
     CALLS.fetch_add(1, Ordering::Relaxed);
     BYTES.fetch_add(input.len(), Ordering::Relaxed);
     match result {

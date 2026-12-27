@@ -2,11 +2,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyString, PyTuple};
 
-const PATTERNS: [&str; 3] = [
-    r"[+−-]?\d+(?:\.\d+)?",
-    r"\s*[+−-]?\d+(?:[,.]\d+)?%?\s*",
-    r"\s*[-+]?\d+(?:[,.]\d+)*%?\s*",
-];
+const PATTERNS: [&str; 3] = [r"[+−-]?\d+(?:\.\d+)?", r"\s*[+−-]?\d+(?:[,.]\d+)?%?\s*", r"\s*[-+]?\d+(?:[,.]\d+)*%?\s*"];
 
 /// ASCII 空白与 Python 的 strip 和正则空白保持一致，包含四个信息分隔符。
 fn ascii_space(value: u8) -> bool {
@@ -77,9 +73,7 @@ pub(super) fn graphic_numeric_lines<'py>(
     // 在任何缓存写入前验证完整输入，避免未知对象触发额外属性回调。
     for line in lines.iter() {
         if !line.get_type().is(line_type)
-            || !line
-                .getattr(pyo3::intern!(py, "text"))?
-                .is_exact_instance_of::<PyString>()
+            || !line.getattr(pyo3::intern!(py, "text"))?.is_exact_instance_of::<PyString>()
         {
             return Ok(None);
         }
@@ -92,10 +86,7 @@ pub(super) fn graphic_numeric_lines<'py>(
         let mut matched = 0u8;
         if let Ok(cache) = cache.cast_exact::<PyTuple>() {
             if cache.len() == 3 && cache.get_item(0)?.is(&text) {
-                if let (Ok(a), Ok(b)) = (
-                    cache.get_item(1)?.extract::<u8>(),
-                    cache.get_item(2)?.extract::<u8>(),
-                ) {
+                if let (Ok(a), Ok(b)) = (cache.get_item(1)?.extract::<u8>(), cache.get_item(2)?.extract::<u8>()) {
                     known = a;
                     matched = b;
                 }
@@ -114,22 +105,13 @@ pub(super) fn graphic_numeric_lines<'py>(
                 }
                 known = 7;
             } else {
-                let value = if mode == 0 {
-                    text.call_method0(pyo3::intern!(py, "strip"))?
-                } else {
-                    text.clone()
-                };
-                if matcher.call1((PATTERNS[mode], &value))?.is_truthy()?
-                    && (mode != 0 || value.len()? <= 8)
-                {
+                let value = if mode == 0 { text.call_method0(pyo3::intern!(py, "strip"))? } else { text.clone() };
+                if matcher.call1((PATTERNS[mode], &value))?.is_truthy()? && (mode != 0 || value.len()? <= 8) {
                     matched |= bit;
                 }
                 known |= bit;
             }
-            line.setattr(
-                pyo3::intern!(py, "_graphic_numeric_features"),
-                (&text, known, matched),
-            )?;
+            line.setattr(pyo3::intern!(py, "_graphic_numeric_features"), (&text, known, matched))?;
         }
         if matched & bit != 0 {
             output.append(line)?;

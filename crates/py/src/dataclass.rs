@@ -107,7 +107,7 @@ pub fn dataclass(mut args: Args) -> R {
     Ok(Func::raw("dataclass", move |a| decorate(a.pos[0].clone(), &args)))
 }
 
-fn is_class_var(text: &str) -> bool {
+pub fn is_class_var(text: &str) -> bool {
     let t = text.trim_start_matches(['"', '\'']);
     ["ClassVar", "typing.ClassVar", "t.ClassVar"]
         .iter()

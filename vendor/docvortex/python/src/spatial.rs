@@ -43,11 +43,9 @@ impl BaselineGeometryCandidates {
         heights: Vec<f64>,
         sources: Vec<Option<Box4>>,
     ) -> PyResult<Self> {
-        py.detach(|| {
-            docvortex_core::spatial::BaselineGeometry::new(bounds, groups, boxes, heights, sources)
-        })
-        .map(|index| Self { index })
-        .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported baseline geometry"))
+        py.detach(|| docvortex_core::spatial::BaselineGeometry::new(bounds, groups, boxes, heights, sources))
+            .map(|index| Self { index })
+            .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported baseline geometry"))
     }
     /// 返回当前原始行序的有限批次，不保存整页行对。
     fn rows(&self, py: Python<'_>, start: usize, count: usize, budget: usize) -> Vec<Vec<usize>> {
@@ -65,15 +63,10 @@ pub(super) struct AnnotationGeometry {
 impl AnnotationGeometry {
     /// 一次验证并打包普通浮点片段，其他数值使用同一类的精确聚合入口。
     #[new]
-    fn new(
-        py: Python<'_>,
-        fragments: Vec<docvortex_core::annotation_geometry::Fragment>,
-    ) -> PyResult<Self> {
+    fn new(py: Python<'_>, fragments: Vec<docvortex_core::annotation_geometry::Fragment>) -> PyResult<Self> {
         py.detach(|| docvortex_core::annotation_geometry::AnnotationGeometry::new(fragments))
             .map(|index| Self { index })
-            .ok_or_else(|| {
-                pyo3::exceptions::PyValueError::new_err("unsupported annotation geometry")
-            })
+            .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("unsupported annotation geometry"))
     }
     /// 整数、非有限值及极端坐标在 Rust 内执行相同聚合，算术借用解释器以保留精确值和首见来源。
     #[staticmethod]
@@ -89,9 +82,7 @@ impl AnnotationGeometry {
             || selected.iter().any(|i| *i >= fragments.len())
             || local.as_ref().is_some_and(|b| b.len() != 4)
         {
-            return Err(pyo3::exceptions::PyValueError::new_err(
-                "invalid annotation query",
-            ));
+            return Err(pyo3::exceptions::PyValueError::new_err("invalid annotation query"));
         }
         let operators = py.import("operator")?;
         let builtins = py.import("builtins")?;
@@ -107,11 +98,7 @@ impl AnnotationGeometry {
             for axis in 0..4 {
                 let before = fragments[a[axis]].1[axis].bind(py);
                 let next = fragments[b[axis]].1[axis].bind(py);
-                let selected = if axis < 2 {
-                    lt.call1((next, before))?
-                } else {
-                    gt.call1((next, before))?
-                };
+                let selected = if axis < 2 { lt.call1((next, before))? } else { gt.call1((next, before))? };
                 if selected.is_truthy()? {
                     result[axis] = b[axis];
                 }
@@ -127,10 +114,7 @@ impl AnnotationGeometry {
                 continue;
             }
             if let Some(region) = &local {
-                if gt
-                    .call1((bbox[3].bind(py), region[1].bind(py)))?
-                    .is_truthy()?
-                {
+                if gt.call1((bbox[3].bind(py), region[1].bind(py)))?.is_truthy()? {
                     let overlap = maximum.call1((
                         0.0,
                         subtract.call1((
@@ -163,11 +147,7 @@ impl AnnotationGeometry {
         }
         let mut union = None;
         for (_, bbox, _) in &lines {
-            union = Some(if let Some(previous) = union {
-                combine(previous, *bbox)?
-            } else {
-                *bbox
-            });
+            union = Some(if let Some(previous) = union { combine(previous, *bbox)? } else { *bbox });
         }
         Ok((lines, union))
     }

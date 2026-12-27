@@ -13,21 +13,11 @@ pub struct FontInfo {
     release: Option<unsafe extern "C" fn(*mut FontInfo)>,
     enum_fonts: Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void)>,
     map_font: Option<
-        unsafe extern "C" fn(
-            *mut FontInfo,
-            c_int,
-            c_int,
-            c_int,
-            c_int,
-            *const c_char,
-            *mut c_int,
-        ) -> *mut c_void,
+        unsafe extern "C" fn(*mut FontInfo, c_int, c_int, c_int, c_int, *const c_char, *mut c_int) -> *mut c_void,
     >,
     get_font: Option<unsafe extern "C" fn(*mut FontInfo, *const c_char) -> *mut c_void>,
-    get_data:
-        Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void, u32, *mut u8, c_ulong) -> c_ulong>,
-    get_name:
-        Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void, *mut c_char, c_ulong) -> c_ulong>,
+    get_data: Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void, u32, *mut u8, c_ulong) -> c_ulong>,
+    get_name: Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void, *mut c_char, c_ulong) -> c_ulong>,
     get_charset: Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void) -> c_int>,
     delete_font: Option<unsafe extern "C" fn(*mut FontInfo, *mut c_void)>,
 }
@@ -81,14 +71,11 @@ impl FontProvider {
     ) -> Result<Arc<Self>, String> {
         if classify_legacy == 0
             || addresses.contains(&0)
-            || tables
-                .values()
-                .any(|(offset, size)| offset.checked_add(*size).is_none_or(|end| end > data.len()))
+            || tables.values().any(|(offset, size)| offset.checked_add(*size).is_none_or(|end| end > data.len()))
         {
             return Err("Invalid font runtime arguments".into());
         }
-        let get: unsafe extern "system" fn() -> *mut FontInfo =
-            unsafe { std::mem::transmute(addresses[0]) };
+        let get: unsafe extern "system" fn() -> *mut FontInfo = unsafe { std::mem::transmute(addresses[0]) };
         let default = unsafe { get() };
         if default.is_null() {
             return Err("PDFium did not provide its default system font interface".into());
@@ -107,21 +94,15 @@ impl FontProvider {
             },
             lock: ReentrantMutex::new(()),
             default: Cell::new(default),
-            free: unsafe {
-                std::mem::transmute::<usize, unsafe extern "system" fn(*mut FontInfo)>(addresses[1])
-            },
-            set: unsafe {
-                std::mem::transmute::<usize, unsafe extern "system" fn(*mut FontInfo)>(addresses[2])
-            },
+            free: unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(*mut FontInfo)>(addresses[1]) },
+            set: unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(*mut FontInfo)>(addresses[2]) },
             data,
             tables,
             cache_name,
             aliases,
             suffixes,
             classify_legacy: unsafe {
-                std::mem::transmute::<usize, unsafe extern "C" fn(*const u8, usize, i32) -> i32>(
-                    classify_legacy,
-                )
+                std::mem::transmute::<usize, unsafe extern "C" fn(*const u8, usize, i32) -> i32>(classify_legacy)
             },
             handles: RefCell::new(HashMap::new()),
             requests: RefCell::new(HashMap::new()),
@@ -166,30 +147,18 @@ impl FontProvider {
     /// 返回不依赖 Python 回调的运行时诊断。
     pub fn stats(&self) -> (bool, usize, usize) {
         let _guard = self.lock.lock();
-        (
-            self.released.get(),
-            self.bundled_requests.get(),
-            self.full_font_copies.get(),
-        )
+        (self.released.get(), self.bundled_requests.get(), self.full_font_copies.get())
     }
     /// 分配与系统地址无关的 opaque 句柄，溢出作为永久回调故障处理。
     fn allocate(&self, handle: Handle) -> *mut c_void {
-        let id = self
-            .next
-            .get()
-            .checked_add(1)
-            .expect("font handle exhausted");
+        let id = self.next.get().checked_add(1).expect("font handle exhausted");
         self.next.set(id);
         self.handles.borrow_mut().insert(id, handle);
         id as *mut c_void
     }
     /// 取得自有句柄，非法句柄由最外层 panic 隔离转为 ABI 失败值。
     fn lookup(&self, handle: *mut c_void) -> Handle {
-        *self
-            .handles
-            .borrow()
-            .get(&(handle as usize))
-            .expect("unknown font handle")
+        *self.handles.borrow().get(&(handle as usize)).expect("unknown font handle")
     }
     /// 使用固定字符集及显式族名识别规则，系统字体请求不做任意子串匹配。
     pub fn classify(&self, face: &[u8], charset: i32) -> Option<i32> {
@@ -205,31 +174,20 @@ impl FontProvider {
             let value = unsafe { (self.classify_legacy)(face.as_ptr(), face.len(), charset) };
             return (value >= 0).then_some(value);
         }
-        let mut name = std::str::from_utf8(face)
-            .expect("ASCII font name")
-            .trim_start_matches('@');
-        if name.len() >= 7
-            && name.as_bytes()[..6].iter().all(u8::is_ascii_uppercase)
-            && name.as_bytes()[6] == b'+'
-        {
+        let mut name = std::str::from_utf8(face).expect("ASCII font name").trim_start_matches('@');
+        if name.len() >= 7 && name.as_bytes()[..6].iter().all(u8::is_ascii_uppercase) && name.as_bytes()[6] == b'+' {
             name = &name[7..];
         }
         let name: String = name
             .chars()
             .filter(|c| {
                 !c.is_ascii_whitespace()
-                    && ![
-                        '\u{000b}', '\u{001c}', '\u{001d}', '\u{001e}', '\u{001f}', ',', '_', '-',
-                    ]
-                    .contains(c)
+                    && !['\u{000b}', '\u{001c}', '\u{001d}', '\u{001e}', '\u{001f}', ',', '_', '-'].contains(c)
             })
             .map(|c| c.to_ascii_lowercase())
             .collect();
-        let candidates = std::iter::once(name.as_str()).chain(
-            self.suffixes
-                .iter()
-                .filter_map(|suffix| name.strip_suffix(suffix.as_str())),
-        );
+        let candidates = std::iter::once(name.as_str())
+            .chain(self.suffixes.iter().filter_map(|suffix| name.strip_suffix(suffix.as_str())));
         for candidate in candidates {
             if let Some(value) = self.aliases.get(candidate) {
                 return Some(*value);
@@ -273,12 +231,7 @@ impl Drop for FontProvider {
 }
 
 /// 对所有 C 回调统一隔离 Rust panic，并保留首次失败供宿主检查。
-unsafe fn guarded<T>(
-    info: *mut FontInfo,
-    fallback: T,
-    name: &str,
-    action: impl FnOnce(&FontProvider) -> T,
-) -> T {
+unsafe fn guarded<T>(info: *mut FontInfo, fallback: T, name: &str, action: impl FnOnce(&FontProvider) -> T) -> T {
     let provider = unsafe { &*(info as *const FontProvider) };
     let _guard = provider.lock.lock();
     match catch_unwind(AssertUnwindSafe(|| action(provider))) {
@@ -374,9 +327,7 @@ unsafe extern "C" fn get_font(info: *mut FontInfo, face: *const c_char) -> *mut 
             let name = face_bytes(face);
             if p.depth.get() == 0 {
                 let charset = p.requests.borrow().get(name).copied().unwrap_or(1);
-                let selected = p
-                    .classify(name, charset)
-                    .or_else(|| (name == p.cache_name).then_some(134));
+                let selected = p.classify(name, charset).or_else(|| (name == p.cache_name).then_some(134));
                 if let Some(value) = selected {
                     p.bundled_requests.set(p.bundled_requests.get() + 1);
                     return p.allocate(Handle::Bundled(value));
@@ -407,20 +358,11 @@ unsafe extern "C" fn get_data(
         guarded(info, 0, "_get_font_data", |p| match p.lookup(handle) {
             Handle::System(value) => {
                 let default = p.default.get();
-                ((*default).get_data.expect("missing GetFontData"))(
-                    default,
-                    value as *mut c_void,
-                    table,
-                    buffer,
-                    size,
-                )
+                ((*default).get_data.expect("missing GetFontData"))(default, value as *mut c_void, table, buffer, size)
             }
             Handle::Bundled(_) => {
-                let (offset, length) = if table == 0 {
-                    (0, p.data.len())
-                } else {
-                    p.tables.get(&table).copied().unwrap_or((0, 0))
-                };
+                let (offset, length) =
+                    if table == 0 { (0, p.data.len()) } else { p.tables.get(&table).copied().unwrap_or((0, 0)) };
                 if !buffer.is_null() && size as usize >= length && length > 0 {
                     std::ptr::copy_nonoverlapping(p.data.as_ptr().add(offset), buffer, length);
                     if table == 0 {
@@ -433,19 +375,12 @@ unsafe extern "C" fn get_data(
     }
 }
 /// 固定字库使用带哈希名称，系统句柄则返回原始提供器名称。
-unsafe extern "C" fn get_name(
-    info: *mut FontInfo,
-    handle: *mut c_void,
-    buffer: *mut c_char,
-    size: c_ulong,
-) -> c_ulong {
+unsafe extern "C" fn get_name(info: *mut FontInfo, handle: *mut c_void, buffer: *mut c_char, size: c_ulong) -> c_ulong {
     unsafe {
         guarded(info, 0, "_get_face_name", |p| match p.lookup(handle) {
             Handle::System(value) => {
                 let default = p.default.get();
-                (*default)
-                    .get_name
-                    .map_or(0, |call| call(default, value as *mut c_void, buffer, size))
+                (*default).get_name.map_or(0, |call| call(default, value as *mut c_void, buffer, size))
             }
             Handle::Bundled(_) => {
                 let length = p.cache_name.len() + 1;
@@ -465,9 +400,7 @@ unsafe extern "C" fn get_charset(info: *mut FontInfo, handle: *mut c_void) -> i3
             Handle::Bundled(value) => value,
             Handle::System(value) => {
                 let default = p.default.get();
-                (*default)
-                    .get_charset
-                    .map_or(1, |call| call(default, value as *mut c_void))
+                (*default).get_charset.map_or(1, |call| call(default, value as *mut c_void))
             }
         })
     }
@@ -476,11 +409,7 @@ unsafe extern "C" fn get_charset(info: *mut FontInfo, handle: *mut c_void) -> i3
 unsafe extern "C" fn delete_font(info: *mut FontInfo, handle: *mut c_void) {
     unsafe {
         guarded(info, (), "_delete_font", |p| {
-            let value = p
-                .handles
-                .borrow_mut()
-                .remove(&(handle as usize))
-                .expect("unknown font handle");
+            let value = p.handles.borrow_mut().remove(&(handle as usize)).expect("unknown font handle");
             if let Handle::System(value) = value {
                 let default = p.default.get();
                 if !default.is_null() {

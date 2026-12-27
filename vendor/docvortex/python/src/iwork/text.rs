@@ -42,13 +42,7 @@ fn style_record(archive: &Message, kind: u32) -> Value {
             result["name"] = json!(name);
         }
         if let Some(properties) = archive.bytes(11).and_then(decode_nested) {
-            for (id, name) in [
-                (1, "bold"),
-                (2, "italic"),
-                (10, "script"),
-                (11, "underline"),
-                (12, "strikethrough"),
-            ] {
+            for (id, name) in [(1, "bold"), (2, "italic"), (10, "script"), (11, "underline"), (12, "strikethrough")] {
                 if let Some(value) = properties.varint(id) {
                     result[name] = json!(value);
                 }
@@ -117,8 +111,8 @@ pub(super) fn text(doc: &Document) -> Result<Value, String> {
                 }
             }
             pages::TYPE_TOC_INFO | drawable::TYPE_CAPTION_INFO => {
-                let storage = style::reference_at(&archive, &[1, 4, 1])
-                    .or_else(|| style::reference_at(&archive, &[1, 2, 1]));
+                let storage =
+                    style::reference_at(&archive, &[1, 4, 1]).or_else(|| style::reference_at(&archive, &[1, 2, 1]));
                 if let Some(target) = storage {
                     if kind == pages::TYPE_TOC_INFO {
                         result["contents"][id.to_string()] = json!(target);
@@ -142,10 +136,7 @@ pub(super) fn text(doc: &Document) -> Result<Value, String> {
             _ => result["styles"][id.to_string()] = style_record(&archive, kind),
         }
     }
-    for (_, obj) in doc
-        .objects()
-        .filter(|(_, obj)| obj.message_type() == TYPE_STORAGE)
-    {
+    for (_, obj) in doc.objects().filter(|(_, obj)| obj.message_type() == TYPE_STORAGE) {
         let storage = Message::decode(obj.payload())?;
         // 表格单元格与页眉页脚有各自的读取入口，不能混入正文。
         if matches!(storage.varint(1), Some(1 | 5)) {
@@ -180,17 +171,9 @@ pub(super) fn text(doc: &Document) -> Result<Value, String> {
         result["layout"] = Value::Bool(structure.mode == pages::Mode::PageLayout);
         result["captions"] = visible_captions(doc, &captions);
         result["body"] = json!(structure.body_storage);
-        result["sections"] = json!(structure
-            .sections
-            .iter()
-            .map(|section| section.start)
-            .collect::<Vec<_>>());
+        result["sections"] = json!(structure.sections.iter().map(|section| section.start).collect::<Vec<_>>());
         result["threads"] = Value::Array(
-            structure
-                .threads
-                .iter()
-                .map(|thread| json!({"storage": thread.storage, "boxes": thread.boxes}))
-                .collect(),
+            structure.threads.iter().map(|thread| json!({"storage": thread.storage, "boxes": thread.boxes})).collect(),
         );
     }
     Ok(result)

@@ -22,10 +22,7 @@ pub(super) fn box_tuple(b: Box4) -> BoxTuple {
 }
 
 /// 普通数值直接提取；特殊可迭代输入仍使用原 Python 校验语义。
-pub(super) fn read_boxes(
-    values: &Bound<'_, PyList>,
-    fallback: &Bound<'_, PyAny>,
-) -> PyResult<Vec<Option<Box4>>> {
+pub(super) fn read_boxes(values: &Bound<'_, PyList>, fallback: &Bound<'_, PyAny>) -> PyResult<Vec<Option<Box4>>> {
     values
         .iter()
         .map(|v| match v.extract::<Option<Box4>>() {

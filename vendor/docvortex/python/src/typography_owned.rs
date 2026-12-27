@@ -16,9 +16,7 @@ fn plain_box(value: &Bound<'_, PyAny>, bbox_type: &Bound<'_, PyAny>) -> Option<O
     } else {
         value.clone()
     };
-    if (!raw.is_exact_instance_of::<PyList>() && !raw.is_exact_instance_of::<PyTuple>())
-        || raw.len().ok()? != 4
-    {
+    if (!raw.is_exact_instance_of::<PyList>() && !raw.is_exact_instance_of::<PyTuple>()) || raw.len().ok()? != 4 {
         return None;
     }
     let mut b = [0.0; 4];
@@ -91,16 +89,11 @@ pub(super) fn typography_owned<'py>(
     if ![0.0, 90.0, 180.0, 270.0].contains(&angle) {
         return Ok(None);
     }
-    let Some(Some(line_box)) = plain_box(&line.getattr(pyo3::intern!(py, "bbox"))?, bbox_type)
-    else {
+    let Some(Some(line_box)) = plain_box(&line.getattr(pyo3::intern!(py, "bbox"))?, bbox_type) else {
         return Ok(None);
     };
     let local = geometry::rotate(line_box, size, angle as i32);
-    let fallback_height = if local[3] - local[1] > 0.1 {
-        local[3] - local[1]
-    } else {
-        0.1
-    };
+    let fallback_height = if local[3] - local[1] > 0.1 { local[3] - local[1] } else { 0.1 };
     let raw_chars = line.getattr(pyo3::intern!(py, "chars"))?;
     let Ok(chars) = raw_chars.cast_exact::<PyList>() else {
         return Ok(None);
@@ -148,14 +141,11 @@ pub(super) fn typography_owned<'py>(
             keep
         };
         let bbox = if keep {
-            let raw = char
-                .get_item(pyo3::intern!(py, "bbox"))?
-                .unwrap_or_else(|| py.None().into_bound(py));
+            let raw = char.get_item(pyo3::intern!(py, "bbox"))?.unwrap_or_else(|| py.None().into_bound(py));
             let Some(bbox) = plain_box(&raw, bbox_type) else {
                 return Ok(None);
             };
-            geometry::clip(geometry::normalize(bbox, false), size)
-                .map(|b| geometry::rotate(b, size, angle as i32))
+            geometry::clip(geometry::normalize(bbox, false), size).map(|b| geometry::rotate(b, size, angle as i32))
         } else {
             None
         };
@@ -197,8 +187,7 @@ pub(super) fn typography_owned<'py>(
                 let (identifier, weight) = if name.is_empty() {
                     (None, None)
                 } else {
-                    let Some(flags) = plain_flags(font.get_item(pyo3::intern!(py, "flags"))?)
-                    else {
+                    let Some(flags) = plain_flags(font.get_item(pyo3::intern!(py, "flags"))?) else {
                         return Ok(None);
                     };
                     let signature = (name, flags);
@@ -216,8 +205,7 @@ pub(super) fn typography_owned<'py>(
                         signatures.push(signature);
                         index
                     };
-                    let Some(weight) = plain_weight(font.get_item(pyo3::intern!(py, "weight"))?)
-                    else {
+                    let Some(weight) = plain_weight(font.get_item(pyo3::intern!(py, "weight"))?) else {
                         return Ok(None);
                     };
                     (Some(identifier), weight)
@@ -243,8 +231,7 @@ pub(super) fn typography_owned<'py>(
             Some(*family_ids.entry(name).or_insert(next))
         });
     }
-    let result = py
-        .detach(move || statistics::typography(boxes, fonts, weights, &families, fallback_height));
+    let result = py.detach(move || statistics::typography(boxes, fonts, weights, &families, fallback_height));
     Ok(result.map(|metrics| {
         let signature = metrics.2.map(|winner| signature_objects[winner].clone());
         (metrics, signature)

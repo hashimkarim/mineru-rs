@@ -1,14 +1,13 @@
 //! 整数线段、多边形掩码和抗锯齿推理线；定点规则与参考后端一致。
 const ONE: i64 = 65536;
 const SLOPE: [i64; 32] = [
-    181, 181, 181, 182, 182, 183, 184, 185, 187, 188, 190, 192, 194, 196, 198, 201, 203, 206, 209,
-    211, 214, 218, 221, 224, 227, 231, 235, 238, 242, 246, 250, 254,
+    181, 181, 181, 182, 182, 183, 184, 185, 187, 188, 190, 192, 194, 196, 198, 201, 203, 206, 209, 211, 214, 218, 221,
+    224, 227, 231, 235, 238, 242, 246, 250, 254,
 ];
 const FILTER: [i64; 64] = [
-    168, 177, 185, 194, 202, 210, 218, 224, 231, 236, 241, 246, 249, 252, 254, 254, 254, 254, 252,
-    249, 246, 241, 236, 231, 224, 218, 210, 202, 194, 185, 177, 168, 158, 149, 140, 131, 122, 114,
-    105, 97, 89, 82, 75, 68, 62, 56, 50, 45, 40, 36, 32, 28, 25, 22, 19, 16, 14, 12, 11, 9, 8, 7,
-    5, 5,
+    168, 177, 185, 194, 202, 210, 218, 224, 231, 236, 241, 246, 249, 252, 254, 254, 254, 254, 252, 249, 246, 241, 236,
+    231, 224, 218, 210, 202, 194, 185, 177, 168, 158, 149, 140, 131, 122, 114, 105, 97, 89, 82, 75, 68, 62, 56, 50, 45,
+    40, 36, 32, 28, 25, 22, 19, 16, 14, 12, 11, 9, 8, 7, 5, 5,
 ];
 
 /// 先处理上下边界再处理左右边界，端点转换向零截断。
@@ -16,10 +15,7 @@ fn clip(width: i64, height: i64, mut a: [i64; 2], mut b: [i64; 2]) -> (bool, [i6
     let right = width - 1;
     let bottom = height - 1;
     let code = |p: [i64; 2]| {
-        (p[0] < 0) as i32
-            + (p[0] > right) as i32 * 2
-            + (p[1] < 0) as i32 * 4
-            + (p[1] > bottom) as i32 * 8
+        (p[0] < 0) as i32 + (p[0] > right) as i32 * 2 + (p[1] < 0) as i32 * 4 + (p[1] > bottom) as i32 * 8
     };
     let mut c1 = code(a);
     let mut c2 = code(b);
@@ -74,25 +70,13 @@ fn line8(data: &mut [u8], width: usize, height: usize, a: [i64; 2], b: [i64; 2],
         let advance = error < 0;
         error += -2 * minor + if advance { 2 * major } else { 0 };
         a[0] += if vertical { advance as i64 } else { 1 };
-        a[1] += if vertical {
-            sign
-        } else {
-            sign * advance as i64
-        };
+        a[1] += if vertical { sign } else { sign * advance as i64 };
     }
 }
 
 /// 定点抗锯齿滤波对每个通道做两次整数覆盖混合。
 #[allow(clippy::too_many_arguments)]
-fn line_aa(
-    data: &mut [u8],
-    width: usize,
-    height: usize,
-    channels: usize,
-    a: [i64; 2],
-    b: [i64; 2],
-    value: u8,
-) {
+fn line_aa(data: &mut [u8], width: usize, height: usize, channels: usize, a: [i64; 2], b: [i64; 2], value: u8) {
     let (inside, mut a, mut b) = clip((width as i64) << 16, (height as i64) << 16, a, b);
     if !inside {
         return;
@@ -111,11 +95,7 @@ fn line_aa(
     if step < 0 {
         slope ^= 63;
     }
-    slope = if slope & 32 != 0 {
-        256
-    } else {
-        SLOPE[slope as usize]
-    };
+    slope = if slope & 32 != 0 { 256 } else { SLOPE[slope as usize] };
     let i = (a[major] >> 9) & 120;
     let j = (last >> 9) & 120;
     let t0 = slope << 7;
@@ -137,18 +117,11 @@ fn line_aa(
         let minor_axis = (coordinate >> 16) - 1;
         let remaining = count - scount;
         let correction = ep[((((scount >= 2) as i64 + 1) & (scount | 2)) * 3
-            + (((remaining >= 2) as i64 + 1) & (remaining | 2)))
-            as usize];
+            + (((remaining >= 2) as i64 + 1) & (remaining | 2))) as usize];
         let dist = ((coordinate >> 11) & 31) as usize;
-        for (offset, weight) in [FILTER[dist + 32], FILTER[dist], FILTER[63 - dist]]
-            .iter()
-            .enumerate()
-        {
-            let (x, y) = if horizontal {
-                (axis, minor_axis + offset as i64)
-            } else {
-                (minor_axis + offset as i64, axis)
-            };
+        for (offset, weight) in [FILTER[dist + 32], FILTER[dist], FILTER[63 - dist]].iter().enumerate() {
+            let (x, y) =
+                if horizontal { (axis, minor_axis + offset as i64) } else { (minor_axis + offset as i64, axis) };
             if x >= 0 && y >= 0 && x < width as i64 && y < height as i64 {
                 let alpha = ((correction * weight) >> 8) & 255;
                 for channel in 0..channels {
@@ -165,28 +138,13 @@ fn line_aa(
 }
 
 /// 凸多边形分别推进两条边，实体填充位于抗锯齿轮廓之内。
-fn convex_aa(
-    data: &mut [u8],
-    width: usize,
-    height: usize,
-    channels: usize,
-    points: &[[i64; 2]],
-    value: u8,
-) {
+fn convex_aa(data: &mut [u8], width: usize, height: usize, channels: usize, points: &[[i64; 2]], value: u8) {
     let n = points.len();
     if n == 0 {
         return;
     }
     for i in 0..n {
-        line_aa(
-            data,
-            width,
-            height,
-            channels,
-            points[(i + n - 1) % n],
-            points[i],
-            value,
-        );
+        line_aa(data, width, height, channels, points[(i + n - 1) % n], points[i], value);
     }
     let mut low = 0;
     for i in 1..n {
@@ -202,10 +160,7 @@ fn convex_aa(
         return;
     }
     let ymax = ((points.iter().map(|v| v[1]).max().unwrap() + 32768) >> 16).min(height as i64 - 1);
-    let mut edge = [
-        [low as i64, 1, -ONE, 0, ymin],
-        [low as i64, n as i64 - 1, -ONE, 0, ymin],
-    ];
+    let mut edge = [[low as i64, 1, -ONE, 0, ymin], [low as i64, n as i64 - 1, -ONE, 0, ymin]];
     let mut remaining = n as i64;
     for y in ymin..=ymax {
         if y < ymax || y == ymin {
@@ -245,8 +200,7 @@ fn convex_aa(
             let x1 = ((left + 65535) >> 16).max(0);
             let x2 = (right >> 16).min(width as i64 - 1);
             if x1 <= x2 {
-                data[(y as usize * width + x1 as usize) * channels
-                    ..(y as usize * width + x2 as usize + 1) * channels]
+                data[(y as usize * width + x1 as usize) * channels..(y as usize * width + x2 as usize + 1) * channels]
                     .fill(value);
             }
         }
@@ -266,10 +220,7 @@ pub fn lines(
     value: u8,
     thickness: usize,
 ) -> Result<Vec<u8>, String> {
-    if width
-        .checked_mul(height)
-        .and_then(|v| v.checked_mul(channels))
-        != Some(data.len())
+    if width.checked_mul(height).and_then(|v| v.checked_mul(channels)) != Some(data.len())
         || thickness == 0
         || thickness > 1024
     {
@@ -280,9 +231,7 @@ pub fn lines(
         let mut start = [line[0] as i64, line[1] as i64];
         let mut end = [line[2] as i64, line[3] as i64];
         if thickness > 1
-            && [start, end]
-                .iter()
-                .any(|p| p[0] < 0 || p[1] < 0 || p[0] >= width as i64 || p[1] >= height as i64)
+            && [start, end].iter().any(|p| p[0] < 0 || p[1] < 0 || p[0] >= width as i64 || p[1] >= height as i64)
         {
             let margin = thickness as i64;
             let (_, a, b) = clip(
@@ -308,12 +257,8 @@ pub fn lines(
             let factor = (radius + ((thickness & 1) as i64) * 32768) as f64 / length;
             let px = (dy * factor).round_ties_even() as i64;
             let py = (dx * factor).round_ties_even() as i64;
-            let points = [
-                [a[0] + px, a[1] + py],
-                [a[0] - px, a[1] - py],
-                [b[0] - px, b[1] - py],
-                [b[0] + px, b[1] + py],
-            ];
+            let points =
+                [[a[0] + px, a[1] + py], [a[0] - px, a[1] - py], [b[0] - px, b[1] - py], [b[0] + px, b[1] + py]];
             convex_aa(&mut output, width, height, channels, &points, value);
         }
         let rounded = (radius + 32768) >> 16;
@@ -330,10 +275,8 @@ pub fn lines(
             let mut points = Vec::new();
             for angle in (0..=360).step_by(delta) {
                 let radians = (angle as f64).to_radians();
-                let x = (center[0] as f64 + radius as f64 * radians.cos() as f32 as f64)
-                    .round_ties_even() as i64;
-                let y = (center[1] as f64 + radius as f64 * radians.sin() as f32 as f64)
-                    .round_ties_even() as i64;
+                let x = (center[0] as f64 + radius as f64 * radians.cos() as f32 as f64).round_ties_even() as i64;
+                let y = (center[1] as f64 + radius as f64 * radians.sin() as f32 as f64).round_ties_even() as i64;
                 if points.last() != Some(&[x, y]) {
                     points.push([x, y]);
                 }
@@ -345,18 +288,8 @@ pub fn lines(
 }
 
 /// 任意整数多边形按偶奇扫描线填充，另绘制八连通边界。
-pub fn polygons(
-    width: usize,
-    height: usize,
-    polygons: &[Vec<[i32; 2]>],
-    value: u8,
-) -> Result<Vec<u8>, String> {
-    let mut output = vec![
-        0;
-        width
-            .checked_mul(height)
-            .ok_or("polygon image size overflow")?
-    ];
+pub fn polygons(width: usize, height: usize, polygons: &[Vec<[i32; 2]>], value: u8) -> Result<Vec<u8>, String> {
+    let mut output = vec![0; width.checked_mul(height).ok_or("polygon image size overflow")?];
     let mut edges = Vec::new();
     for polygon in polygons {
         for i in 0..polygon.len() {
@@ -367,11 +300,7 @@ pub fn polygons(
             line8(&mut output, width, height, a, b, value);
             if a[1] != b[1] {
                 let (_, c0, c1) = clip(width as i64, height as i64, a, b);
-                let (cy0, cy1) = if c0[1] != c1[1] {
-                    (c0[1], c1[1])
-                } else {
-                    (a[1], b[1])
-                };
+                let (cy0, cy1) = if c0[1] != c1[1] { (c0[1], c1[1]) } else { (a[1], b[1]) };
                 let dx = ((c1[0] - c0[0]) << 16) / (cy1 - cy0);
                 let mut x = (c0[0] << 16) + (a[1] - cy0) * dx;
                 if a[1] > b[1] {
@@ -394,8 +323,7 @@ pub fn polygons(
             let left = ((pair[0] + 65535) >> 16).max(0);
             let right = (pair[1] >> 16).min(width as i64 - 1);
             if left <= right {
-                output[y as usize * width + left as usize..y as usize * width + right as usize + 1]
-                    .fill(value);
+                output[y as usize * width + left as usize..y as usize * width + right as usize + 1].fill(value);
             }
         }
     }

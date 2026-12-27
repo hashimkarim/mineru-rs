@@ -20,6 +20,8 @@ impl Native for Alias {
     }
     fn getattr(&self, _: &Val, name: Sym) -> R<Option<Val>> {
         match name {
+            S::__origin__ if is_annotated(self) => Ok(Some(self.args[0].clone())),
+            S::__metadata__ if is_annotated(self) => Ok(Some(Val::tuple(self.args[1..].to_vec()))),
             S::__origin__ => Ok(Some(self.origin.clone())),
             S::__args__ => Ok(Some(Val::Tuple(self.args.clone()))),
             _ => lookup(&self.origin, name),
@@ -73,7 +75,8 @@ impl Native for Union {
 
 impl Native for Special {
     fn class(&self) -> Rc<Class> {
-        thread_class!("_SpecialForm", "typing")
+        // `Any` is a class.
+        if &*self.0 == "Any" { cls(T::Type) } else { thread_class!("_SpecialForm", "typing") }
     }
     fn getattr(&self, _: &Val, name: Sym) -> R<Option<Val>> {
         Ok((name == S::__name__).then(|| Val::Str(self.0.clone())))
@@ -86,7 +89,13 @@ impl Native for Special {
         match &*self.0 {
             "Optional" => Ok(Val::native(Union(vec![args[0].clone(), Val::None]))),
             "Union" => Ok(Val::native(Union(args.to_vec()))),
-            "Annotated" | "Final" | "ClassVar" => Ok(args[0].clone()),
+            "Final" | "ClassVar" => Ok(args[0].clone()),
+            // `Annotated[Annotated[T, a], b]` is `Annotated[T, a, b]`.
+            "Annotated" if args[0].as_native::<Alias>().is_some_and(is_annotated) => {
+                let inner = args[0].as_native::<Alias>().map(|a| a.args.to_vec()).unwrap_or_default();
+                let all: Vec<Val> = inner.into_iter().chain(args[1..].iter().cloned()).collect();
+                Ok(Val::native(Alias { origin: special(&self.0), args: all.into() }))
+            }
             _ => Ok(Val::native(Alias { origin: special(&self.0), args })),
         }
     }
@@ -98,6 +107,23 @@ impl Native for Special {
     }
     fn repr(&self) -> R<String> {
         Ok(format!("typing.{}", &*self.0))
+    }
+}
+
+/// Whether this is `Annotated[...]`, whose type is the first argument.
+pub fn is_annotated(a: &Alias) -> bool {
+    a.origin.as_native::<Special>().is_some_and(|s| &*s.0 == "Annotated")
+}
+
+pub fn annotated(t: Val, metadata: Val) -> Val {
+    Val::native(Alias { origin: special("Annotated"), args: [t, metadata].into() })
+}
+
+/// The type inside `Annotated[...]`.
+fn bare(v: Val) -> Val {
+    match v.as_native::<Alias>() {
+        Some(a) if is_annotated(a) => a.args[0].clone(),
+        _ => v,
     }
 }
 
@@ -149,7 +175,7 @@ pub fn instance_check(v: &Val, c: &Val) -> R<Option<bool>> {
         return Ok(Some(false));
     }
     if let Some(a) = c.as_native::<Alias>() {
-        return isinstance(v, &a.origin).map(Some);
+        return isinstance(v, if is_annotated(a) { &a.args[0] } else { &a.origin }).map(Some);
     }
     Ok(match c.as_native::<Special>().map(|s| &*s.0) {
         Some("Any") => Some(true),
@@ -348,7 +374,7 @@ pub fn get_type_hints(args: Args) -> R {
     let mut d = Dict::new();
     for k in c.mro.iter().rev().chain([c]) {
         for a in k.annotations.borrow().iter() {
-            d.insert(Val::Str(a.name.name()), (a.value)()?)?;
+            d.insert(Val::Str(a.name.name()), bare((a.value)()?))?;
         }
     }
     Ok(Val::dict(d))

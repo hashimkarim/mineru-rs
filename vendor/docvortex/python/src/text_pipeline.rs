@@ -8,10 +8,7 @@ use std::sync::{Mutex, OnceLock};
 static UNICODE_CACHE: OnceLock<Mutex<HashMap<char, u8>>> = OnceLock::new();
 
 /// 为页面中不同的非 ASCII 字符读取解释器版本对应的 Unicode 属性。
-pub(crate) fn unicode_properties(
-    py: Python<'_>,
-    chars: &[TextChar],
-) -> PyResult<UnicodeProperties> {
+pub(crate) fn unicode_properties(py: Python<'_>, chars: &[TextChar]) -> PyResult<UnicodeProperties> {
     let mut properties = UnicodeProperties::default();
     let cache = UNICODE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let mut missing = Vec::new();
@@ -59,9 +56,7 @@ fn read_chars(py: Python<'_>, chars: &Bound<'_, PyList>) -> PyResult<Option<Vec<
     if !chars.is_exact_instance_of::<PyList>() {
         return Ok(None);
     }
-    let bbox_type = py
-        .import("docvortex.document.pdf.text._contracts")?
-        .getattr("Bbox")?;
+    let bbox_type = py.import("docvortex.document.pdf.text._contracts")?.getattr("Bbox")?;
     let mut records = Vec::with_capacity(chars.len());
     let mut previous_font: Option<Bound<'_, PyAny>> = None;
     let mut font_id = 0;
@@ -85,9 +80,7 @@ fn read_chars(py: Python<'_>, chars: &Bound<'_, PyList>) -> PyResult<Option<Vec<
             return Ok(None);
         }
         let coordinates = bbox.getattr("bbox")?;
-        if !coordinates.is_exact_instance_of::<PyList>()
-            && !coordinates.is_exact_instance_of::<PyTuple>()
-        {
+        if !coordinates.is_exact_instance_of::<PyList>() && !coordinates.is_exact_instance_of::<PyTuple>() {
             return Ok(None);
         }
         if coordinates.len()? != 4 {
@@ -187,8 +180,7 @@ pub fn group_text_lines<'py>(
         return Ok(None);
     };
     let unicode = unicode_properties(py, &records)?;
-    let lines = py
-        .detach(|| text_pipeline::group_text_lines(&records, height_threshold, distance, &unicode));
+    let lines = py.detach(|| text_pipeline::group_text_lines(&records, height_threshold, distance, &unicode));
     materialize_grouped_lines(py, chars, lines).map(Some)
 }
 
@@ -198,9 +190,7 @@ pub(crate) fn materialize_grouped_lines<'py>(
     chars: &Bound<'py, PyList>,
     lines: Vec<text_pipeline::TextLine>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let bbox_type = py
-        .import("docvortex.document.pdf.text._contracts")?
-        .getattr("Bbox")?;
+    let bbox_type = py.import("docvortex.document.pdf.text._contracts")?.getattr("Bbox")?;
     let output = PyList::empty(py);
     for line in lines {
         let line_value = PyDict::new(py);
@@ -251,14 +241,7 @@ pub fn prepare_visual_lines<'py>(
     }
     let unicode = unicode_properties(py, &records)?;
     let runs = py.detach(|| {
-        text_pipeline::prepare_visual_lines(
-            &records,
-            size,
-            page_rotation,
-            &supported_angles,
-            &unicode,
-            &families,
-        )
+        text_pipeline::prepare_visual_lines(&records, size, page_rotation, &supported_angles, &unicode, &families)
     });
     materialize_visual_runs(py, chars, runs, &signatures).map(Some)
 }
@@ -276,20 +259,18 @@ pub(crate) fn materialize_visual_runs<'py>(
         for index in run.indices {
             members.append(chars.get_item(index)?)?;
         }
-        let metrics = run.typography.map(
-            |(height, width, winner, coverage, weight, emphasis, typography)| {
-                (
-                    height,
-                    width,
-                    winner.map(|index| signatures[index].clone()),
-                    coverage,
-                    weight,
-                    emphasis,
-                    typography,
-                    run.typographic_scale,
-                )
-            },
-        );
+        let metrics = run.typography.map(|(height, width, winner, coverage, weight, emphasis, typography)| {
+            (
+                height,
+                width,
+                winner.map(|index| signatures[index].clone()),
+                coverage,
+                weight,
+                emphasis,
+                typography,
+                run.typographic_scale,
+            )
+        });
         output.append((
             run.text,
             (run.bbox[0], run.bbox[1], run.bbox[2], run.bbox[3]),
@@ -313,9 +294,7 @@ fn prepare_fonts(
     chars: &Bound<'_, PyList>,
     records: &mut [TextChar],
 ) -> PyResult<Option<(Vec<(String, i64)>, Vec<Option<usize>>)>> {
-    let normalize = py
-        .import("docvortex.analyzers.native.pdf.typography")?
-        .getattr("_normalized_font_family")?;
+    let normalize = py.import("docvortex.analyzers.native.pdf.typography")?.getattr("_normalized_font_family")?;
     let mut cache = HashMap::new();
     let mut signatures = Vec::new();
     let mut signature_ids = HashMap::new();
@@ -333,8 +312,7 @@ fn prepare_fonts(
         let name = match name {
             None => String::new(),
             Some(name) if name.is_none() => String::new(),
-            Some(name) if name.is_exact_instance_of::<PyString>() => match name.extract::<String>()
-            {
+            Some(name) if name.is_exact_instance_of::<PyString>() => match name.extract::<String>() {
                 Ok(name) => name,
                 Err(_) => return Ok(None),
             },
@@ -346,10 +324,7 @@ fn prepare_fonts(
             let flags = match font.get_item("flags").ok() {
                 None => 0,
                 Some(flags) if flags.is_none() => 0,
-                Some(flags)
-                    if flags.is_exact_instance_of::<PyInt>()
-                        || flags.is_exact_instance_of::<PyBool>() =>
-                {
+                Some(flags) if flags.is_exact_instance_of::<PyInt>() || flags.is_exact_instance_of::<PyBool>() => {
                     let Ok(flags) = flags.extract::<i64>() else {
                         return Ok(None);
                     };

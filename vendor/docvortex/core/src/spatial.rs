@@ -14,9 +14,7 @@ fn x_overlap(a: Box4, b: Box4) -> f64 {
 }
 
 /// 批量计算标题净空，按源顺序处理相同对象和视觉行，溢出交给 Python。
-pub fn title_gaps(
-    records: Vec<(usize, Option<usize>, Box4, f64, bool)>,
-) -> Option<Vec<(Option<f64>, Option<f64>)>> {
+pub fn title_gaps(records: Vec<(usize, Option<usize>, Box4, f64, bool)>) -> Option<Vec<(Option<f64>, Option<f64>)>> {
     if records.iter().any(|r| {
         r.2.iter().any(|v| !v.is_finite())
             || !r.3.is_finite()
@@ -59,14 +57,9 @@ pub fn title_gaps(
 }
 
 /// 为一页几何分析选择最近上下邻行；距离相等保留第一个来源，返回索引而非复制对象。
-pub fn line_neighbors(
-    records: Vec<(usize, Box4, f64, f64)>,
-) -> Option<Vec<(Option<usize>, Option<usize>)>> {
+pub fn line_neighbors(records: Vec<(usize, Box4, f64, f64)>) -> Option<Vec<(Option<usize>, Option<usize>)>> {
     if records.iter().any(|r| {
-        r.1.iter().any(|v| !v.is_finite())
-            || !r.2.is_finite()
-            || !r.3.is_finite()
-            || !(r.1[2] - r.1[0]).is_finite()
+        r.1.iter().any(|v| !v.is_finite()) || !r.2.is_finite() || !r.3.is_finite() || !(r.1[2] - r.1[0]).is_finite()
     }) {
         return None;
     }
@@ -118,9 +111,7 @@ impl IntervalIndex {
     /// 建立按左端点排序的最大右端点树，输入必须是已经验证的有限区间。
     pub fn new(bounds: Vec<(f64, f64)>, group_ids: Vec<usize>) -> Option<Self> {
         if bounds.len() != group_ids.len()
-            || bounds
-                .iter()
-                .any(|(a, b)| !a.is_finite() || !b.is_finite() || a > b)
+            || bounds.iter().any(|(a, b)| !a.is_finite() || !b.is_finite() || a > b)
             || group_ids.iter().any(|g| *g >= bounds.len())
         {
             return None;
@@ -132,13 +123,7 @@ impl IntervalIndex {
         }
         let mut groups = Vec::with_capacity(count);
         for mut order in members {
-            order.sort_by(|a, b| {
-                bounds[*a]
-                    .0
-                    .partial_cmp(&bounds[*b].0)
-                    .unwrap()
-                    .then(a.cmp(b))
-            });
+            order.sort_by(|a, b| bounds[*a].0.partial_cmp(&bounds[*b].0).unwrap().then(a.cmp(b)));
             let width = order.len().max(1).next_power_of_two();
             let mut maxima = vec![f64::NEG_INFINITY; 2 * width];
             for (position, &index) in order.iter().enumerate() {
@@ -148,18 +133,9 @@ impl IntervalIndex {
                 maxima[node] = maxima[2 * node].max(maxima[2 * node + 1]);
             }
             let lows = order.iter().map(|i| bounds[*i].0).collect();
-            groups.push(Group {
-                order,
-                lows,
-                maxima,
-                width,
-            });
+            groups.push(Group { order, lows, maxima, width });
         }
-        Some(Self {
-            bounds,
-            group_ids,
-            groups,
-        })
+        Some(Self { bounds, group_ids, groups })
     }
 
     /// 返回当前行右侧的相交行，按原始索引排序以保持并查集合并顺序。
@@ -252,22 +228,12 @@ impl BaselineGeometry {
         {
             return None;
         }
-        Some(Self {
-            index: IntervalIndex::new(bounds, groups)?,
-            boxes,
-            heights,
-            sources,
-        })
+        Some(Self { index: IntervalIndex::new(bounds, groups)?, boxes, heights, sources })
     }
 
     /// 只剔除所有参考分支均不可能接受的行对，语义与表格判断仍由 Python 执行。
     fn accepts(&self, i: usize, j: usize) -> bool {
-        let (a, b, ah, bh) = (
-            self.boxes[i],
-            self.boxes[j],
-            self.heights[i],
-            self.heights[j],
-        );
+        let (a, b, ah, bh) = (self.boxes[i], self.boxes[j], self.heights[i], self.heights[j]);
         if same_baseline(a, ah, b, bh) {
             return true;
         }
@@ -292,12 +258,7 @@ impl BaselineGeometry {
         let mut output = Vec::new();
         let mut total = 0;
         for i in start..start.saturating_add(count).min(self.boxes.len()) {
-            let row: Vec<_> = self
-                .index
-                .query(i)
-                .into_iter()
-                .filter(|j| self.accepts(i, *j))
-                .collect();
+            let row: Vec<_> = self.index.query(i).into_iter().filter(|j| self.accepts(i, *j)).collect();
             total += row.len();
             output.push(row);
             if total >= budget {

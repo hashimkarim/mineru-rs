@@ -37,13 +37,7 @@ fn lines_from_bands<'a>(
     let mut lines = Vec::new();
     for &[end, next] in bands.iter().chain(std::iter::once(&[height, height])) {
         if end > start {
-            let mut line = Line {
-                x0: width,
-                y0: start,
-                x1: 0,
-                y1: end,
-                components: 0,
-            };
+            let mut line = Line { x0: width, y0: start, x1: 0, y1: end, components: 0 };
             while let Some(item) = ordered.get(index).filter(|item| item.y0 < end) {
                 line.x0 = line.x0.min(item.x0);
                 line.x1 = line.x1.max(item.x1);
@@ -64,10 +58,7 @@ fn isolated_heading_relations(lines: &[Line], width: usize) -> Vec<[usize; 2]> {
     let mut heights: Vec<usize> = lines
         .iter()
         .filter(|line| {
-            line.components >= 2
-                && line.height() >= 2
-                && line.height() <= width / 12
-                && line.width() >= width / 5
+            line.components >= 2 && line.height() >= 2 && line.height() <= width / 12 && line.width() >= width / 5
         })
         .map(Line::height)
         .collect();
@@ -77,8 +68,7 @@ fn isolated_heading_relations(lines: &[Line], width: usize) -> Vec<[usize; 2]> {
     let middle = heights.len() / 2;
     heights.select_nth_unstable(middle);
     let typical = heights[middle];
-    let text_height =
-        |line: &Line| line.height() * 3 >= typical * 2 && line.height() <= typical * 2;
+    let text_height = |line: &Line| line.height() * 3 >= typical * 2 && line.height() <= typical * 2;
     let mut relations = Vec::new();
     for window in lines.windows(5) {
         let [before, last, heading, first, second] = window else {
@@ -131,25 +121,15 @@ fn accented_text_line(rgb: &[u8], line: &Line, width: usize, background: &[u8; 3
             }
         }
     }
-    ink >= line.height() * 3
-        && ink * 5 <= line.width() * line.height() * 3
-        && colored * 10 >= ink * 7
+    ink >= line.height() * 3 && ink * 5 <= line.width() * line.height() * 3 && colored * 10 >= ink * 7
 }
 
 /// 将两三行强调色文字绑定其后普通正文；单行图注、彩色列表和高图片块保持原规则。
-fn multiline_accent_relations(
-    rgb: &[u8],
-    lines: &[Line],
-    width: usize,
-    background: &[u8; 3],
-) -> Vec<[usize; 2]> {
+fn multiline_accent_relations(rgb: &[u8], lines: &[Line], width: usize, background: &[u8; 3]) -> Vec<[usize; 2]> {
     let mut heights: Vec<_> = lines
         .iter()
         .filter(|line| {
-            line.components >= 3
-                && line.height() >= 2
-                && line.height() <= width / 12
-                && line.width() >= width / 2
+            line.components >= 3 && line.height() >= 2 && line.height() <= width / 12 && line.width() >= width / 2
         })
         .map(Line::height)
         .collect();
@@ -191,23 +171,15 @@ fn multiline_accent_relations(
             || second.height() * 3 < typical * 2
             || second.height() > typical * 3 / 2
             || second.y0 - first.y1 > typical * 2
-            || !group
-                .iter()
-                .any(|line| line.width() >= first.width() * 3 / 4)
-            || group.iter().any(|line| {
-                line.x0.abs_diff(first.x0) > typical || line.width() < first.width() / 5
-            })
+            || !group.iter().any(|line| line.width() >= first.width() * 3 / 4)
+            || group.iter().any(|line| line.x0.abs_diff(first.x0) > typical || line.width() < first.width() / 5)
             || first.x0.abs_diff(second.x0) > typical
-            || group
-                .windows(2)
-                .any(|pair| pair[1].y0 - pair[0].y1 > typical * 3)
+            || group.windows(2).any(|pair| pair[1].y0 - pair[0].y1 > typical * 3)
         {
             continue;
         }
         let after = first.y0 - group.last().unwrap().y1;
-        if after >= typical
-            && after <= typical * 6
-            && (start == 0 || group[0].y0 - lines[start - 1].y1 >= typical * 2)
+        if after >= typical && after <= typical * 6 && (start == 0 || group[0].y0 - lines[start - 1].y1 >= typical * 2)
         {
             result.push([group[0].y0, first.y1]);
         }
@@ -255,13 +227,7 @@ mod tests {
             (16, 154, 380, 165, 20),
         ]
         .into_iter()
-        .map(|(x0, y0, x1, y1, components)| Line {
-            x0,
-            y0,
-            x1,
-            y1,
-            components,
-        })
+        .map(|(x0, y0, x1, y1, components)| Line { x0, y0, x1, y1, components })
         .collect();
         let mut rgb = background.repeat(400 * 180);
         for (index, line) in lines.iter().enumerate() {
@@ -283,10 +249,7 @@ mod tests {
         for dark in [false, true] {
             for color in [[220, 80, 40], [40, 120, 240]] {
                 let (rgb, lines, background) = accent_heading_fixture(dark, color);
-                assert_eq!(
-                    multiline_accent_relations(&rgb, &lines, 400, &background),
-                    [[50, 131]]
-                );
+                assert_eq!(multiline_accent_relations(&rgb, &lines, 400, &background), [[50, 131]]);
             }
         }
     }
@@ -310,8 +273,7 @@ mod tests {
                     let line = &lines[0];
                     for y in line.y0..line.y1 {
                         for x in line.x0..line.x1 {
-                            rgb[(y * 400 + x) * 3..(y * 400 + x) * 3 + 3]
-                                .copy_from_slice(&[220, 80, 40]);
+                            rgb[(y * 400 + x) * 3..(y * 400 + x) * 3 + 3].copy_from_slice(&[220, 80, 40]);
                         }
                     }
                 }
@@ -330,22 +292,10 @@ mod tests {
 
     /// 按真实反例的相对间距构造两段正文和独立短标题，不依赖候选切点。
     fn paragraph_heading() -> Vec<Line> {
-        [
-            (0, 0, 600, 9, 10),
-            (0, 13, 12, 22, 1),
-            (16, 39, 120, 48, 2),
-            (16, 66, 596, 75, 13),
-            (0, 80, 594, 89, 14),
-        ]
-        .into_iter()
-        .map(|(x0, y0, x1, y1, components)| Line {
-            x0,
-            y0,
-            x1,
-            y1,
-            components,
-        })
-        .collect()
+        [(0, 0, 600, 9, 10), (0, 13, 12, 22, 1), (16, 39, 120, 48, 2), (16, 66, 596, 75, 13), (0, 80, 594, 89, 14)]
+            .into_iter()
+            .map(|(x0, y0, x1, y1, components)| Line { x0, y0, x1, y1, components })
+            .collect()
     }
 
     #[test]
@@ -413,20 +363,8 @@ mod tests {
     /// 图片保护带合并的高块不能被内部稀疏文字重新拆成标题行。
     fn retains_picture_band_height_during_component_aggregation() {
         let parts = [
-            Component {
-                x0: 10,
-                y0: 10,
-                x1: 20,
-                y1: 15,
-                pixels: 40,
-            },
-            Component {
-                x0: 30,
-                y0: 50,
-                x1: 40,
-                y1: 55,
-                pixels: 40,
-            },
+            Component { x0: 10, y0: 10, x1: 20, y1: 15, pixels: 40 },
+            Component { x0: 30, y0: 50, x1: 40, y1: 55, pixels: 40 },
         ];
         let lines = lines_from_bands(parts.iter(), &[[0, 5], [80, 100]], 100, 100);
         assert_eq!(lines.len(), 1);

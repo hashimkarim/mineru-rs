@@ -10,29 +10,13 @@ pub unsafe fn read_visible(
     handle: usize,
     queries: &[(usize, Option<i32>)],
 ) -> Result<Vec<bool>, ReadError> {
-    if addresses.contains(&0)
-        || handle == 0
-        || queries
-            .iter()
-            .any(|(index, _)| *index > c_int::MAX as usize)
-    {
-        return Err(ReadError::InvalidInput(
-            "invalid text color bridge arguments",
-        ));
+    if addresses.contains(&0) || handle == 0 || queries.iter().any(|(index, _)| *index > c_int::MAX as usize) {
+        return Err(ReadError::InvalidInput("invalid text color bridge arguments"));
     }
-    type Color = unsafe extern "system" fn(
-        *mut c_void,
-        c_int,
-        *mut c_uint,
-        *mut c_uint,
-        *mut c_uint,
-        *mut c_uint,
-    ) -> c_int;
+    type Color =
+        unsafe extern "system" fn(*mut c_void, c_int, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
     let readers: [Color; 2] = unsafe {
-        [
-            std::mem::transmute::<usize, Color>(addresses[0]),
-            std::mem::transmute::<usize, Color>(addresses[1]),
-        ]
+        [std::mem::transmute::<usize, Color>(addresses[0]), std::mem::transmute::<usize, Color>(addresses[1])]
     };
     let mut output = Vec::with_capacity(queries.len());
     let (mut red, mut green, mut blue, mut alpha) = (0, 0, 0, 0);
@@ -41,16 +25,8 @@ pub unsafe fn read_visible(
         for (position, reader) in readers.iter().enumerate() {
             if ((position == 0 && mode.is_some_and(|m| [0, 2, 4, 6].contains(&m)))
                 || (position == 1 && mode.is_some_and(|m| [1, 2, 5, 6].contains(&m))))
-                && unsafe {
-                    reader(
-                        handle as *mut c_void,
-                        index as c_int,
-                        &mut red,
-                        &mut green,
-                        &mut blue,
-                        &mut alpha,
-                    )
-                } != 0
+                && unsafe { reader(handle as *mut c_void, index as c_int, &mut red, &mut green, &mut blue, &mut alpha) }
+                    != 0
                 && alpha > 0
             {
                 visible = true;

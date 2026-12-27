@@ -575,6 +575,9 @@ pub fn issubclass(a: &Val, b: &Val) -> R<bool> {
     }
 }
 
+/// What pydantic keeps in an instance beside the attributes.
+const HIDDEN: [Sym; 2] = [S::__pydantic_fields_set__, S::__pydantic_extra__];
+
 /// An instance without any attribute.
 pub fn blank(class: &Rc<Class>, base: Val) -> Rc<Obj> {
     Rc::new(Obj {
@@ -612,7 +615,7 @@ impl Obj {
         names
             .iter()
             .zip(slots.iter())
-            .filter(|(_, v)| !matches!(v, Val::Unbound))
+            .filter(|(n, v)| !matches!(v, Val::Unbound) && !HIDDEN.contains(n))
             .map(|(n, v)| (*n, v.clone()))
             .collect()
     }

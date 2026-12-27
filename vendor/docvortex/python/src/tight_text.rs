@@ -70,8 +70,7 @@ fn features(
         Some(c) if c.is_ascii() => (c.is_ascii_alphanumeric(), c.is_ascii_digit()),
         Some(_) => (
             ordinary.call1((&text,))?.extract::<bool>()?,
-            text.call_method0(pyo3::intern!(py, "isdecimal"))?
-                .extract::<bool>()?,
+            text.call_method0(pyo3::intern!(py, "isdecimal"))?.extract::<bool>()?,
         ),
     };
     cache.insert(index, flags);
@@ -87,10 +86,7 @@ pub(super) fn tight_space_candidates<'py>(
     glyph_type: &Bound<'py, PyAny>,
     ordinary: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, PySet>>> {
-    let (Ok(chars), Ok(glyphs)) = (
-        chars_by_source.cast_exact::<PyDict>(),
-        glyphs.cast_exact::<PyTuple>(),
-    ) else {
+    let (Ok(chars), Ok(glyphs)) = (chars_by_source.cast_exact::<PyDict>(), glyphs.cast_exact::<PyTuple>()) else {
         return Ok(None);
     };
     if !super::conversion::plain_integer_keys(chars) {
@@ -118,8 +114,7 @@ pub(super) fn tight_space_candidates<'py>(
         let Some(left_index) = index.checked_sub(1) else {
             return Ok(None);
         };
-        let Some((left, left_decimal)) = features(py, chars, left_index, ordinary, &mut cache)?
-        else {
+        let Some((left, left_decimal)) = features(py, chars, left_index, ordinary, &mut cache)? else {
             return Ok(None);
         };
         if left && !(left_decimal && right_decimal) {

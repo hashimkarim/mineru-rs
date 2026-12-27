@@ -41,10 +41,7 @@ fn bbox(value: Option<Bound<'_, PyAny>>) -> PyResult<Option<[f64; 4]>> {
     if result[3] < result[1] {
         result.swap(1, 3);
     }
-    Ok(
-        (result.iter().all(|v| v.is_finite()) && result[2] > result[0] && result[3] > result[1])
-            .then_some(result),
-    )
+    Ok((result.iter().all(|v| v.is_finite()) && result[2] > result[0] && result[3] > result[1]).then_some(result))
 }
 
 /// 每页读取当前全部字形；重复文字复用不可变类别，字号、可见性与几何每次重新读取。
@@ -83,8 +80,7 @@ pub(super) fn unmapped_formula_ink<'py>(
             return Ok(None);
         };
         let visible = if raw.is_ascii() {
-            raw.bytes().all(|v| (32..=126).contains(&v))
-                && (raw.is_empty() || raw.bytes().any(|v| v != 32))
+            raw.bytes().all(|v| (32..=126).contains(&v)) && (raw.is_empty() || raw.bytes().any(|v| v != 32))
         } else if let Some(visible) = cache.get(raw) {
             *visible
         } else {
@@ -119,17 +115,12 @@ pub(super) fn unmapped_formula_ink<'py>(
         if size.is_nan() || size <= 0.0 {
             continue;
         }
-        if char
-            .get_item(pyo3::intern!(py, "text_object_id"))?
-            .is_none_or(|v| v.is_none())
-        {
+        if char.get_item(pyo3::intern!(py, "text_object_id"))?.is_none_or(|v| v.is_none()) {
             continue;
         }
         let mode = char.get_item(pyo3::intern!(py, "text_render_mode"))?;
         if let Some(value) = mode {
-            if value.is_instance_of::<PyInt>()
-                || value.is_instance_of::<PyFloat>()
-                || value.is_instance_of::<PyBool>()
+            if value.is_instance_of::<PyInt>() || value.is_instance_of::<PyFloat>() || value.is_instance_of::<PyBool>()
             {
                 let mode = number(&value)?;
                 if mode == 3.0 || mode == 7.0 {

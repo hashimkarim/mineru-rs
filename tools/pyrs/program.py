@@ -235,6 +235,27 @@ class Program:
                 m.bindings.setdefault(name, ("from", source, name))
             m.bindings.pop("*", None)
 
+    def reads_annotations(self, module, node):
+        """Whether a class is a model of pydantic, which looks at its annotations."""
+        def found(expr):
+            if isinstance(expr, ast.Call):
+                expr = expr.func
+            if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
+                b = module.bindings.get(expr.value.id, ("",))
+                return self.resolve(module, ("from", b[1], expr.attr)) if b[0] == "mod" else ("",)
+            return module.bindings.get(expr.id, ("",)) if isinstance(expr, ast.Name) else ("",)
+
+        if any(found(d) == ("native", "pydantic.dataclasses", "dataclass") for d in node.decorator_list):
+            return True
+        for b in map(found, node.bases):
+            if b == ("native", "pydantic", "BaseModel"):
+                return True
+            if b[0] in ("var", "snapshot"):
+                parent = next((n for n in b[1].tree.body if isinstance(n, ast.ClassDef) and n.name == b[2]), None)
+                if parent is not None and parent is not node and self.reads_annotations(b[1], parent):
+                    return True
+        return False
+
     def resolve(self, module, b, seen=()):
         """Follows imports to where a name is really bound."""
         if b[0] != "from":

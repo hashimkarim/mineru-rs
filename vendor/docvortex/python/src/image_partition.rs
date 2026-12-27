@@ -23,21 +23,10 @@ pub fn image_partition_plan(
     protected_ranges: Option<Vec<[usize; 2]>>,
     max_page_height: Option<usize>,
     stage_guards: Option<(Vec<[usize; 2]>, Vec<[usize; 2]>)>,
-) -> PyResult<(
-    Vec<usize>,
-    Vec<[usize; 2]>,
-    Vec<[usize; 2]>,
-    [usize; 6],
-    Vec<[usize; 2]>,
-    Vec<[usize; 2]>,
-)> {
+) -> PyResult<(Vec<usize>, Vec<[usize; 2]>, Vec<[usize; 2]>, [usize; 6], Vec<[usize; 2]>, Vec<[usize; 2]>)> {
     let input = pyo3::types::byte_buffer(data)?;
-    if input.is_empty()
-        || width.checked_mul(height).and_then(|n| n.checked_mul(3)) != Some(input.len())
-    {
-        return Err(PyValueError::new_err(
-            "expected C-contiguous uint8 RGB buffer matching image dimensions",
-        ));
+    if input.is_empty() || width.checked_mul(height).and_then(|n| n.checked_mul(3)) != Some(input.len()) {
+        return Err(PyValueError::new_err("expected C-contiguous uint8 RGB buffer matching image dimensions"));
     }
     let (primary, tight) = stage_guards.unwrap_or_default();
     let run = |input: &[u8]| {
@@ -55,8 +44,7 @@ pub fn image_partition_plan(
             (&primary, &tight),
         )
     };
-    let plan = py.detach(|| run(&input))
-    .map_err(|error| {
+    let plan = py.detach(|| run(&input)).map_err(|error| {
         if error.starts_with("resource_limit:") {
             PyMemoryError::new_err(error)
         } else {
@@ -93,11 +81,7 @@ pub fn png_unfilter_to_rgb<'py>(
     trns: Option<&[u8]>,
 ) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
     let (rgb, last) = py
-        .detach(|| {
-            docvortex_core::png_stream::unfilter_to_rgb(
-                scanlines, prev_row, width, color_type, palette, trns,
-            )
-        })
+        .detach(|| docvortex_core::png_stream::unfilter_to_rgb(scanlines, prev_row, width, color_type, palette, trns))
         .map_err(PyValueError::new_err)?;
     Ok((PyBytes::new(py, &rgb), PyBytes::new(py, &last)))
 }

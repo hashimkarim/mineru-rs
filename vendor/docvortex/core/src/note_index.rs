@@ -25,12 +25,7 @@ impl HeightIndex {
             ranks[index] = rank;
         }
         order.sort_by(|&a, &b| items[a].1.partial_cmp(&items[b].1).unwrap());
-        let mut result = Self {
-            nodes: vec![Node::default()],
-            roots: vec![0],
-            centers: Vec::new(),
-            heights,
-        };
+        let mut result = Self { nodes: vec![Node::default()], roots: vec![0], centers: Vec::new(), heights };
         for index in order {
             let root = result.insert(*result.roots.last().unwrap(), 0, items.len(), ranks[index]);
             result.roots.push(root);
@@ -62,8 +57,7 @@ impl HeightIndex {
             let a = self.nodes[left];
             let b = self.nodes[total];
             let c = self.nodes[right];
-            let count =
-                self.nodes[a.left].count + self.nodes[b.left].count - self.nodes[c.left].count;
+            let count = self.nodes[a.left].count + self.nodes[b.left].count - self.nodes[c.left].count;
             let middle = (low + high) / 2;
             if rank < count {
                 left = a.left;
@@ -94,21 +88,11 @@ impl HeightIndex {
         }
         let count = n.div_ceil(4);
         let rank = n - count + count / 2;
-        let a = self.select(
-            self.roots[left],
-            *self.roots.last().unwrap(),
-            self.roots[right],
-            rank,
-        );
+        let a = self.select(self.roots[left], *self.roots.last().unwrap(), self.roots[right], rank);
         let result = if count % 2 == 1 {
             a
         } else {
-            let b = self.select(
-                self.roots[left],
-                *self.roots.last().unwrap(),
-                self.roots[right],
-                rank - 1,
-            );
+            let b = self.select(self.roots[left], *self.roots.last().unwrap(), self.roots[right], rank - 1);
             (b + a) / 2.0
         };
         result.is_finite().then_some(result)
@@ -123,10 +107,7 @@ pub struct CoreRows {
 
 impl CoreRows {
     /// 将同一来源的所有中心纳入行范围，避免重复来源落在排除区间外时误省略。
-    pub fn new(
-        members: Vec<Vec<i64>>,
-        extents: &std::collections::HashMap<i64, (f64, f64)>,
-    ) -> Self {
+    pub fn new(members: Vec<Vec<i64>>, extents: &std::collections::HashMap<i64, (f64, f64)>) -> Self {
         let size = members.len().max(1).next_power_of_two();
         let mut tree = vec![(f64::INFINITY, f64::NEG_INFINITY); size * 2];
         for (row, ids) in members.iter().enumerate() {
@@ -138,16 +119,9 @@ impl CoreRows {
             }
         }
         for i in (1..size).rev() {
-            tree[i] = (
-                tree[i * 2].0.min(tree[i * 2 + 1].0),
-                tree[i * 2].1.max(tree[i * 2 + 1].1),
-            );
+            tree[i] = (tree[i * 2].0.min(tree[i * 2 + 1].0), tree[i * 2].1.max(tree[i * 2 + 1].1));
         }
-        Self {
-            members,
-            size,
-            extents: tree,
-        }
+        Self { members, size, extents: tree }
     }
 
     /// 查询连续行中所有核心来源的中心范围，无需传输或展开成员列表。

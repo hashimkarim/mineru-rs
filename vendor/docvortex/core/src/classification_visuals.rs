@@ -35,12 +35,7 @@ fn area(b: Box4) -> f64 {
 
 /// 计算与参考实现相同的边界交集。
 fn intersect(a: Box4, b: Box4) -> Box4 {
-    [
-        maximum(a[0], b[0]),
-        maximum(a[1], b[1]),
-        minimum(a[2], b[2]),
-        minimum(a[3], b[3]),
-    ]
+    [maximum(a[0], b[0]), maximum(a[1], b[1]), minimum(a[2], b[2]), minimum(a[3], b[3])]
 }
 
 /// 按参考切片顺序计算矩形并集，浮点加法顺序保持不变。
@@ -52,11 +47,8 @@ fn union_area(boxes: &[Box4]) -> f64 {
     let mut total = 0.0;
     for edge in edges.windows(2) {
         let (left, right) = (edge[0], edge[1]);
-        let mut intervals: Vec<_> = valid
-            .iter()
-            .filter(|b| b[0] < right && b[2] > left)
-            .map(|b| (b[1], b[3]))
-            .collect();
+        let mut intervals: Vec<_> =
+            valid.iter().filter(|b| b[0] < right && b[2] > left).map(|b| (b[1], b[3])).collect();
         intervals.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let (mut top, mut height) = (f64::NEG_INFINITY, 0.0);
         for (bottom, end) in intervals {
@@ -104,10 +96,7 @@ pub fn candidates(
     visibility: &[Visibility],
     overlap: f64,
 ) -> Option<Candidates> {
-    if frame
-        .iter()
-        .chain(images.iter().flatten())
-        .any(|v| !v.is_finite())
+    if frame.iter().chain(images.iter().flatten()).any(|v| !v.is_finite())
         || !overlap.is_finite()
         || ![0, 90, 180, 270].contains(&rotation)
     {
@@ -118,10 +107,7 @@ pub fn candidates(
         std::mem::swap(&mut width, &mut height);
     }
     let lookup: HashMap<_, _> = visibility.iter().map(|v| (v.0, (v.1, v.2))).collect();
-    let mut result = Candidates {
-        boxes: Vec::new(),
-        paints: false,
-    };
+    let mut result = Candidates { boxes: Vec::new(), paints: false };
     for &(code, address, bounds) in records {
         if code == 0 || code > 0x10ffff || python_space(code) || address == 0 {
             continue;
@@ -177,20 +163,11 @@ mod tests {
     /// 控制空白要跳过，代理码点与合法非空白字符保持参考计数规则。
     #[test]
     fn whitespace_surrogates_and_overlap() {
-        let records = vec![
-            (28, 1, [1.0, 1.0, 2.0, 2.0]),
-            (0xd800, 1, [1.0, 1.0, 2.0, 2.0]),
-            (65, 2, [2.0, 2.0, 3.0, 3.0]),
-        ];
-        let result = candidates(
-            &records,
-            [0.0, 0.0, 10.0, 10.0],
-            0,
-            &[[0.0, 0.0, 10.0, 10.0]],
-            &[(1, false, None)],
-            0.8,
-        )
-        .unwrap();
+        let records =
+            vec![(28, 1, [1.0, 1.0, 2.0, 2.0]), (0xd800, 1, [1.0, 1.0, 2.0, 2.0]), (65, 2, [2.0, 2.0, 3.0, 3.0])];
+        let result =
+            candidates(&records, [0.0, 0.0, 10.0, 10.0], 0, &[[0.0, 0.0, 10.0, 10.0]], &[(1, false, None)], 0.8)
+                .unwrap();
         assert_eq!(result.boxes.len(), 2);
         assert!(result.paints);
     }
@@ -205,10 +182,7 @@ mod tests {
         ];
         let frame = [0.0, 0.0, 10.0, 10.0];
         let result = candidates(&records, frame, 0, &[frame], &[], 0.8).unwrap();
-        assert_eq!(
-            result.boxes,
-            vec![[1.0, 8.0, 2.0, 9.0], [2.0, 8.0, 10.0, 9.0]]
-        );
+        assert_eq!(result.boxes, vec![[1.0, 8.0, 2.0, 9.0], [2.0, 8.0, 10.0, 9.0]]);
         assert!(result.paints);
     }
 
@@ -219,11 +193,7 @@ mod tests {
             &[0, 1, 0, 0],
             2,
             2,
-            &[
-                [0.51, 0.0, 1.01, 0.5],
-                [0.0, 1.0, 0.5, 2.0],
-                [0.51, 0.0, 1.01, 0.5],
-            ],
+            &[[0.51, 0.0, 1.01, 0.5], [0.0, 1.0, 0.5, 2.0], [0.51, 0.0, 1.01, 0.5]],
             2.0,
             2.0,
         );

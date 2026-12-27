@@ -42,25 +42,14 @@ pub fn resize(
             .and_then(|v| v.checked_mul(channels))
             .and_then(|v| v.checked_mul(depth as usize))
             .ok_or("image size overflow")?
-        || xindices.len()
-            != if mode == 4 {
-                target_w * channels
-            } else {
-                target_w
-            }
+        || xindices.len() != if mode == 4 { target_w * channels } else { target_w }
         || yindices.len() != target_h
         || xweights.len() != xindices.len()
         || yweights.len() != target_h
         || xindices.iter().flatten().any(|&x| x >= width)
         || yindices.iter().flatten().any(|&y| y >= height)
-        || xindices
-            .iter()
-            .zip(xweights)
-            .any(|(i, w)| i.len() != w.len())
-        || yindices
-            .iter()
-            .zip(yweights)
-            .any(|(i, w)| i.len() != w.len())
+        || xindices.iter().zip(xweights).any(|(i, w)| i.len() != w.len())
+        || yindices.iter().zip(yweights).any(|(i, w)| i.len() != w.len())
     {
         return Err("invalid resize buffer or coefficient table".into());
     }
@@ -78,19 +67,14 @@ pub fn resize(
                 for c in 0..channels {
                     let coefficient = if mode == 4 { x * channels + c } else { x };
                     let vertical = |column: usize| -> i32 {
-                        let a = data[(yindices[y][0] * width + xindices[coefficient][column])
-                            * channels
-                            + c] as i32;
-                        let b = data[(yindices[y][1] * width + xindices[coefficient][column])
-                            * channels
-                            + c] as i32;
+                        let a = data[(yindices[y][0] * width + xindices[coefficient][column]) * channels + c] as i32;
+                        let b = data[(yindices[y][1] * width + xindices[coefficient][column]) * channels + c] as i32;
                         (a * yweights[y][0] as i32 + b * yweights[y][1] as i32 + rounding) >> bits
                     };
-                    output[(y * target_w + x) * channels + c] =
-                        ((vertical(0) * xweights[coefficient][0] as i32
-                            + vertical(1) * xweights[coefficient][1] as i32
-                            + rounding)
-                            >> bits) as u8;
+                    output[(y * target_w + x) * channels + c] = ((vertical(0) * xweights[coefficient][0] as i32
+                        + vertical(1) * xweights[coefficient][1] as i32
+                        + rounding)
+                        >> bits) as u8;
                 }
             }
         }
@@ -106,8 +90,7 @@ pub fn resize(
                     for channel in 0..channels {
                         let mut sum = 0f32;
                         for (&index, &weight) in xindices[x].iter().zip(&xweights[x]) {
-                            let pixel =
-                                read(data, (source_y * width + index) * channels + channel, depth);
+                            let pixel = read(data, (source_y * width + index) * channels + channel, depth);
                             sum += pixel * weight;
                         }
                         row[x * channels + channel] = sum;
@@ -117,10 +100,7 @@ pub fn resize(
             });
         }
         // 当前行只解析一次缓存索引，避免每个像素重复进行哈希查找。
-        let vertical_rows: Vec<&[f32]> = yindices[y]
-            .iter()
-            .map(|index| rows[index].as_slice())
-            .collect();
+        let vertical_rows: Vec<&[f32]> = yindices[y].iter().map(|index| rows[index].as_slice()).collect();
         for x in 0..target_w * channels {
             if depth == 1 && mode == 1 {
                 let mut sum = 0i32;
@@ -131,8 +111,7 @@ pub fn resize(
             } else if depth == 1 && mode == 6 && x < target_w * channels / 8 * 8 {
                 let mut sum = vertical_rows[3][x] * (yweights[y][3] / (1u32 << 22) as f32);
                 for index in (0..3).rev() {
-                    sum = vertical_rows[index][x]
-                        .mul_add(yweights[y][index] / (1u32 << 22) as f32, sum);
+                    sum = vertical_rows[index][x].mul_add(yweights[y][index] / (1u32 << 22) as f32, sum);
                 }
                 write(&mut output, y * target_w * channels + x, sum, depth);
             } else if depth == 1 && [2, 6].contains(&mode) {
@@ -166,15 +145,8 @@ fn find(parents: &mut [usize], mut index: usize) -> usize {
 }
 
 /// 两遍扫描标记八连通域，按首次遇到的分区生成确定标签。
-pub fn components(
-    data: &[u8],
-    width: usize,
-    height: usize,
-) -> Result<(Vec<u8>, Vec<[i32; 5]>), String> {
-    if width.checked_mul(height) != Some(data.len())
-        || width > i32::MAX as usize
-        || height > i32::MAX as usize
-    {
+pub fn components(data: &[u8], width: usize, height: usize) -> Result<(Vec<u8>, Vec<[i32; 5]>), String> {
+    if width.checked_mul(height) != Some(data.len()) || width > i32::MAX as usize || height > i32::MAX as usize {
         return Err("invalid component mask".into());
     }
     let mut labels = vec![0usize; data.len()];
@@ -188,21 +160,9 @@ pub fn components(
             let mut roots = [0usize; 4];
             let neighbors = [
                 if x > 0 { labels[y * width + x - 1] } else { 0 },
-                if y > 0 && x > 0 {
-                    labels[(y - 1) * width + x - 1]
-                } else {
-                    0
-                },
-                if y > 0 {
-                    labels[(y - 1) * width + x]
-                } else {
-                    0
-                },
-                if y > 0 && x + 1 < width {
-                    labels[(y - 1) * width + x + 1]
-                } else {
-                    0
-                },
+                if y > 0 && x > 0 { labels[(y - 1) * width + x - 1] } else { 0 },
+                if y > 0 { labels[(y - 1) * width + x] } else { 0 },
+                if y > 0 && x + 1 < width { labels[(y - 1) * width + x + 1] } else { 0 },
             ];
             let mut minimum = usize::MAX;
             for (i, neighbor) in neighbors.into_iter().enumerate() {
@@ -271,12 +231,7 @@ pub fn components(
 }
 
 /// 八邻域边界追踪与直线简化；遍历语义对应公开参考实现。
-pub fn contours(
-    data: &[u8],
-    width: usize,
-    height: usize,
-    external: bool,
-) -> Result<Vec<Vec<[i32; 2]>>, String> {
+pub fn contours(data: &[u8], width: usize, height: usize, external: bool) -> Result<Vec<Vec<[i32; 2]>>, String> {
     if width.checked_mul(height) != Some(data.len()) {
         return Err("invalid contour mask".into());
     }
@@ -360,10 +315,7 @@ pub fn contours(
                         pixels[position] = 2;
                     }
                     if direction != previous_direction {
-                        points.push([
-                            (position % stride) as i32 - 1,
-                            (position / stride) as i32 - 1,
-                        ]);
+                        points.push([(position % stride) as i32 - 1, (position / stride) as i32 - 1]);
                         previous_direction = direction;
                     }
                     if following == start && position == first {
@@ -394,11 +346,7 @@ fn half_round(value: f64) -> f32 {
         return ((value * 16777216.).round_ties_even() / 16777216.) as f32;
     }
     if exponent >= 16 {
-        return if value.is_sign_negative() {
-            f32::NEG_INFINITY
-        } else {
-            f32::INFINITY
-        };
+        return if value.is_sign_negative() { f32::NEG_INFINITY } else { f32::INFINITY };
     }
     let mask = (1u64 << 42) - 1;
     let remainder = bits & mask;
@@ -503,16 +451,11 @@ pub fn warp(
                 }
             })
             .collect();
-        let cubic_row: Vec<f32> = (0..3)
-            .map(|i| (y as f32).mul_add(m[i * 3 + 1], m[i * 3 + 2]))
-            .collect();
+        let cubic_row: Vec<f32> = (0..3).map(|i| (y as f32).mul_add(m[i * 3 + 1], m[i * 3 + 2])).collect();
         for x in 0..target_w {
             let (sx, sy) = if mode == 2 {
                 if affine {
-                    (
-                        (x as f32).mul_add(m[0], cubic_row[0]),
-                        (x as f32).mul_add(m[3], cubic_row[1]),
-                    )
+                    ((x as f32).mul_add(m[0], cubic_row[0]), (x as f32).mul_add(m[3], cubic_row[1]))
                 } else {
                     let d = cubic_row[2] as f64 + x as f64 * m[6] as f64;
                     if d == 0. {
@@ -529,10 +472,7 @@ pub fn warp(
                 if d == 0. {
                     (0., 0.)
                 } else {
-                    (
-                        (x as f32).mul_add(m[0], row[0]) / d,
-                        (x as f32).mul_add(m[3], row[1]) / d,
-                    )
+                    ((x as f32).mul_add(m[0], row[0]) / d, (x as f32).mul_add(m[3], row[1]) / d)
                 }
             } else {
                 let d = (x as f64 * inverse[6] + y as f64 * inverse[7] + inverse[8]) as f32;
@@ -540,10 +480,8 @@ pub fn warp(
                     (0., 0.)
                 } else {
                     (
-                        ((x as f64 * inverse[0] + y as f64 * inverse[1] + inverse[2]) / d as f64)
-                            as f32,
-                        ((x as f64 * inverse[3] + y as f64 * inverse[4] + inverse[5]) / d as f64)
-                            as f32,
+                        ((x as f64 * inverse[0] + y as f64 * inverse[1] + inverse[2]) / d as f64) as f32,
+                        ((x as f64 * inverse[3] + y as f64 * inverse[4] + inverse[5]) / d as f64) as f32,
                     )
                 }
             };
@@ -554,11 +492,8 @@ pub fn warp(
             let wx = cubic_weights(alpha, half);
             let wy = cubic_weights(beta, half);
             for c in 0..channels {
-                let pixel = |ix: i64, iy: i64| {
-                    sample(
-                        data, width, height, channels, depth, ix, iy, c, replicate, value,
-                    )
-                };
+                let pixel =
+                    |ix: i64, iy: i64| sample(data, width, height, channels, depth, ix, iy, c, replicate, value);
                 let result = if mode == 0 {
                     pixel(sx.round_ties_even() as i64, sy.round_ties_even() as i64)
                 } else if mode == 1 {
@@ -578,26 +513,14 @@ pub fn warp(
                         }
                         for (i, &xweight) in wx.iter().enumerate().skip(1) {
                             let p = pixel(bx + i as i64 - 1, by + j as i64 - 1);
-                            horizontal = if half {
-                                half_fma(p, xweight, horizontal)
-                            } else {
-                                p.mul_add(xweight, horizontal)
-                            };
+                            horizontal =
+                                if half { half_fma(p, xweight, horizontal) } else { p.mul_add(xweight, horizontal) };
                         }
-                        sum = if half {
-                            half_fma(horizontal, yweight, sum)
-                        } else {
-                            horizontal.mul_add(yweight, sum)
-                        };
+                        sum = if half { half_fma(horizontal, yweight, sum) } else { horizontal.mul_add(yweight, sum) };
                     }
                     sum
                 };
-                write(
-                    &mut output,
-                    (y * target_w + x) * channels + c,
-                    result,
-                    depth,
-                );
+                write(&mut output, (y * target_w + x) * channels + c, result, depth);
             }
         }
     }
@@ -627,48 +550,23 @@ pub fn minimum_rectangle(hull: &[[f32; 2]]) -> [f32; 5] {
         } else if dy > 0. {
             angle = -dx.atan2(dy).to_degrees() as f32;
         }
-        return [
-            (hull[0][0] + hull[1][0]) * 0.5,
-            (hull[0][1] + hull[1][1]) * 0.5,
-            w,
-            h,
-            angle,
-        ];
+        return [(hull[0][0] + hull[1][0]) * 0.5, (hull[0][1] + hull[1][1]) * 0.5, w, h, angle];
     }
-    let vectors: Vec<[f32; 2]> = (0..n)
-        .map(|i| {
-            [
-                hull[(i + 1) % n][0] - hull[i][0],
-                hull[(i + 1) % n][1] - hull[i][1],
-            ]
-        })
-        .collect();
-    let lengths: Vec<f32> = vectors
-        .iter()
-        .map(|v| (1. / (v[0] as f64).hypot(v[1] as f64)) as f32)
-        .collect();
+    let vectors: Vec<[f32; 2]> =
+        (0..n).map(|i| [hull[(i + 1) % n][0] - hull[i][0], hull[(i + 1) % n][1] - hull[i][1]]).collect();
+    let lengths: Vec<f32> = vectors.iter().map(|v| (1. / (v[0] as f64).hypot(v[1] as f64)) as f32).collect();
     let extremum = |axis: usize, maximum: bool| {
         let mut idx = 0;
         for i in 1..n {
-            if if maximum {
-                hull[i][axis] > hull[idx][axis]
-            } else {
-                hull[i][axis] < hull[idx][axis]
-            } {
+            if if maximum { hull[i][axis] > hull[idx][axis] } else { hull[i][axis] < hull[idx][axis] } {
                 idx = i;
             }
         }
         idx
     };
-    let mut seq = [
-        extremum(1, false),
-        extremum(0, true),
-        extremum(1, true),
-        extremum(0, false),
-    ];
+    let mut seq = [extremum(1, false), extremum(0, true), extremum(1, true), extremum(0, false)];
     let mut area = f32::INFINITY;
-    let (mut left, mut a, mut b, mut width, mut height, mut bottom) =
-        (0, 0f32, 0f32, 0f32, 0f32, 0);
+    let (mut left, mut a, mut b, mut width, mut height, mut bottom) = (0, 0f32, 0f32, 0f32, 0f32, 0);
     for _ in 0..n {
         let v0 = vectors[seq[0]];
         let v1 = vectors[seq[1]];
@@ -683,12 +581,7 @@ pub fn minimum_rectangle(hull: &[[f32; 2]]) -> [f32; 5] {
         }
         let lead_x = vectors[seq[main]][0] * lengths[seq[main]];
         let lead_y = vectors[seq[main]][1] * lengths[seq[main]];
-        let (ba, bb) = [
-            (lead_x, lead_y),
-            (lead_y, -lead_x),
-            (-lead_x, -lead_y),
-            (-lead_y, lead_x),
-        ][main];
+        let (ba, bb) = [(lead_x, lead_y), (lead_y, -lead_x), (-lead_x, -lead_y), (-lead_y, lead_x)][main];
         seq[main] = (seq[main] + 1) % n;
         let dx = hull[seq[1]][0] - hull[seq[3]][0];
         let dy = hull[seq[1]][1] - hull[seq[3]][1];
@@ -721,13 +614,7 @@ pub fn minimum_rectangle(hull: &[[f32; 2]]) -> [f32; 5] {
     } else {
         -(edge1[0] as f64).atan2(edge1[1] as f64).to_degrees() as f32
     };
-    [
-        px + (edge1[0] + edge2[0]) * 0.5,
-        py + (edge1[1] + edge2[1]) * 0.5,
-        w,
-        h,
-        angle,
-    ]
+    [px + (edge1[0] + edge2[0]) * 0.5, py + (edge1[1] + edge2[1]) * 0.5, w, h, angle]
 }
 
 /// 矩形极值使用单调队列逐轴处理，复杂度不随核面积增长。
@@ -754,16 +641,10 @@ pub fn morphology(
                 let value = if coordinate < 0 || coordinate >= length as isize {
                     border
                 } else {
-                    input[if vertical {
-                        coordinate as usize * width + line
-                    } else {
-                        line * width + coordinate as usize
-                    }]
+                    input
+                        [if vertical { coordinate as usize * width + line } else { line * width + coordinate as usize }]
                 };
-                while queue
-                    .back()
-                    .is_some_and(|v| if dilate { v.1 <= value } else { v.1 >= value })
-                {
+                while queue.back().is_some_and(|v| if dilate { v.1 <= value } else { v.1 >= value }) {
                     queue.pop_back();
                 }
                 queue.push_back((p, value));
@@ -772,11 +653,8 @@ pub fn morphology(
                 }
                 if p + 1 >= kernel {
                     let position = p + 1 - kernel;
-                    output[if vertical {
-                        position * width + line
-                    } else {
-                        line * width + position
-                    }] = queue.front().unwrap().1;
+                    output[if vertical { position * width + line } else { line * width + position }] =
+                        queue.front().unwrap().1;
                 }
             }
         }
@@ -817,76 +695,48 @@ pub fn morphology_indices(
                 let left = position.saturating_sub(kernel / 2);
                 let right = position.saturating_add(kernel - kernel / 2).min(length);
                 while next < right {
-                    let index = input[if vertical {
-                        next * width + line
-                    } else {
-                        line * width + next
-                    }];
-                    while queue
-                        .back()
-                        .is_some_and(|&(_, previous)| replace(previous, index))
-                    {
+                    let index = input[if vertical { next * width + line } else { line * width + next }];
+                    while queue.back().is_some_and(|&(_, previous)| replace(previous, index)) {
                         queue.pop_back();
                     }
                     queue.push_back((next, index));
                     next += 1;
                 }
-                while queue
-                    .front()
-                    .is_some_and(|&(coordinate, _)| coordinate < left)
-                {
+                while queue.front().is_some_and(|&(coordinate, _)| coordinate < left) {
                     queue.pop_front();
                 }
-                output[if vertical {
-                    position * width + line
-                } else {
-                    line * width + position
-                }] = queue.front().unwrap().1;
+                output[if vertical { position * width + line } else { line * width + position }] =
+                    queue.front().unwrap().1;
             }
         }
         output
     };
     let indices: Vec<usize> = (0..ranks.len()).collect();
-    Ok(pass(&pass(&indices, false, kw), true, kh)
-        .into_iter()
-        .map(|index| index as u64)
-        .collect())
+    Ok(pass(&pass(&indices, false, kw), true, kh).into_iter().map(|index| index as u64).collect())
 }
 
 /// 通用凸包保留首个原始索引，并按循环单调输入顺序确定起点。
 pub fn convex_hull(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
-    let mut values: Vec<([f32; 2], usize)> = points
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(i, p)| (p, i))
-        .collect();
-    values.sort_unstable_by(|a, b| {
-        a.0[0]
-            .total_cmp(&b.0[0])
-            .then_with(|| a.0[1].total_cmp(&b.0[1]))
-            .then(a.1.cmp(&b.1))
-    });
+    let mut values: Vec<([f32; 2], usize)> = points.iter().copied().enumerate().map(|(i, p)| (p, i)).collect();
+    values
+        .sort_unstable_by(|a, b| a.0[0].total_cmp(&b.0[0]).then_with(|| a.0[1].total_cmp(&b.0[1])).then(a.1.cmp(&b.1)));
     values.dedup_by(|a, b| a.0 == b.0);
     if values.len() < 2 {
         return values.into_iter().map(|v| v.0).collect();
     }
     let cross = |a: ([f32; 2], usize), b: ([f32; 2], usize), c: ([f32; 2], usize)| {
-        (b.0[0] - a.0[0]) as f64 * (c.0[1] - a.0[1]) as f64
-            - (b.0[1] - a.0[1]) as f64 * (c.0[0] - a.0[0]) as f64
+        (b.0[0] - a.0[0]) as f64 * (c.0[1] - a.0[1]) as f64 - (b.0[1] - a.0[1]) as f64 * (c.0[0] - a.0[0]) as f64
     };
     let mut lower = Vec::new();
     let mut upper = Vec::new();
     for &point in &values {
-        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], point) <= 0.
-        {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], point) <= 0. {
             lower.pop();
         }
         lower.push(point);
     }
     for &point in values.iter().rev() {
-        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], point) <= 0.
-        {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], point) <= 0. {
             upper.pop();
         }
         upper.push(point);
@@ -911,9 +761,7 @@ pub fn convex_hull(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
             } else {
                 lower.iter().enumerate().max_by_key(|(_, v)| v.1).unwrap().0
             };
-            if (0..n - 1)
-                .all(|i| (lower[(start + i) % n].1 < lower[(start + i + 1) % n].1) == increasing)
-            {
+            if (0..n - 1).all(|i| (lower[(start + i) % n].1 < lower[(start + i + 1) % n].1) == increasing) {
                 lower.rotate_left(start);
                 break;
             }

@@ -42,12 +42,7 @@ impl NativeStyleDocument {
     #[new]
     #[pyo3(signature = (with_samples=false))]
     fn new(with_samples: bool) -> Self {
-        Self {
-            document: Some(Document::default()),
-            with_samples,
-            frames: Vec::new(),
-            lines: Vec::new(),
-        }
+        Self { document: Some(Document::default()), with_samples, frames: Vec::new(), lines: Vec::new() }
     }
 
     /// 融合原始框选择、裁剪与旋转，仅把有效位置索引送给字体编码回调。
@@ -64,10 +59,8 @@ impl NativeStyleDocument {
         metadata: &Bound<'_, PyAny>,
         line: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<bool> {
-        let document = self
-            .document
-            .as_mut()
-            .ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
+        let document =
+            self.document.as_mut().ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
         if !height.is_finite() || size.iter().any(|v| !v.is_finite()) {
             return Ok(false);
         }
@@ -117,12 +110,7 @@ impl NativeStyleDocument {
             }
             if self.with_samples {
                 raw_sources.push(r);
-                owners.push(Some([
-                    raw.unbind(),
-                    side.unbind(),
-                    tight.unbind(),
-                    origin.unbind(),
-                ]));
+                owners.push(Some([raw.unbind(), side.unbind(), tight.unbind(), origin.unbind()]));
             }
             positions.push(position);
             rows.push((r, s, t, o, rotation));
@@ -192,15 +180,7 @@ impl NativeStyleDocument {
                     font_size: raw_size,
                 });
             }
-            records.push(Sample {
-                run,
-                position,
-                source: row.3,
-                tight: row.4,
-                origin: row.5,
-                size: font_size,
-                anchor,
-            });
+            records.push(Sample { run, position, source: row.3, tight: row.4, origin: row.5, size: font_size, anchor });
         }
         document.append(page, source, height, records);
         Ok(true)
@@ -208,10 +188,8 @@ impl NativeStyleDocument {
 
     /// 样式分支只导出最终摘要；重复结束或继续追加明确报错。
     fn finish(&mut self, py: Python<'_>, families: Vec<usize>) -> PyResult<Option<Result>> {
-        let document = self
-            .document
-            .take()
-            .ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
+        let document =
+            self.document.take().ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
         self.frames.clear();
         self.lines.clear();
         Ok(py.detach(move || document.finish(families)))
@@ -230,10 +208,8 @@ impl NativeStyleDocument {
         with_metrics: bool,
         compensated: bool,
     ) -> PyResult<Option<Bound<'py, PyAny>>> {
-        let document = self
-            .document
-            .take()
-            .ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
+        let document =
+            self.document.take().ok_or_else(|| PyValueError::new_err("geometry document already consumed"))?;
         let mut frames = std::mem::take(&mut self.frames);
         let lines = std::mem::take(&mut self.lines);
         let legacy = frames.iter().map(|f| (f.legacy, f.size, f.angle)).collect();
@@ -241,29 +217,16 @@ impl NativeStyleDocument {
             let mut flags = Vec::with_capacity(lines.len());
             for line in &lines {
                 let line = line.bind(py);
-                let canonical = !line
-                    .getattr(pyo3::intern!(line.py(), "formula_candidate_only"))?
-                    .extract::<bool>()?
-                    && !line
-                        .getattr(pyo3::intern!(line.py(), "compact_formula_cluster"))?
-                        .extract::<bool>()?;
+                let canonical = !line.getattr(pyo3::intern!(line.py(), "formula_candidate_only"))?.extract::<bool>()?
+                    && !line.getattr(pyo3::intern!(line.py(), "compact_formula_cluster"))?.extract::<bool>()?;
                 let y_eligible = canonical
-                    && line
-                        .getattr(pyo3::intern!(line.py(), "angle"))?
-                        .extract::<i32>()?
-                        == 0
-                    && !line
-                        .getattr(pyo3::intern!(line.py(), "restored_inline_cluster"))?
-                        .extract::<bool>()?;
+                    && line.getattr(pyo3::intern!(line.py(), "angle"))?.extract::<i32>()? == 0
+                    && !line.getattr(pyo3::intern!(line.py(), "restored_inline_cluster"))?.extract::<bool>()?;
                 flags.push((canonical, y_eligible));
             }
             frames
                 .iter()
-                .map(|f| World {
-                    tight: f.tight,
-                    canonical: flags[f.line].0,
-                    y_eligible: flags[f.line].1,
-                })
+                .map(|f| World { tight: f.tight, canonical: flags[f.line].0, y_eligible: flags[f.line].1 })
                 .collect()
         } else {
             Vec::new()
@@ -286,9 +249,9 @@ impl NativeStyleDocument {
         if frames.len() != prepared.samples.len() {
             return Ok(None);
         }
-        let needs_samples = summary.as_ref().is_none_or(|(metrics, _)| {
-            metrics.2 || prepared.runs.iter().any(|r| r.strong || r.sibling)
-        });
+        let needs_samples = summary
+            .as_ref()
+            .is_none_or(|(metrics, _)| metrics.2 || prepared.runs.iter().any(|r| r.strong || r.sibling));
         for (frame, restored) in frames.iter_mut().zip(&prepared.restored) {
             if let Some(source) = restored {
                 frame.source = *source;
@@ -310,15 +273,9 @@ impl NativeStyleDocument {
         }
         let samples = PyList::empty(py);
         if needs_samples {
-            for ((sample, metadata), frame) in
-                prepared.samples.iter().zip(&prepared.metadata).zip(frames)
-            {
+            for ((sample, metadata), frame) in prepared.samples.iter().zip(&prepared.metadata).zip(frames) {
                 let [raw, side, tight, origin] = frame.owners;
-                let source = shared_coordinates(
-                    py,
-                    frame.source,
-                    &[raw.into_bound(py), side.into_bound(py)],
-                )?;
+                let source = shared_coordinates(py, frame.source, &[raw.into_bound(py), side.into_bound(py)])?;
                 let tight = shared_coordinates(py, frame.tight, &[tight.into_bound(py)])?;
                 let origin = shared_coordinates(py, frame.origin, &[origin.into_bound(py)])?;
                 let (local_source, local_tight, local_origin) = if frame.angle == 0 {
@@ -368,17 +325,9 @@ impl NativeStyleDocument {
             PyDict::new(py)
         };
         if let Some(summary) = summary {
-            Ok(Some(
-                (samples, by_line, runs, inflated, scales, summary)
-                    .into_pyobject(py)?
-                    .into_any(),
-            ))
+            Ok(Some((samples, by_line, runs, inflated, scales, summary).into_pyobject(py)?.into_any()))
         } else {
-            Ok(Some(
-                (samples, by_line, runs, inflated, scales)
-                    .into_pyobject(py)?
-                    .into_any(),
-            ))
+            Ok(Some((samples, by_line, runs, inflated, scales).into_pyobject(py)?.into_any()))
         }
     }
 }
@@ -430,10 +379,7 @@ pub(super) fn owned_font_run_metadata<'py>(
             return Ok(None);
         };
         let font = char.get_item(pyo3::intern!(char.py(), "font"))?;
-        let identity = font
-            .as_ref()
-            .filter(|font| !font.is_none())
-            .map_or(0, |font| font.as_ptr() as usize);
+        let identity = font.as_ref().filter(|font| !font.is_none()).map_or(0, |font| font.as_ptr() as usize);
         let font_id = if let Some(&id) = font_ids.get(&identity) {
             id
         } else {
@@ -487,10 +433,8 @@ pub(super) fn owned_font_run_metadata<'py>(
         let (script, anchor) = if let Some(value) = features.get(&key) {
             value.clone()
         } else {
-            let value = (
-                script_group.call1((&text,))?.extract::<String>()?,
-                anchor_text.call1((&text,))?.extract::<bool>()?,
-            );
+            let value =
+                (script_group.call1((&text,))?.extract::<String>()?, anchor_text.call1((&text,))?.extract::<bool>()?);
             features.insert(key, value.clone());
             value
         };

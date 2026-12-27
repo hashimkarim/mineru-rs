@@ -12,11 +12,7 @@ pub struct AnnotationGeometry {
 impl AnnotationGeometry {
     /// 保存走廊内只读片段，限制有限数值幅度以保证中间运算安全。
     pub fn new(fragments: Vec<Fragment>) -> Option<Self> {
-        if fragments.iter().any(|f| {
-            f.1.iter()
-                .chain(f.2.iter())
-                .any(|v| !v.is_finite() || v.abs() > 1e100)
-        }) {
+        if fragments.iter().any(|f| f.1.iter().chain(f.2.iter()).any(|v| !v.is_finite() || v.abs() > 1e100)) {
             return None;
         }
         Some(Self { fragments })
@@ -36,12 +32,7 @@ impl AnnotationGeometry {
     }
 
     /// 按当前候选的原片段序处理排除与重复来源，错误索引明确拒绝。
-    pub fn aggregate(
-        &self,
-        selected: Vec<usize>,
-        excluded: Vec<usize>,
-        local: Option<Box4>,
-    ) -> Option<Output> {
+    pub fn aggregate(&self, selected: Vec<usize>, excluded: Vec<usize>, local: Option<Box4>) -> Option<Output> {
         if selected.iter().any(|i| *i >= self.fragments.len())
             || local.is_some_and(|b| b.iter().any(|v| !v.is_finite() || v.abs() > 1e100))
         {
@@ -58,11 +49,7 @@ impl AnnotationGeometry {
             if let Some(region) = local {
                 let smaller = (b[2] - b[0]).min(region[2] - region[0]);
                 let overlap = 0.0_f64.max(b[2].min(region[2]) - b[0].max(region[0]));
-                let ratio = if smaller > 0.0 {
-                    overlap / smaller
-                } else {
-                    0.0
-                };
+                let ratio = if smaller > 0.0 { overlap / smaller } else { 0.0 };
                 if b[3] > region[1] && ratio >= 0.05 {
                     continue;
                 }

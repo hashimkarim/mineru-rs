@@ -29,14 +29,9 @@ pub struct Subpath {
 ///
 /// # Safety
 /// 调用方须验证 ABI，保持对象所属页面存活，并持有 PDFium 全局访问锁。
-pub unsafe fn read_subpaths(
-    addresses: Vec<usize>,
-    handle: usize,
-) -> Result<Vec<Subpath>, ReadError> {
+pub unsafe fn read_subpaths(addresses: Vec<usize>, handle: usize) -> Result<Vec<Subpath>, ReadError> {
     if addresses.len() != 5 || addresses.contains(&0) || handle == 0 {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium path bridge arguments",
-        ));
+        return Err(ReadError::InvalidInput("invalid PDFium path bridge arguments"));
     }
     let api = Api {
         count: std::mem::transmute::<usize, CountFn>(addresses[0]),

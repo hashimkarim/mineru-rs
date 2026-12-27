@@ -23,10 +23,7 @@ pub fn groups(assignments: &[Option<usize>], span_count: usize) -> Vec<Vec<usize
 /// 与 Python 一样，仅在来源编号乱序时稳定排序，等号不改变成员顺序。
 pub fn ordered(data: &TextSnapshot, group: &[usize]) -> Vec<usize> {
     let mut values = group.to_vec();
-    if values
-        .windows(2)
-        .any(|pair| data.chars[pair[0]].index > data.chars[pair[1]].index)
-    {
+    if values.windows(2).any(|pair| data.chars[pair[0]].index > data.chars[pair[1]].index) {
         values.sort_by_key(|&index| data.chars[index].index);
     }
     values
@@ -58,9 +55,7 @@ pub fn composition_pair(
     };
     let a = &data.chars[base];
     let b = &data.chars[modifier];
-    (a.text.chars().count() == 1
-        && overlap(a.bbox, b.bbox, 0) >= threshold
-        && overlap(a.bbox, b.bbox, 1) >= threshold)
+    (a.text.chars().count() == 1 && overlap(a.bbox, b.bbox, 0) >= threshold && overlap(a.bbox, b.bbox, 1) >= threshold)
         .then_some((base, modifier))
 }
 
@@ -98,27 +93,13 @@ pub struct Rules<'a> {
 
 /// 使用本次调用固定的字符规则构造所有片段，避免重新读取可变 Python 配置。
 pub fn build(data: &TextSnapshot, groups: &[Vec<usize>], rules: &Rules<'_>) -> Vec<Content> {
-    let Rules {
-        ordinary,
-        decimals,
-        tight_spacing,
-        modifiers,
-        threshold,
-        compositions,
-        spaces,
-        breaks,
-        private_ranges,
-    } = rules;
+    let Rules { ordinary, decimals, tight_spacing, modifiers, threshold, compositions, spaces, breaks, private_ranges } =
+        rules;
     groups
         .iter()
         .enumerate()
         .map(|(group_index, group)| {
-            let mut result = Content {
-                text: None,
-                private_count: 0,
-                text_count: 0,
-                private_run: 0,
-            };
+            let mut result = Content { text: None, private_count: 0, text_count: 0, private_run: 0 };
             let mut run = 0;
             for &index in group {
                 for ch in data.chars[index].text.chars() {
@@ -127,10 +108,7 @@ pub fn build(data: &TextSnapshot, groups: &[Vec<usize>], rules: &Rules<'_>) -> V
                         continue;
                     }
                     result.text_count += 1;
-                    if private_ranges
-                        .iter()
-                        .any(|&(start, end)| start <= ch as u32 && ch as u32 <= end)
-                    {
+                    if private_ranges.iter().any(|&(start, end)| start <= ch as u32 && ch as u32 <= end) {
                         result.private_count += 1;
                         run += 1;
                         result.private_run = result.private_run.max(run);
@@ -147,17 +125,12 @@ pub fn build(data: &TextSnapshot, groups: &[Vec<usize>], rules: &Rules<'_>) -> V
             let mut cursor = 0;
             while cursor < members.len() {
                 if cursor + 1 < members.len() {
-                    if let Some((base, modifier)) = composition_pair(
-                        data,
-                        members[cursor],
-                        members[cursor + 1],
-                        modifiers,
-                        *threshold,
-                    ) {
+                    if let Some((base, modifier)) =
+                        composition_pair(data, members[cursor], members[cursor + 1], modifiers, *threshold)
+                    {
                         let a = &data.chars[base];
                         let b = &data.chars[modifier];
-                        if let Some(composed) = compositions.get(&(a.text.clone(), b.text.clone()))
-                        {
+                        if let Some(composed) = compositions.get(&(a.text.clone(), b.text.clone())) {
                             chars.push((composed, a.bbox, base));
                             cursor += 2;
                             continue;
@@ -176,10 +149,7 @@ pub fn build(data: &TextSnapshot, groups: &[Vec<usize>], rules: &Rules<'_>) -> V
                 (widths[widths.len() / 2 - 1] + widths[widths.len() / 2]) / 2.0
             };
             let mut text = String::new();
-            let spacing_chars: Vec<_> = chars
-                .iter()
-                .map(|(_, _, source)| &data.chars[*source])
-                .collect();
+            let spacing_chars: Vec<_> = chars.iter().map(|(_, _, source)| &data.chars[*source]).collect();
             for (index, &(value, bbox, source)) in chars.iter().enumerate() {
                 if breaks.contains(value) {
                     continue;
@@ -199,13 +169,7 @@ pub fn build(data: &TextSnapshot, groups: &[Vec<usize>], rules: &Rules<'_>) -> V
                 if let Some(&(next, next_box, next_source)) = chars.get(index + 1) {
                     if (next_box[0] - bbox[2] > median * 0.25
                         || (tight_spacing.get(group_index).copied().unwrap_or(false)
-                            && crate::text_spacing::needs_space(
-                                data,
-                                source,
-                                next_source,
-                                ordinary,
-                                decimals,
-                            )))
+                            && crate::text_spacing::needs_space(data, source, next_source, ordinary, decimals)))
                         && value != " "
                         && next != " "
                     {
@@ -250,13 +214,7 @@ mod tests {
                     visible: Some(true),
                 })
                 .collect(),
-            fonts: vec![Font {
-                name: "TestFont".into(),
-                name_id: 0,
-                flags: 0,
-                size: 10.0,
-                weight: 400,
-            }],
+            fonts: vec![Font { name: "TestFont".into(), name_id: 0, flags: 0, size: 10.0, weight: 400 }],
             extended: true,
             visible_only: false,
         };

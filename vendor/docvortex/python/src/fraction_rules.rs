@@ -6,9 +6,7 @@ use std::collections::HashMap;
 
 /// 只接受原生有限浮点框，避免将任意精度整数运算或自定义取值隐式改为双精度。
 fn float_box(value: &Bound<'_, PyAny>) -> Option<[f64; 4]> {
-    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>())
-        || value.len().ok()? != 4
-    {
+    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>()) || value.len().ok()? != 4 {
         return None;
     }
     let mut out = [0.0_f64; 4];
@@ -30,12 +28,7 @@ fn rotate(b: [f64; 4], page: [f64; 2], angle: i32) -> [f64; 4] {
     match angle {
         270 => [page[1] - b[3], b[0], page[1] - b[1], b[2]],
         90 => [b[1], page[0] - b[2], b[3], page[0] - b[0]],
-        180 => [
-            page[0] - b[2],
-            page[1] - b[3],
-            page[0] - b[0],
-            page[1] - b[1],
-        ],
+        180 => [page[0] - b[2], page[1] - b[3], page[0] - b[0], page[1] - b[1]],
         _ => b,
     }
 }
@@ -110,9 +103,7 @@ pub(super) fn fraction_members_owned<'py>(
         let Ok(char) = char.cast_exact::<PyDict>() else {
             return Ok(None);
         };
-        let text = char
-            .get_item(pyo3::intern!(char.py(), "char"))?
-            .unwrap_or_else(|| PyString::new(py, "").into_any());
+        let text = char.get_item(pyo3::intern!(char.py(), "char"))?.unwrap_or_else(|| PyString::new(py, "").into_any());
         let text = text.str()?;
         // 字符对象由 packed 持有强引用，按身份缓存不要求 Unicode 可编码为 UTF-8。
         let key = text.as_ptr() as usize;
@@ -159,18 +150,11 @@ pub(super) fn fraction_members_owned<'py>(
     if !records.is_empty() && heights.is_empty() {
         // 保留原统计规则对全零高度样本抛出的异常类型与文本。
         return Err(PyErr::from_value(
-            py.import("statistics")?
-                .getattr("StatisticsError")?
-                .call1(("no median for empty data",))?,
+            py.import("statistics")?.getattr("StatisticsError")?.call1(("no median for empty data",))?,
         ));
     }
-    let scale = if records.is_empty() {
-        8.0
-    } else {
-        docvortex_core::median(heights)
-    };
-    let members =
-        py.detach(|| docvortex_core::rule_text::fraction_members(&records, &local_rules, scale));
+    let scale = if records.is_empty() { 8.0 } else { docvortex_core::median(heights) };
+    let members = py.detach(|| docvortex_core::rule_text::fraction_members(&records, &local_rules, scale));
     let result = PySet::empty(py)?;
     for i in members {
         result.add(&indices[i])?;

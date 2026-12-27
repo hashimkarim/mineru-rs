@@ -10,9 +10,7 @@ fn number(value: &Bound<'_, PyAny>) -> Option<f64> {
         value.is_finite().then_some(value)
     } else if value.is_exact_instance_of::<PyInt>() {
         let value = value.extract::<i64>().ok()?;
-        (-(1_i64 << 53)..=1_i64 << 53)
-            .contains(&value)
-            .then_some(value as f64)
+        (-(1_i64 << 53)..=1_i64 << 53).contains(&value).then_some(value as f64)
     } else {
         None
     }
@@ -50,14 +48,9 @@ pub(super) fn lane_profile_context_owned<'py>(
             let line = row.get_item(0)?;
             let bbox = row.get_item(1)?;
             if !line.get_type().is(line_type)
-                || !line
-                    .getattr(pyo3::intern!(line.py(), "text"))?
-                    .is_exact_instance_of::<PyString>()
-                || !line
-                    .getattr(pyo3::intern!(line.py(), "angle"))?
-                    .is_exact_instance_of::<PyInt>()
-                || (!bbox.is_exact_instance_of::<PyList>()
-                    && !bbox.is_exact_instance_of::<PyTuple>())
+                || !line.getattr(pyo3::intern!(line.py(), "text"))?.is_exact_instance_of::<PyString>()
+                || !line.getattr(pyo3::intern!(line.py(), "angle"))?.is_exact_instance_of::<PyInt>()
+                || (!bbox.is_exact_instance_of::<PyList>() && !bbox.is_exact_instance_of::<PyTuple>())
                 || bbox.len()? != 4
             {
                 return Ok(None);
@@ -81,20 +74,14 @@ pub(super) fn lane_profile_context_owned<'py>(
             if (!weight.is_none() && number(&weight).is_none())
                 || (!semantic.is_none() && !semantic.is_exact_instance_of::<PyString>())
                 || (!visual.is_none() && !visual.is_exact_instance_of::<PyInt>())
-                || !line
-                    .getattr(pyo3::intern!(line.py(), "source_index"))?
-                    .is_exact_instance_of::<PyInt>()
+                || !line.getattr(pyo3::intern!(line.py(), "source_index"))?.is_exact_instance_of::<PyInt>()
             {
                 return Ok(None);
             }
             let repaired = line.getattr(pyo3::intern!(line.py(), "style_scale_repaired"))?;
             if !repaired.is_exact_instance_of::<PyBool>()
-                || !line
-                    .getattr(pyo3::intern!(line.py(), "restored_inline_cluster"))?
-                    .is_exact_instance_of::<PyBool>()
-                || !line
-                    .getattr(pyo3::intern!(line.py(), "split_from_row"))?
-                    .is_exact_instance_of::<PyBool>()
+                || !line.getattr(pyo3::intern!(line.py(), "restored_inline_cluster"))?.is_exact_instance_of::<PyBool>()
+                || !line.getattr(pyo3::intern!(line.py(), "split_from_row"))?.is_exact_instance_of::<PyBool>()
             {
                 return Ok(None);
             }
@@ -130,11 +117,7 @@ pub(super) fn lane_profile_context_owned<'py>(
             // 安全：持有 GIL 和坐标强引用；普通 int/float 的原生减法保留整数结果及其精度。
             pyo3::types::operate(pyo3::py::Op::Sub, &bottom, &top)?
         };
-        let value = if value.extract::<f64>()? > 0.1 {
-            value
-        } else {
-            0.1_f64.into_pyobject(py)?.into_any()
-        };
+        let value = if value.extract::<f64>()? > 0.1 { value } else { 0.1_f64.into_pyobject(py)?.into_any() };
         heights.set_item((line, bbox.as_ptr() as usize), value)?;
         if let Some(existing) = memberships.get_item(line)? {
             existing.cast::<PySet>()?.add(lane)?;

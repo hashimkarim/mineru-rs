@@ -23,19 +23,14 @@ pub(super) fn numeric_script_indices(
     roles: Vec<u8>,
 ) -> PyResult<Vec<usize>> {
     if records.len() != roles.len() {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "script role count differs",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("script role count differs"));
     }
     Ok(py.detach(move || docvortex_core::scripts::numeric_indices(records, &roles)))
 }
 
 /// 一次提取已物化的数值特征，释放 GIL 后计算整段字符角色。
 #[pyfunction]
-pub(super) fn script_roles(
-    py: Python<'_>,
-    records: Vec<docvortex_core::scripts::Record>,
-) -> Option<Vec<u8>> {
+pub(super) fn script_roles(py: Python<'_>, records: Vec<docvortex_core::scripts::Record>) -> Option<Vec<u8>> {
     py.detach(move || docvortex_core::scripts::classify(records))
 }
 
@@ -52,13 +47,8 @@ pub(super) fn script_roles_raw(
 ) -> PyResult<Option<Vec<u8>>> {
     let loose = read_boxes(loose, fallback)?;
     let tight = read_boxes(tight, fallback)?;
-    if [tight.len(), origins.len(), flags.len(), fonts.len()]
-        .iter()
-        .any(|n| *n != loose.len())
-    {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "script batch lengths differ",
-        ));
+    if [tight.len(), origins.len(), flags.len(), fonts.len()].iter().any(|n| *n != loose.len()) {
+        return Err(pyo3::exceptions::PyValueError::new_err("script batch lengths differ"));
     }
     Ok(py.detach(move || {
         let records = loose
@@ -96,16 +86,12 @@ pub(super) fn script_roles_raw_batch(
     let loose = read_boxes(loose, fallback)?;
     let tight = read_boxes(tight, fallback)?;
     let count = loose.len();
-    if [tight.len(), origins.len(), flags.len(), fonts.len()]
-        .iter()
-        .any(|n| *n != count)
+    if [tight.len(), origins.len(), flags.len(), fonts.len()].iter().any(|n| *n != count)
         || offsets.first() != Some(&0)
         || offsets.last() != Some(&count)
         || offsets.windows(2).any(|pair| pair[0] >= pair[1])
     {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "script batch lengths or offsets differ",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("script batch lengths or offsets differ"));
     }
     Ok(py.detach(move || {
         let records: Vec<_> = loose
@@ -124,10 +110,7 @@ pub(super) fn script_roles_raw_batch(
                 (l, t, o, flag, font)
             })
             .collect();
-        offsets
-            .windows(2)
-            .map(|pair| docvortex_core::scripts::classify(records[pair[0]..pair[1]].to_vec()))
-            .collect()
+        offsets.windows(2).map(|pair| docvortex_core::scripts::classify(records[pair[0]..pair[1]].to_vec())).collect()
     }))
 }
 
@@ -143,16 +126,11 @@ pub(super) fn script_roles_plain_batch(
     offsets: Vec<usize>,
     fallback: &Bound<'_, PyAny>,
 ) -> PyResult<Option<Vec<Option<Vec<u8>>>>> {
-    if !plain_float_records(loose, 4)?
-        || !plain_float_records(tight, 4)?
-        || !plain_float_records(origins, 2)?
-    {
+    if !plain_float_records(loose, 4)? || !plain_float_records(tight, 4)? || !plain_float_records(origins, 2)? {
         return Ok(None);
     }
     let points = origins.extract::<Vec<Option<Size>>>()?;
-    Ok(Some(script_roles_raw_batch(
-        py, loose, tight, points, flags, fonts, offsets, fallback,
-    )?))
+    Ok(Some(script_roles_raw_batch(py, loose, tight, points, flags, fonts, offsets, fallback)?))
 }
 
 /// 验证列式记录的真实 Python 类型与有限数值，不隐式转换整数或自定义对象。
@@ -163,16 +141,12 @@ fn plain_float_records(values: &Bound<'_, PyList>, width: usize) -> PyResult<boo
             continue;
         }
         let kind = item.get_type();
-        if !(kind.is(py.get_type::<PyList>()) || kind.is(py.get_type::<PyTuple>()))
-            || item.len()? != width
-        {
+        if !(kind.is(py.get_type::<PyList>()) || kind.is(py.get_type::<PyTuple>())) || item.len()? != width {
             return Ok(false);
         }
         for value in item.try_iter()? {
             let value = value?;
-            if !value.get_type().is(py.get_type::<PyFloat>())
-                || !value.extract::<f64>()?.is_finite()
-            {
+            if !value.get_type().is(py.get_type::<PyFloat>()) || !value.extract::<f64>()?.is_finite() {
                 return Ok(false);
             }
         }

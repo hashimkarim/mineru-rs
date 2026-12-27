@@ -11,10 +11,7 @@ fn plain_number(value: Option<Bound<'_, PyAny>>, flags: bool) -> PyResult<f64> {
     }
     let py = value.py();
     if flags {
-        py.get_type::<PyInt>()
-            .call1((value,))?
-            .call_method1(pyo3::intern!(py, "__and__"), (64,))?
-            .extract()
+        py.get_type::<PyInt>().call1((value,))?.call_method1(pyo3::intern!(py, "__and__"), (64,))?.extract()
     } else {
         py.get_type::<PyFloat>().call1((value,))?.extract()
     }
@@ -33,16 +30,10 @@ pub(super) fn math_words_owned<'py>(
     }
     let raw_chars = line.getattr(pyo3::intern!(py, "chars"))?;
     let raw_words = line.getattr(pyo3::intern!(py, "native_math_words"))?;
-    let (Ok(chars), Ok(words)) = (
-        raw_chars.cast_exact::<PyList>(),
-        raw_words.cast_exact::<PyFrozenSet>(),
-    ) else {
+    let (Ok(chars), Ok(words)) = (raw_chars.cast_exact::<PyList>(), raw_words.cast_exact::<PyFrozenSet>()) else {
         return Ok(None);
     };
-    if words
-        .iter()
-        .any(|word| !word.is_exact_instance_of::<PyString>())
-    {
+    if words.iter().any(|word| !word.is_exact_instance_of::<PyString>()) {
         return Ok(None);
     }
     let mut printable = HashMap::new();
@@ -71,10 +62,7 @@ pub(super) fn math_words_owned<'py>(
         };
         let Ok(raw) = value.to_str() else {
             // 未配对代理码不属于可打印字符，与 Python 的字符筛选一致。
-            if !value
-                .call_method0(pyo3::intern!(py, "isprintable"))?
-                .extract::<bool>()?
-            {
+            if !value.call_method0(pyo3::intern!(py, "isprintable"))?.extract::<bool>()? {
                 continue;
             }
             return Ok(None);
@@ -82,9 +70,7 @@ pub(super) fn math_words_owned<'py>(
         let keep = if let Some(keep) = printable.get(raw) {
             *keep
         } else {
-            let keep = value
-                .call_method0(pyo3::intern!(py, "isprintable"))?
-                .extract::<bool>()?;
+            let keep = value.call_method0(pyo3::intern!(py, "isprintable"))?.extract::<bool>()?;
             printable.insert(raw.to_owned(), keep);
             keep
         };
@@ -97,12 +83,8 @@ pub(super) fn math_words_owned<'py>(
     let matches = finder.call1((r"\b[a-z]{3,4}\b", text))?;
     for matched in matches.try_iter()? {
         let matched = matched?;
-        let start = matched
-            .call_method0(pyo3::intern!(py, "start"))?
-            .extract::<usize>()?;
-        let end = matched
-            .call_method0(pyo3::intern!(py, "end"))?
-            .extract::<usize>()?;
+        let start = matched.call_method0(pyo3::intern!(py, "start"))?.extract::<usize>()?;
+        let end = matched.call_method0(pyo3::intern!(py, "end"))?.extract::<usize>()?;
         let mut sizes = Vec::new();
         let mut italic = true;
         for member in members.iter().skip(start).take(end.saturating_sub(start)) {

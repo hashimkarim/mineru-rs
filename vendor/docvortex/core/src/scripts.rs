@@ -110,11 +110,7 @@ fn gap(a: Box4, b: Box4) -> f64 {
 /// 按来源顺序切分视觉组件，保留缺失几何字符的位置。
 fn components(f: &[Feature]) -> Vec<Vec<usize>> {
     let heights: Vec<_> = f.iter().map(Feature::lh).filter(|v| *v > 0.0).collect();
-    let scale = if heights.is_empty() {
-        1.0
-    } else {
-        median(heights)
-    };
+    let scale = if heights.is_empty() { 1.0 } else { median(heights) };
     let mut result = Vec::new();
     let mut current = Vec::new();
     let mut previous: Option<usize> = None;
@@ -128,8 +124,7 @@ fn components(f: &[Feature]) -> Vec<Vec<usize>> {
         }
         if item.has(VALID) {
             if let Some(p) = previous {
-                if (f[p].loose[0] - item.loose[0] > scale * 0.5
-                    || item.loose[0] - f[p].loose[2] > scale * 1.5)
+                if (f[p].loose[0] - item.loose[0] > scale * 0.5 || item.loose[0] - f[p].loose[2] > scale * 1.5)
                     && !current.is_empty()
                 {
                     result.push(std::mem::take(&mut current));
@@ -149,11 +144,8 @@ fn components(f: &[Feature]) -> Vec<Vec<usize>> {
 
 /// 按 origin 稳定聚类字母数字锚点，并缓存簇的双框高度。
 fn clusters(f: &[Feature], indices: &[usize]) -> (Vec<Cluster>, f64) {
-    let mut anchors: Vec<_> = indices
-        .iter()
-        .copied()
-        .filter(|i| f[*i].has(VALID) && f[*i].has(ALNUM) && !f[*i].has(PROTECTED))
-        .collect();
+    let mut anchors: Vec<_> =
+        indices.iter().copied().filter(|i| f[*i].has(VALID) && f[*i].has(ALNUM) && !f[*i].has(PROTECTED)).collect();
     if anchors.is_empty() {
         return (Vec::new(), 0.0);
     }
@@ -163,11 +155,7 @@ fn clusters(f: &[Feature], indices: &[usize]) -> (Vec<Cluster>, f64) {
     for i in anchors {
         let append = groups.last().is_some_and(|g| {
             let n = g.len();
-            let mid = if n % 2 == 1 {
-                f[g[n / 2]].y()
-            } else {
-                (f[g[n / 2 - 1]].y() + f[g[n / 2]].y()) / 2.0
-            };
+            let mid = if n % 2 == 1 { f[g[n / 2]].y() } else { (f[g[n / 2 - 1]].y() + f[g[n / 2]].y()) / 2.0 };
             (f[i].y() - mid).abs() <= tolerance
         });
         if append {
@@ -176,32 +164,15 @@ fn clusters(f: &[Feature], indices: &[usize]) -> (Vec<Cluster>, f64) {
             groups.push(vec![i]);
         }
     }
-    (
-        groups.into_iter().map(|g| make_cluster(f, g)).collect(),
-        tolerance,
-    )
+    (groups.into_iter().map(|g| make_cluster(f, g)).collect(), tolerance)
 }
 
 /// 从同一簇的成员生成参考统计。
 fn make_cluster(f: &[Feature], indices: Vec<usize>) -> Cluster {
     Cluster {
         baseline: median(indices.iter().map(|i| f[*i].y()).collect()),
-        tight: quantile(
-            indices
-                .iter()
-                .map(|i| f[*i].th())
-                .filter(|v| *v > 0.0)
-                .collect(),
-            0.9,
-        ),
-        loose: quantile(
-            indices
-                .iter()
-                .map(|i| f[*i].lh())
-                .filter(|v| *v > 0.0)
-                .collect(),
-            0.9,
-        ),
+        tight: quantile(indices.iter().map(|i| f[*i].th()).filter(|v| *v > 0.0).collect(), 0.9),
+        loose: quantile(indices.iter().map(|i| f[*i].lh()).filter(|v| *v > 0.0).collect(), 0.9),
         indices,
     }
 }
@@ -214,9 +185,7 @@ fn body(cs: &[Cluster]) -> Option<usize> {
         if c.tight < max_height * 0.9 {
             continue;
         }
-        if best.is_none_or(|j| {
-            (c.indices.len(), c.tight, c.loose) > (cs[j].indices.len(), cs[j].tight, cs[j].loose)
-        }) {
+        if best.is_none_or(|j| (c.indices.len(), c.tight, c.loose) > (cs[j].indices.len(), cs[j].tight, cs[j].loose)) {
             best = Some(i);
         }
     }
@@ -225,12 +194,7 @@ fn body(cs: &[Cluster]) -> Option<usize> {
 
 /// 取得同簇字符中心中位数。
 fn center(f: &[Feature], c: &Cluster, tight: bool) -> f64 {
-    median(
-        c.indices
-            .iter()
-            .map(|i| if tight { f[*i].tc() } else { f[*i].lc() })
-            .collect(),
-    )
+    median(c.indices.iter().map(|i| if tight { f[*i].tc() } else { f[*i].lc() }).collect())
 }
 
 /// 判断三种位移证据是否形成足够的同向共识。
@@ -238,10 +202,7 @@ fn consistent(f: &[Feature], c: &Cluster, b: &Cluster) -> bool {
     let shift = c.baseline - b.baseline;
     let t = center(f, c, true) - center(f, b, true);
     let l = center(f, c, false) - center(f, b, false);
-    let count = [shift, t, l]
-        .iter()
-        .filter(|v| if shift > 0.0 { **v > 0.05 } else { **v < -0.05 })
-        .count();
+    let count = [shift, t, l].iter().filter(|v| if shift > 0.0 { **v > 0.05 } else { **v < -0.05 }).count();
     count >= 2
         && (shift.abs() / b.tight.max(1e-6) >= 0.22
             || (t.abs() / b.tight.max(1e-6) >= 0.3 && l.abs() / b.loose.max(1e-6) >= 0.15))
@@ -251,9 +212,7 @@ fn consistent(f: &[Feature], c: &Cluster, b: &Cluster) -> bool {
 fn recheck(f: &[Feature], indices: &[usize], cs: &[Cluster], bidx: usize, roles: &mut [u8]) {
     let b = &cs[bidx];
     let initial = roles.to_vec();
-    let order: Vec<_> = std::iter::once(bidx)
-        .chain((0..cs.len()).filter(|i| *i != bidx))
-        .collect();
+    let order: Vec<_> = std::iter::once(bidx).chain((0..cs.len()).filter(|i| *i != bidx)).collect();
     for &ci in &order {
         let c = &cs[ci];
         if initial[ci] == 0 || (c.baseline - b.baseline).abs() >= b.tight * 0.3 {
@@ -263,13 +222,8 @@ fn recheck(f: &[Feature], indices: &[usize], cs: &[Cluster], bidx: usize, roles:
         if key < 0 || c.indices.iter().any(|i| f[*i].font != key) {
             continue;
         }
-        let belongs = |i: usize| {
-            i < f.len()
-                && indices.contains(&i)
-                && f[i].has(VALID)
-                && f[i].has(LOCAL)
-                && f[i].font == key
-        };
+        let belongs =
+            |i: usize| i < f.len() && indices.contains(&i) && f[i].has(VALID) && f[i].has(LOCAL) && f[i].font == key;
         let mut left = *c.indices.iter().min().unwrap();
         let mut right = left + 1;
         while left > 0 && belongs(left - 1) {
@@ -278,10 +232,7 @@ fn recheck(f: &[Feature], indices: &[usize], cs: &[Cluster], bidx: usize, roles:
         while belongs(right) {
             right += 1;
         }
-        if c.indices
-            .iter()
-            .any(|i| *i < left || *i >= right || !belongs(*i))
-        {
+        if c.indices.iter().any(|i| *i < left || *i >= right || !belongs(*i)) {
             continue;
         }
         let mut best: Option<(f64, usize, Cluster)> = None;
@@ -289,31 +240,19 @@ fn recheck(f: &[Feature], indices: &[usize], cs: &[Cluster], bidx: usize, roles:
             if initial[ri] != 0 {
                 continue;
             }
-            let members: Vec<_> = cs[ri]
-                .indices
-                .iter()
-                .copied()
-                .filter(|i| *i >= left && *i < right)
-                .collect();
+            let members: Vec<_> = cs[ri].indices.iter().copied().filter(|i| *i >= left && *i < right).collect();
             if members.len() < 2 {
                 continue;
             }
             let distance = c
                 .indices
                 .iter()
-                .flat_map(|a| {
-                    members
-                        .iter()
-                        .map(|i| gap(f[*a].tight.unwrap(), f[*i].tight.unwrap()))
-                })
+                .flat_map(|a| members.iter().map(|i| gap(f[*a].tight.unwrap(), f[*i].tight.unwrap())))
                 .fold(f64::INFINITY, f64::min);
             if distance > 2.5_f64.max(b.tight * 1.2) {
                 continue;
             }
-            if best
-                .as_ref()
-                .is_none_or(|(d, n, _)| distance < *d || (distance == *d && members.len() > *n))
-            {
+            if best.as_ref().is_none_or(|(d, n, _)| distance < *d || (distance == *d && members.len() > *n)) {
                 best = Some((distance, members.len(), make_cluster(f, members)));
             }
         }
@@ -373,11 +312,8 @@ fn assign(f: &[Feature], indices: &[usize], roles: &mut [u8]) -> Option<()> {
             roles[i] = cr[best];
         }
     }
-    let seeds: Vec<_> = indices
-        .iter()
-        .copied()
-        .filter(|i| roles[*i] != 0 && f[*i].has(ALNUM) && f[*i].tight.is_some())
-        .collect();
+    let seeds: Vec<_> =
+        indices.iter().copied().filter(|i| roles[*i] != 0 && f[*i].has(ALNUM) && f[*i].tight.is_some()).collect();
     for &i in indices {
         if roles[i] == 0 || f[i].has(ALNUM) || f[i].tight.is_none() {
             continue;
@@ -410,16 +346,10 @@ fn assign(f: &[Feature], indices: &[usize], roles: &mut [u8]) -> Option<()> {
             continue;
         };
         let reference = &f[j];
-        if distance > 2.5_f64.max(reference.th() * 1.2)
-            || item.th() / reference.th().max(1e-6) > 0.88
-        {
+        if distance > 2.5_f64.max(reference.th() * 1.2) || item.th() / reference.th().max(1e-6) > 0.88 {
             continue;
         }
-        let shifts = [
-            item.y() - reference.y(),
-            item.tc() - reference.tc(),
-            item.lc() - reference.lc(),
-        ];
+        let shifts = [item.y() - reference.y(), item.tc() - reference.tc(), item.lc() - reference.lc()];
         let pos = shifts.iter().filter(|v| **v > 0.05).count();
         let neg = shifts.iter().filter(|v| **v < -0.05).count();
         if pos.max(neg) < 2 {
@@ -433,9 +363,7 @@ fn assign(f: &[Feature], indices: &[usize], roles: &mut [u8]) -> Option<()> {
         let tr = shifts[1].abs() / reference.th().max(1e-6);
         let lr = shifts[2].abs() / reference.lh().max(1e-6);
         if !item.has(ALNUM)
-            && (!shifts
-                .iter()
-                .all(|v| if r == 2 { *v > 0.05 } else { *v < -0.05 })
+            && (!shifts.iter().all(|v| if r == 2 { *v > 0.05 } else { *v < -0.05 })
                 || !(or >= 0.3 && tr >= 0.3 && lr >= 0.15))
         {
             continue;
@@ -448,22 +376,11 @@ fn assign(f: &[Feature], indices: &[usize], roles: &mut [u8]) -> Option<()> {
         let mut changed = false;
         for &i in indices {
             let item = &f[i];
-            if roles[i] != 0
-                || item.has(PROTECTED | SPACE)
-                || !item.has(VALID)
-                || item.th() > b.tight * 1.1
-            {
+            if roles[i] != 0 || item.has(PROTECTED | SPACE) || !item.has(VALID) || item.th() > b.tight * 1.1 {
                 continue;
             }
-            let previous = i
-                .checked_sub(1)
-                .filter(|j| indices.contains(j))
-                .map_or(0, |j| roles[j]);
-            let next = if indices.contains(&(i + 1)) {
-                roles[i + 1]
-            } else {
-                0
-            };
+            let previous = i.checked_sub(1).filter(|j| indices.contains(j)).map_or(0, |j| roles[j]);
+            let next = if indices.contains(&(i + 1)) { roles[i + 1] } else { 0 };
             if (previous == 0 && next == 0) || (previous != 0 && next != 0 && previous != next) {
                 continue;
             }
@@ -516,16 +433,11 @@ fn numeric(f: &[Feature], roles: &[u8]) -> Vec<usize> {
             previous -= 1;
         }
         let reference_end = previous;
-        while previous > 0
-            && f[previous - 1].has(VALID)
-            && roles[previous - 1] == 0
-            && !f[previous - 1].has(PROTECTED)
+        while previous > 0 && f[previous - 1].has(VALID) && roles[previous - 1] == 0 && !f[previous - 1].has(PROTECTED)
         {
             previous -= 1;
         }
-        if previous == reference_end
-            || (begin..end).any(|i| !f[i].has(VALID) || f[i].has(PROTECTED) || roles[i] == 2)
-        {
+        if previous == reference_end || (begin..end).any(|i| !f[i].has(VALID) || f[i].has(PROTECTED) || roles[i] == 2) {
             continue;
         }
         let refs: Vec<_> = (previous..reference_end).collect();
@@ -573,13 +485,7 @@ fn numeric(f: &[Feature], roles: &[u8]) -> Vec<usize> {
 pub fn numeric_indices(records: Vec<Record>, roles: &[u8]) -> Vec<usize> {
     let features: Vec<_> = records
         .into_iter()
-        .map(|(loose, tight, origin, flags, font)| Feature {
-            loose,
-            tight,
-            origin,
-            flags,
-            font,
-        })
+        .map(|(loose, tight, origin, flags, font)| Feature { loose, tight, origin, flags, font })
         .collect();
     numeric(&features, roles)
 }
@@ -588,20 +494,10 @@ pub fn numeric_indices(records: Vec<Record>, roles: &[u8]) -> Vec<usize> {
 pub fn classify(records: Vec<Record>) -> Option<Vec<u8>> {
     let f: Vec<_> = records
         .into_iter()
-        .map(|(loose, tight, origin, flags, font)| Feature {
-            loose,
-            tight,
-            origin,
-            flags,
-            font,
-        })
+        .map(|(loose, tight, origin, flags, font)| Feature { loose, tight, origin, flags, font })
         .collect();
     if f.iter().any(|v| {
-        v.loose
-            .iter()
-            .chain(v.tight.iter().flatten())
-            .chain(v.origin.iter().flatten())
-            .any(|x| !x.is_finite())
+        v.loose.iter().chain(v.tight.iter().flatten()).chain(v.origin.iter().flatten()).any(|x| !x.is_finite())
     }) {
         return None;
     }

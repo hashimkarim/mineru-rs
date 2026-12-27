@@ -70,10 +70,7 @@ pub struct TextSnapshot {
 
 /// 判断解释器定义的空白，不以 Rust Unicode 版本替换宿主语义。
 pub fn is_space(text: &str, properties: &HashMap<String, Properties>) -> bool {
-    !text.is_empty()
-        && text
-            .chars()
-            .all(|ch| properties.get(&ch.to_string()).is_some_and(|p| p.space))
+    !text.is_empty() && text.chars().all(|ch| properties.get(&ch.to_string()).is_some_and(|p| p.space))
 }
 /// 严格比较保持 Python min/max 对有符号零的首值语义。
 fn min(a: f64, b: f64) -> f64 {
@@ -93,23 +90,14 @@ fn max(a: f64, b: f64) -> f64 {
 }
 /// 计算可见交集，不重新计算字符原点或来源编号。
 fn intersection(a: Box4, b: Box4) -> Box4 {
-    [
-        max(a[0], b[0]),
-        max(a[1], b[1]),
-        min(a[2], b[2]),
-        min(a[3], b[3]),
-    ]
+    [max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])]
 }
 /// 判断矩形是否具有正面积。
 fn nonempty(b: Box4) -> bool {
     b[2] > b[0] && b[3] > b[1]
 }
 /// 仅裁剪实际被截断的字形，损坏 loose 框继续使用有效墨迹范围。
-fn clip_character(
-    ch: &mut Character,
-    clip: Box4,
-    properties: &HashMap<String, Properties>,
-) -> bool {
+fn clip_character(ch: &mut Character, clip: Box4, properties: &HashMap<String, Properties>) -> bool {
     let ink = ch.tight.unwrap_or(ch.bbox);
     if is_space(&ch.text, properties) {
         let x = (ink[0] + ink[2]) / 2.0;
@@ -133,10 +121,7 @@ fn clip_character(
     true
 }
 /// 在代理对恢复之前按原顺序过滤和赋予书写方向；页内对象 ID 已由绑定层在过滤前分配。
-pub fn initialize(
-    input: Vec<InputCharacter>,
-    properties: &HashMap<String, Properties>,
-) -> Vec<Character> {
+pub fn initialize(input: Vec<InputCharacter>, properties: &HashMap<String, Properties>) -> Vec<Character> {
     let chars: Vec<Character> = input
         .into_iter()
         .filter_map(|item| {
@@ -144,10 +129,7 @@ pub fn initialize(
                 return None;
             }
             let mut ch = item.character;
-            if item
-                .clip
-                .is_some_and(|clip| !clip_character(&mut ch, clip, properties))
-            {
+            if item.clip.is_some_and(|clip| !clip_character(&mut ch, clip, properties)) {
                 return None;
             }
             Some(ch)
@@ -172,11 +154,7 @@ pub fn writing_runs(chars: &[Character]) -> Vec<WritingRun> {
                 end += 1;
             }
             if chars[start].origin.is_some() {
-                runs.push(WritingRun {
-                    start,
-                    end,
-                    next: start + 1,
-                });
+                runs.push(WritingRun { start, end, next: start + 1 });
             }
         }
         start = end;
@@ -198,10 +176,7 @@ pub fn advance_writing_angles(
                 run.next += 1;
                 continue;
             };
-            let key = (
-                (next[0] - origin[0]).to_bits(),
-                (next[1] - origin[1]).to_bits(),
-            );
+            let key = ((next[0] - origin[0]).to_bits(), (next[1] - origin[1]).to_bits());
             let Some(&(valid, angle)) = directions.get(&key) else {
                 if pending.insert(key) {
                     requested.push(key);
@@ -228,37 +203,21 @@ pub fn surrogate_replacement(
     codes: &HashMap<usize, u32>,
 ) -> Result<Option<(String, usize)>, SnapshotError> {
     let pair = if (0xd800..=0xdbff).contains(&code) && index + 1 < raw_count {
-        let low = *codes
-            .get(&(index + 1))
-            .ok_or(SnapshotError::MissingSource(index + 1))?;
-        (0xdc00..=0xdfff)
-            .contains(&low)
-            .then_some((code, low, index + 1))
+        let low = *codes.get(&(index + 1)).ok_or(SnapshotError::MissingSource(index + 1))?;
+        (0xdc00..=0xdfff).contains(&low).then_some((code, low, index + 1))
     } else if (0xdc00..=0xdfff).contains(&code) && index > 0 {
-        let high = *codes
-            .get(&(index - 1))
-            .ok_or(SnapshotError::MissingSource(index - 1))?;
-        (0xd800..=0xdbff)
-            .contains(&high)
-            .then_some((high, code, index - 1))
+        let high = *codes.get(&(index - 1)).ok_or(SnapshotError::MissingSource(index - 1))?;
+        (0xd800..=0xdbff).contains(&high).then_some((high, code, index - 1))
     } else {
         None
     };
     Ok(pair.map(|(high, low, source)| {
-        (
-            char::from_u32(0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00))
-                .unwrap()
-                .to_string(),
-            source,
-        )
+        (char::from_u32(0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00)).unwrap().to_string(), source)
     }))
 }
 
 /// 恢复 PDFium UTF-16 代理对，保持原过滤顺序、代表字符和排序后的来源索引。
-pub fn restore_surrogates(
-    chars: Vec<Character>,
-    raw_count: usize,
-) -> Result<Vec<Character>, SnapshotError> {
+pub fn restore_surrogates(chars: Vec<Character>, raw_count: usize) -> Result<Vec<Character>, SnapshotError> {
     let codes: HashMap<usize, u32> = chars.iter().map(|ch| (ch.index, ch.code)).collect();
     let mut consumed = HashSet::new();
     let mut output = Vec::with_capacity(chars.len());
@@ -267,9 +226,7 @@ pub fn restore_surrogates(
             continue;
         }
         if ch.text == "\u{fffd}" && ch.index < raw_count {
-            if let Some((text, source)) =
-                surrogate_replacement(ch.index, ch.code, raw_count, &codes)?
-            {
+            if let Some((text, source)) = surrogate_replacement(ch.index, ch.code, raw_count, &codes)? {
                 if source > ch.index {
                     consumed.insert(source);
                 }
@@ -303,19 +260,13 @@ fn close<const N: usize>(a: Option<[f64; N]>, b: Option<[f64; N]>) -> bool {
 }
 /// 合并来源索引但不改变代表字形的几何、字体及原始代码。
 fn sources<'a>(chars: impl IntoIterator<Item = &'a Character>) -> Vec<usize> {
-    let mut values: Vec<usize> = chars
-        .into_iter()
-        .flat_map(|ch| ch.sources.iter().copied())
-        .collect();
+    let mut values: Vec<usize> = chars.into_iter().flat_map(|ch| ch.sources.iter().copied()).collect();
     values.sort_unstable();
     values.dedup();
     values
 }
 /// 仅为实际一对多且文本不同的映射请求汉字规范化，普通字符不触发固定部首资源读取。
-pub fn mapping_metadata(
-    chars: &[Character],
-    properties: &HashMap<String, Properties>,
-) -> Vec<String> {
+pub fn mapping_metadata(chars: &[Character], properties: &HashMap<String, Properties>) -> Vec<String> {
     let mut start = 0;
     let mut output = Vec::new();
     let mut seen = HashSet::new();
@@ -324,11 +275,7 @@ pub fn mapping_metadata(
         while end < chars.len() && same_mapping(&chars[end - 1], &chars[end], properties) {
             end += 1;
         }
-        if end > start + 1
-            && chars[start + 1..end]
-                .iter()
-                .any(|ch| ch.text != chars[start].text)
-        {
+        if end > start + 1 && chars[start + 1..end].iter().any(|ch| ch.text != chars[start].text) {
             for ch in &chars[start..end] {
                 if seen.insert(ch.text.clone()) {
                     output.push(ch.text.clone());
@@ -340,16 +287,10 @@ pub fn mapping_metadata(
     output
 }
 /// 建立完整映射保护组，只折叠已由宿主 Unicode 数据证明等价的单个汉字。
-pub fn mapping_groups(
-    chars: Vec<Character>,
-    properties: &HashMap<String, Properties>,
-) -> Vec<Glyph> {
+pub fn mapping_groups(chars: Vec<Character>, properties: &HashMap<String, Properties>) -> Vec<Glyph> {
     let mut groups: Vec<Vec<Character>> = Vec::new();
     for ch in chars {
-        if groups
-            .last()
-            .is_some_and(|group| same_mapping(group.last().unwrap(), &ch, properties))
-        {
+        if groups.last().is_some_and(|group| same_mapping(group.last().unwrap(), &ch, properties)) {
             groups.last_mut().unwrap().push(ch);
         } else {
             groups.push(vec![ch]);
@@ -359,17 +300,10 @@ pub fn mapping_groups(
         .into_iter()
         .map(|mut group| {
             if group.len() > 1 && group.iter().any(|ch| ch.text != group[0].text) {
-                let canonical = properties
-                    .get(&group[0].text)
-                    .map(|p| p.canonical.as_str())
-                    .unwrap_or(&group[0].text);
+                let canonical = properties.get(&group[0].text).map(|p| p.canonical.as_str()).unwrap_or(&group[0].text);
                 if properties.get(canonical).is_some_and(|p| p.han)
                     && group.iter().all(|ch| {
-                        properties
-                            .get(&ch.text)
-                            .map(|p| p.canonical.as_str())
-                            .unwrap_or(&ch.text)
-                            == canonical
+                        properties.get(&ch.text).map(|p| p.canonical.as_str()).unwrap_or(&ch.text) == canonical
                     })
                 {
                     let mut head = group[0].clone();
@@ -380,17 +314,10 @@ pub fn mapping_groups(
             }
             let head = &group[0];
             let angle = head.writing_angle;
-            let bbox = (angle.is_finite()
-                && head.bbox.iter().all(|v| v.is_finite())
-                && nonempty(head.bbox))
-            .then_some(head.bbox);
+            let bbox = (angle.is_finite() && head.bbox.iter().all(|v| v.is_finite()) && nonempty(head.bbox))
+                .then_some(head.bbox);
             let text = group.iter().map(|ch| ch.text.as_str()).collect();
-            Glyph {
-                chars: group,
-                bbox,
-                text,
-                angle,
-            }
+            Glyph { chars: group, bbox, text, angle }
         })
         .collect()
 }
@@ -405,11 +332,7 @@ fn merge_sources(retained: &mut Glyph, duplicate: &Glyph) {
     }
 }
 /// 删除两侧内容均被移除的孤立空白，保留正文之间的空格和换行。
-fn retained(
-    glyphs: Vec<Glyph>,
-    removed: &HashSet<usize>,
-    properties: &HashMap<String, Properties>,
-) -> Vec<Glyph> {
+fn retained(glyphs: Vec<Glyph>, removed: &HashSet<usize>, properties: &HashMap<String, Properties>) -> Vec<Glyph> {
     if removed.is_empty() {
         return glyphs;
     }
@@ -455,20 +378,13 @@ pub fn collapse_paints(
             if !active {
                 return (None, None, 0, 0, false);
             }
-            let key = (
-                g.text.clone(),
-                h.font,
-                angles[&g.angle.to_bits()].rounded,
-                h.mode,
-                h.visible,
-            );
+            let key = (g.text.clone(), h.font, angles[&g.angle.to_bits()].rounded, h.mode, h.visible);
             let next = signatures.len();
             let signature = *signatures.entry(key).or_insert(next);
             (g.bbox, h.origin, signature, h.object.unwrap(), true)
         })
         .collect();
-    let (exact, offsets) =
-        dedup::paint_pairs(records).ok_or(SnapshotError::Invalid("unsupported paint geometry"))?;
+    let (exact, offsets) = dedup::paint_pairs(records).ok_or(SnapshotError::Invalid("unsupported paint geometry"))?;
     let active: HashSet<usize> = offsets.iter().map(|p| p.0).collect();
     let mut texts = HashMap::new();
     let mut angle_ids = HashMap::new();
@@ -491,31 +407,18 @@ pub fn collapse_paints(
             } else {
                 (None, 0.0, 0)
             };
-            (
-                projected,
-                normal,
-                angle_id,
-                text,
-                is_space(&g.text, properties),
-            )
+            (projected, normal, angle_id, text, is_space(&g.text, properties))
         })
         .collect();
     let confirmed = dedup::confirmed_offsets(evidence, offsets, exact.clone());
-    let roots = dedup::components(
-        glyphs.len(),
-        &exact.into_iter().chain(confirmed).collect::<Vec<_>>(),
-    );
+    let roots = dedup::components(glyphs.len(), &exact.into_iter().chain(confirmed).collect::<Vec<_>>());
     for index in (0..glyphs.len()).rev() {
         if roots[index] != index {
             let duplicate = glyphs[index].clone();
             merge_sources(&mut glyphs[roots[index]], &duplicate);
         }
     }
-    let removed = roots
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &root)| (root != i).then_some(i))
-        .collect();
+    let removed = roots.iter().enumerate().filter_map(|(i, &root)| (root != i).then_some(i)).collect();
     Ok(retained(glyphs, &removed, properties))
 }
 /// 隐藏文本与可见文本的有序字符索引配对。
@@ -553,8 +456,7 @@ pub fn hidden_pairs(
             )
         })
         .collect();
-    dedup::hidden_candidates(records)
-        .ok_or(SnapshotError::Invalid("unsupported hidden-text geometry"))
+    dedup::hidden_candidates(records).ok_or(SnapshotError::Invalid("unsupported hidden-text geometry"))
 }
 /// 按预先准备的宿主 Unicode 结果判定整段配对，保留现有少量汉字 OCR 容错门槛。
 pub fn suppress_hidden(
@@ -589,27 +491,17 @@ pub fn suppress_hidden(
         }
         removed.extend(run.iter().copied());
         if run.len() == matches.len()
-            && run
-                .iter()
-                .zip(&matches)
-                .all(|(&a, &b)| glyphs[a].chars.len() == glyphs[b].chars.len())
+            && run.iter().zip(&matches).all(|(&a, &b)| glyphs[a].chars.len() == glyphs[b].chars.len())
         {
             for (&a, &b) in run.iter().zip(&matches) {
                 let duplicate = glyphs[a].clone();
                 merge_sources(&mut glyphs[b], &duplicate);
             }
         } else {
-            let values = sources(
-                glyphs[matches[0]]
-                    .chars
-                    .iter()
-                    .chain(run.iter().flat_map(|&i| glyphs[i].chars.iter())),
-            );
+            let values =
+                sources(glyphs[matches[0]].chars.iter().chain(run.iter().flat_map(|&i| glyphs[i].chars.iter())));
             glyphs[matches[0]].chars[0].sources = values;
         }
     }
-    retained(glyphs, &removed, properties)
-        .into_iter()
-        .flat_map(|g| g.chars)
-        .collect()
+    retained(glyphs, &removed, properties).into_iter().flat_map(|g| g.chars).collect()
 }

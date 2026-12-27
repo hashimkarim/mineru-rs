@@ -5,10 +5,12 @@ fn main() {
     let run = move || {
         pystd::register();
         np::register();
+        pydantic::register();
         let r = match &*name {
             "arrays" => pycheck::arrays::run(),
             "language" => pycheck::language::run(),
             "library" => pycheck::library::run(),
+            "models" => pycheck::models::run(),
             "regex" => pycheck::regex::run(),
             "values" => pycheck::values::run(),
             _ => panic!("no such check: {name}"),

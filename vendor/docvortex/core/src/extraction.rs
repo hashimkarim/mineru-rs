@@ -38,16 +38,10 @@ fn point(p: Size, frame: Box4, angle: i32) -> Size {
 /// 按原四角遍历次序转换扩展框，非有限或零面积返回空值。
 fn visual(raw: Option<Box4>, frame: Box4, angle: i32) -> Option<Box4> {
     let b = raw?;
-    let points =
-        [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]]].map(|p| point(p, frame, angle));
+    let points = [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]]].map(|p| point(p, frame, angle));
     let mut out = [points[0][0], points[0][1], points[0][0], points[0][1]];
     for p in &points[1..] {
-        out = [
-            minimum(out[0], p[0]),
-            minimum(out[1], p[1]),
-            maximum(out[2], p[0]),
-            maximum(out[3], p[1]),
-        ];
+        out = [minimum(out[0], p[0]), minimum(out[1], p[1]), maximum(out[2], p[0]), maximum(out[3], p[1])];
     }
     if out.iter().all(|v| v.is_finite()) && out[2] > out[0] && out[3] > out[1] {
         Some(out)
@@ -57,12 +51,7 @@ fn visual(raw: Option<Box4>, frame: Box4, angle: i32) -> Option<Box4> {
 }
 
 /// 批量物化布局框与扩展框，布局框仍使用原有整数页面高度。
-pub fn materialize(
-    rows: Vec<RawGeometry>,
-    frame: Box4,
-    rounded: Size,
-    angle: i32,
-) -> Vec<VisualGeometry> {
+pub fn materialize(rows: Vec<RawGeometry>, frame: Box4, rounded: Size, angle: i32) -> Vec<VisualGeometry> {
     rows.into_iter()
         .map(|(selected, loose, tight, origin)| {
             let y0 = rounded[1] - (selected[1] - frame[1]);
@@ -82,15 +71,8 @@ pub fn materialize(
                     maximum(layout[1], layout[3]),
                 ];
             }
-            let origin = origin
-                .map(|p| point(p, frame, angle))
-                .filter(|p| p.iter().all(|v| v.is_finite()));
-            (
-                layout,
-                visual(loose, frame, angle),
-                visual(tight, frame, angle),
-                origin,
-            )
+            let origin = origin.map(|p| point(p, frame, angle)).filter(|p| p.iter().all(|v| v.is_finite()));
+            (layout, visual(loose, frame, angle), visual(tight, frame, angle), origin)
         })
         .collect()
 }

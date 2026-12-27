@@ -4,19 +4,13 @@ use pyo3::types::{PyDict, PyFloat, PyInt, PyList, PyString, PyTuple};
 use std::collections::HashMap;
 
 /// 严格复用原上下文准入范围，任意精度整数只有原先允许的区间才可进入。
-fn marker_box(
-    value: &Bound<'_, PyAny>,
-    bbox_type: &Bound<'_, PyAny>,
-    floats_only: bool,
-) -> Option<[f64; 4]> {
+fn marker_box(value: &Bound<'_, PyAny>, bbox_type: &Bound<'_, PyAny>, floats_only: bool) -> Option<[f64; 4]> {
     let raw = if value.get_type().is(bbox_type) {
         value.getattr(pyo3::intern!(value.py(), "bbox")).ok()?
     } else {
         value.clone()
     };
-    if (!raw.is_exact_instance_of::<PyList>() && !raw.is_exact_instance_of::<PyTuple>())
-        || raw.len().ok()? != 4
-    {
+    if (!raw.is_exact_instance_of::<PyList>() && !raw.is_exact_instance_of::<PyTuple>()) || raw.len().ok()? != 4 {
         return None;
     }
     let mut out = [0.0; 4];
@@ -52,9 +46,7 @@ pub(super) fn marker_sources_owned<'py>(
     for line in lines.try_iter()? {
         let line = line?;
         if !line.get_type().is(line_type)
-            || !line
-                .getattr(pyo3::intern!(py, "text"))?
-                .is_exact_instance_of::<PyString>()
+            || !line.getattr(pyo3::intern!(py, "text"))?.is_exact_instance_of::<PyString>()
         {
             return Ok(None);
         }
@@ -172,18 +164,10 @@ pub(super) fn marker_glyphs_owned<'py>(
         let normalized = if let Some(feature) = features.get(raw) {
             feature.clone()
         } else {
-            let feature = if value
-                .call_method0(pyo3::intern!(py, "isprintable"))?
-                .extract::<bool>()?
-                && !value
-                    .call_method0(pyo3::intern!(py, "isspace"))?
-                    .extract::<bool>()?
+            let feature = if value.call_method0(pyo3::intern!(py, "isprintable"))?.extract::<bool>()?
+                && !value.call_method0(pyo3::intern!(py, "isspace"))?.extract::<bool>()?
             {
-                Some(
-                    normalizer
-                        .call1(("NFKC", &value))?
-                        .call_method0(pyo3::intern!(py, "casefold"))?,
-                )
+                Some(normalizer.call1(("NFKC", &value))?.call_method0(pyo3::intern!(py, "casefold"))?)
             } else {
                 None
             };

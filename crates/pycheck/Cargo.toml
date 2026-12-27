@@ -10,3 +10,4 @@ description = "The programs of tools/pyrs/checks after translation, to compare t
 py.workspace = true
 pystd.workspace = true
 np.workspace = true
+pydantic.workspace = true

@@ -49,11 +49,8 @@ fn references(message: &Message, field: u32) -> impl Iterator<Item = u64> + '_ {
 
 // 只依赖主流即可检测类型和统计可见页，不要求展开母版、表格或图片。
 fn directory(doc: &Document) -> Result<(Kind, Value), String> {
-    let objects: HashMap<_, _> = doc
-        .objects()
-        .filter(|(path, _)| *path == ROOT)
-        .map(|(_, o)| (o.identifier, o))
-        .collect();
+    let objects: HashMap<_, _> =
+        doc.objects().filter(|(path, _)| *path == ROOT).map(|(_, o)| (o.identifier, o)).collect();
     let root = objects.get(&1).ok_or("Missing iWork document root")?;
     let message = Message::decode(root.payload())?;
     let mut count = None;
@@ -67,11 +64,8 @@ fn directory(doc: &Document) -> Result<(Kind, Value), String> {
         }
         1 => {
             // TN.Document 与 KN.Document 的类型号均为 1，指向表页或放映对象的字段不同。
-            let target = |field| {
-                references(&message, field)
-                    .filter_map(|id| objects.get(&id))
-                    .find(|o| o.message_type() == 2)
-            };
+            let target =
+                |field| references(&message, field).filter_map(|id| objects.get(&id)).find(|o| o.message_type() == 2);
             match (target(1), target(keynote::document_field::SHOW)) {
                 (Some(_), None) => {
                     let mut sheets = 0;
@@ -100,18 +94,14 @@ fn directory(doc: &Document) -> Result<(Kind, Value), String> {
                     let mut visible = 0;
                     let mut nodes = references(&tree, keynote::slide_tree_field::SLIDES).peekable();
                     if nodes.peek().is_none() {
-                        return Err(
-                            "file_type_unsupported: Unsupported or empty Keynote slide tree".into(),
-                        );
+                        return Err("file_type_unsupported: Unsupported or empty Keynote slide tree".into());
                     }
                     for id in nodes {
                         let node = objects
                             .get(&id)
                             .filter(|o| o.message_type() == keynote::TYPE_SLIDE_NODE)
                             .ok_or("Missing Keynote slide node")?;
-                        if Message::decode(node.payload())?.varint(keynote::node_field::SKIPPED)
-                            != Some(1)
-                        {
+                        if Message::decode(node.payload())?.varint(keynote::node_field::SKIPPED) != Some(1) {
                             visible += 1;
                         }
                     }
@@ -123,13 +113,9 @@ fn directory(doc: &Document) -> Result<(Kind, Value), String> {
         }
         _ => return Err("Invalid iWork document root".into()),
     };
-    let language = metadata::super_field(kind).and_then(|field| {
-        style::string_at(&message, &[field, metadata::tsa_field::DOCUMENT_LANGUAGE])
-    });
-    Ok((
-        kind,
-        json!({"suffix": kind.extension(), "count": count, "hidden": hidden, "language": language}),
-    ))
+    let language = metadata::super_field(kind)
+        .and_then(|field| style::string_at(&message, &[field, metadata::tsa_field::DOCUMENT_LANGUAGE]));
+    Ok((kind, json!({"suffix": kind.extension(), "count": count, "hidden": hidden, "language": language})))
 }
 
 // 只传递原始绘制对象、归属和几何，文本框与表格共用对象 ID，不对视图顺序作假设。
@@ -199,11 +185,7 @@ fn decode(mut entries: Vec<(String, Vec<u8>)>, metadata_only: bool) -> Result<St
             name.drain(.."Index/".len());
         }
     }
-    let doc = Document::from_package(Package {
-        entries,
-        ..Default::default()
-    })
-    .map_err(|e| e.to_string())?;
+    let doc = Document::from_package(Package { entries, ..Default::default() }).map_err(|e| e.to_string())?;
     if doc.objects().count() > 250_000 {
         return Err("resource_limit: Too many iWork objects".into());
     }
@@ -233,9 +215,11 @@ fn decode(mut entries: Vec<(String, Vec<u8>)>, metadata_only: bool) -> Result<St
             result["slides"] = Value::Array(slides);
         }
         Kind::Numbers => {
-            let sheets: Vec<_> = doc.sheets().into_iter().map(|sheet|
-                json!({"name": sheet.name, "id": sheet.identifier, "drawables": sheet.drawables})
-            ).collect();
+            let sheets: Vec<_> = doc
+                .sheets()
+                .into_iter()
+                .map(|sheet| json!({"name": sheet.name, "id": sheet.identifier, "drawables": sheet.drawables}))
+                .collect();
             result["sheets"] = Value::Array(sheets);
         }
         _ => {}
@@ -245,11 +229,7 @@ fn decode(mut entries: Vec<(String, Vec<u8>)>, metadata_only: bool) -> Result<St
 
 // 在无 GIL 的阶段解码自有字节，统一把损坏的输入映射为可处理的文档异常。
 #[pyfunction]
-pub(crate) fn iwork_read(
-    py: Python<'_>,
-    entries: Vec<(String, Vec<u8>)>,
-    metadata_only: bool,
-) -> PyResult<String> {
+pub(crate) fn iwork_read(py: Python<'_>, entries: Vec<(String, Vec<u8>)>, metadata_only: bool) -> PyResult<String> {
     py.detach(move || std::panic::catch_unwind(|| decode(entries, metadata_only)))
         .map_err(|_| PyValueError::new_err("Invalid iWork object graph"))?
         .map_err(PyValueError::new_err)

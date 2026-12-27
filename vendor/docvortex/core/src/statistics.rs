@@ -11,32 +11,15 @@ fn ordered_median(indices: &[usize], values: &[f64]) -> f64 {
 }
 
 /// 按绝对或相对容差选首个簇，last_only 保留只检查末簇的原策略。
-pub fn ordered_clusters(
-    values: Vec<f64>,
-    tolerance: f64,
-    relative: f64,
-    last_only: bool,
-) -> Option<Vec<Vec<usize>>> {
+pub fn ordered_clusters(values: Vec<f64>, tolerance: f64, relative: f64, last_only: bool) -> Option<Vec<Vec<usize>>> {
     let mut order: Vec<_> = (0..values.len()).collect();
-    order.sort_by(|a, b| {
-        values[*a]
-            .partial_cmp(&values[*b])
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    order.sort_by(|a, b| values[*a].partial_cmp(&values[*b]).unwrap_or(std::cmp::Ordering::Equal));
     let mut clusters: Vec<Vec<usize>> = Vec::new();
     for index in order {
-        let start = if last_only {
-            clusters.len().saturating_sub(1)
-        } else {
-            0
-        };
+        let start = if last_only { clusters.len().saturating_sub(1) } else { 0 };
         let target = (start..clusters.len()).find(|&i| {
             let middle = ordered_median(&clusters[i], &values);
-            let limit = if relative == 0.0 {
-                tolerance
-            } else {
-                relative * middle
-            };
+            let limit = if relative == 0.0 { tolerance } else { relative * middle };
             let delta = (values[index] - middle).abs();
             if last_only {
                 delta.partial_cmp(&limit) != Some(std::cmp::Ordering::Greater)
@@ -61,15 +44,7 @@ fn median_values<I: IntoIterator<Item = f64>>(values: I) -> f64 {
     crate::median(values.into_iter().collect())
 }
 
-pub type Typography = (
-    f64,
-    Option<f64>,
-    Option<usize>,
-    f64,
-    Option<f64>,
-    Option<f64>,
-    Option<f64>,
-);
+pub type Typography = (f64, Option<f64>, Option<usize>, f64, Option<f64>, Option<f64>, Option<f64>);
 
 /// 一次计算整行字体与字形统计；类别编号由 Python 按其字符串/整数语义提供。
 pub fn typography(
@@ -112,25 +87,15 @@ pub fn typography(
         }
         glyphs.push((b, font, weight));
     }
-    let height = if heights.is_empty() {
-        fallback_height
-    } else {
-        median_values(heights)
-    };
-    let width = if widths.is_empty() {
-        None
-    } else {
-        Some(median_values(widths))
-    };
+    let height = if heights.is_empty() { fallback_height } else { median_values(heights) };
+    let width = if widths.is_empty() { None } else { Some(median_values(widths)) };
     let mut winner = None;
     for id in seen {
         if winner.is_none_or(|previous| counts[id] > counts[previous]) {
             winner = Some(id);
         }
     }
-    let coverage = winner.map_or(0.0, |id| {
-        counts[id] as f64 / counts.iter().sum::<usize>() as f64
-    });
+    let coverage = winner.map_or(0.0, |id| counts[id] as f64 / counts.iter().sum::<usize>() as f64);
     let weight = winner.and_then(|id| {
         if font_weights[id].is_empty() {
             None
@@ -142,19 +107,10 @@ pub fn typography(
     let mut typography_width = None;
     if glyphs.len() >= 4 {
         if let Some(first) = glyphs[0].1 {
-            let split = glyphs
-                .iter()
-                .position(|g| g.1 != Some(first))
-                .unwrap_or(glyphs.len());
+            let split = glyphs.iter().position(|g| g.1 != Some(first)).unwrap_or(glyphs.len());
             if split >= 2 && glyphs.len() - split >= 2 {
-                let left = glyphs[..split]
-                    .iter()
-                    .map(|g| g.0[0])
-                    .fold(f64::INFINITY, f64::min);
-                let right = glyphs[..split]
-                    .iter()
-                    .map(|g| g.0[2])
-                    .fold(f64::NEG_INFINITY, f64::max);
+                let left = glyphs[..split].iter().map(|g| g.0[0]).fold(f64::INFINITY, f64::min);
+                let right = glyphs[..split].iter().map(|g| g.0[2]).fold(f64::NEG_INFINITY, f64::max);
                 let prefix_width = 0.1_f64.max(right - left);
                 let prefix: Vec<_> = glyphs[..split].iter().filter_map(|g| g.2).collect();
                 let body: Vec<_> = glyphs[split..].iter().filter_map(|g| g.2).collect();
@@ -179,9 +135,7 @@ pub fn typography(
                     }
                     let mut body_winner = None;
                     for id in body_seen {
-                        if body_winner
-                            .is_none_or(|previous| body_counts[id] > body_counts[previous])
-                        {
+                        if body_winner.is_none_or(|previous| body_counts[id] > body_counts[previous]) {
                             body_winner = Some(id);
                         }
                     }
@@ -194,24 +148,11 @@ pub fn typography(
             }
         }
     }
-    Some((
-        height,
-        width,
-        winner,
-        coverage,
-        weight,
-        emphasis,
-        typography_width,
-    ))
+    Some((height, width, winner, coverage, weight, emphasis, typography_width))
 }
 
 /// 输入沿 Python 的稳定成员排序；快照只在本次调用使用，不缓存可变行。
-pub fn lane_gap(
-    boxes: Vec<Box4>,
-    heights: Vec<f64>,
-    restored: Vec<bool>,
-    skip: Vec<bool>,
-) -> Option<(f64, f64)> {
+pub fn lane_gap(boxes: Vec<Box4>, heights: Vec<f64>, restored: Vec<bool>, skip: Vec<bool>) -> Option<(f64, f64)> {
     let n = boxes.len();
     if heights.len() != n
         || restored.len() != n
@@ -235,21 +176,13 @@ pub fn lane_gap(
             continue;
         }
         let h = ah.max(bh);
-        let gap = if restored[i - 1] {
-            (b[1] - a[3]).max(-0.25 * ah)
-        } else {
-            b[1] - (a[1] + ah)
-        };
+        let gap = if restored[i - 1] { (b[1] - a[3]).max(-0.25 * ah) } else { b[1] - (a[1] + ah) };
         if gap < -0.25 * h || gap > 2.0 * h {
             continue;
         }
         let overlap = 0.0_f64.max(a[2].min(b[2]) - a[0].max(b[0]));
         let shorter = (a[2] - a[0]).min(b[2] - b[0]);
-        let ratio = if shorter > 0.0 {
-            overlap / shorter
-        } else {
-            0.0
-        };
+        let ratio = if shorter > 0.0 { overlap / shorter } else { 0.0 };
         if ratio < 0.5 && (a[0] - b[0]).abs() > 1.5 * mh {
             continue;
         }
@@ -275,10 +208,7 @@ pub struct NoteMetrics {
 impl NoteMetrics {
     /// 将高度稳定排序一次，后续区间过滤保持 Python 排序后的平局顺序。
     pub fn new(mut items: Vec<(i64, f64, f64)>) -> Option<Self> {
-        if items
-            .iter()
-            .any(|(_, y, h)| !y.is_finite() || !h.is_finite())
-        {
+        if items.iter().any(|(_, y, h)| !y.is_finite() || !h.is_finite()) {
             return None;
         }
         let mut extents = std::collections::HashMap::<i64, (f64, f64)>::new();
@@ -293,11 +223,7 @@ impl NoteMetrics {
         }
         let index = crate::note_index::HeightIndex::new(&items);
         items.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap());
-        Some(Self {
-            items,
-            extents,
-            index,
-        })
+        Some(Self { items, extents, index })
     }
 
     /// 建立来源中心的行范围索引，整个走廊只传输一次成员。
@@ -334,18 +260,12 @@ impl NoteMetrics {
         let excluded: std::collections::HashSet<i64> = core
             .iter()
             .copied()
-            .filter(|id| {
-                self.extents
-                    .get(id)
-                    .is_some_and(|(a, b)| *a < top || *b > bottom)
-            })
+            .filter(|id| self.extents.get(id).is_some_and(|(a, b)| *a < top || *b > bottom))
             .collect();
         let heights: Vec<f64> = self
             .items
             .iter()
-            .filter_map(|(id, y, h)| {
-                ((*y < top || *y > bottom) && !excluded.contains(id)).then_some(*h)
-            })
+            .filter_map(|(id, y, h)| ((*y < top || *y > bottom) && !excluded.contains(id)).then_some(*h))
             .collect();
         let n = heights.len();
         if n < 4 {

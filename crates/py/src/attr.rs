@@ -193,6 +193,8 @@ fn no_attribute<V>(v: &Val, name: Sym) -> R<V> {
     raise(
         T::AttributeError,
         match v {
+            // The metaclass of pydantic's models only says the name.
+            Val::Class(c) if c.mro.iter().any(|b| &*b.module == "pydantic.main") => name.to_string(),
             Val::Class(c) => format!("type object '{}' has no attribute '{}'", &*c.name, &*name),
             Val::Module(m) => format!("module '{}' has no attribute '{}'", &*m.name, &*name),
             v => format!("'{}' object has no attribute '{}'", type_name(v), &*name),

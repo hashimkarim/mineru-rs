@@ -13,9 +13,7 @@ impl NativeGeometryRuns {
     /// 创建全文共享的 run 编号表，保证跨页同 key 继续累计。
     #[new]
     fn new() -> Self {
-        Self {
-            values: HashMap::new(),
-        }
+        Self { values: HashMap::new() }
     }
 
     /// 报告当前不同 run 数，仅用于测试和诊断。
@@ -42,9 +40,7 @@ impl NativeGeometryRisk {
     /// 创建只拥有 Rust 数值统计的文档状态。
     #[new]
     fn new() -> Self {
-        Self {
-            state: Risk::default(),
-        }
+        Self { state: Risk::default() }
     }
 
     /// 释放 GIL 后消费一行；None 明确表示输入不属于有限标准数值域。

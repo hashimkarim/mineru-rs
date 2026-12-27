@@ -7,10 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 /// 普通整数使用有界读取，超大或自定义整数由 Python 参考实现处理。
 fn plain_integer(value: &Bound<'_, PyAny>) -> Option<i64> {
-    value
-        .is_exact_instance_of::<PyInt>()
-        .then(|| value.extract::<i64>().ok())
-        .flatten()
+    value.is_exact_instance_of::<PyInt>().then(|| value.extract::<i64>().ok()).flatten()
 }
 
 /// 读取自有坐标，非有限值保留到几何有效性判定，不回退到 Python 算法。
@@ -18,9 +15,7 @@ fn coordinates<const N: usize>(value: &Bound<'_, PyAny>) -> Option<Option<[f64; 
     if value.is_none() {
         return Some(None);
     }
-    if (!value.is_instance_of::<PyList>() && !value.is_instance_of::<PyTuple>())
-        || value.len().ok()? != N
-    {
+    if (!value.is_instance_of::<PyList>() && !value.is_instance_of::<PyTuple>()) || value.len().ok()? != N {
         return None;
     }
     let mut result = [0.0; N];
@@ -40,24 +35,14 @@ pub(super) fn mapping_glyph_rows<'py>(
     let mut fonts = HashSet::new();
     let mut text_flags = HashMap::new();
     let mut output: Vec<(usize, usize, Option<Bound<'py, PyTuple>>, f64)> = Vec::new();
-    let mut previous: Option<(
-        Bound<'py, PyAny>,
-        i64,
-        Bound<'py, PyDict>,
-        f64,
-        Option<[f64; 2]>,
-        [f64; 4],
-        bool,
-    )> = None;
+    let mut previous: Option<(Bound<'py, PyAny>, i64, Bound<'py, PyDict>, f64, Option<[f64; 2]>, [f64; 4], bool)> =
+        None;
     for (position, item) in chars.iter().enumerate() {
         if !item.is_exact_instance_of::<PyDict>() {
             return Ok(None);
         }
         let char = item.cast::<PyDict>()?;
-        if char
-            .iter()
-            .any(|(key, _value)| !key.is_exact_instance_of::<PyString>())
-        {
+        if char.iter().any(|(key, _value)| !key.is_exact_instance_of::<PyString>()) {
             return Ok(None);
         }
         let (Some(text), Some(index), Some(font), Some(raw), Some(rotation)) = (
@@ -99,23 +84,15 @@ pub(super) fn mapping_glyph_rows<'py>(
             }
             fonts.insert(font_id);
         }
-        let raw = if raw.get_type().is(bbox_type) {
-            raw.getattr(pyo3::intern!(py, "bbox"))?
-        } else {
-            raw
-        };
+        let raw = if raw.get_type().is(bbox_type) { raw.getattr(pyo3::intern!(py, "bbox"))? } else { raw };
         let Some(Some(box4)) = coordinates::<4>(&raw) else {
             return Ok(None);
         };
-        let origin = char
-            .get_item(pyo3::intern!(py, "origin"))?
-            .unwrap_or_else(|| py.None().into_bound(py));
+        let origin = char.get_item(pyo3::intern!(py, "origin"))?.unwrap_or_else(|| py.None().into_bound(py));
         let Some(origin) = coordinates::<2>(&origin) else {
             return Ok(None);
         };
-        let object = char
-            .get_item(pyo3::intern!(py, "text_object_id"))?
-            .unwrap_or_else(|| py.None().into_bound(py));
+        let object = char.get_item(pyo3::intern!(py, "text_object_id"))?.unwrap_or_else(|| py.None().into_bound(py));
         if !object.is_none() && !object.is_exact_instance_of::<PyInt>() {
             return Ok(None);
         }
@@ -131,22 +108,21 @@ pub(super) fn mapping_glyph_rows<'py>(
         } else {
             -rotation
         };
-        let last_source =
-            if let Some(source) = char.get_item(pyo3::intern!(py, "source_indices"))? {
-                if !source.is_exact_instance_of::<PyTuple>() || source.len()? == 0 {
+        let last_source = if let Some(source) = char.get_item(pyo3::intern!(py, "source_indices"))? {
+            if !source.is_exact_instance_of::<PyTuple>() || source.len()? == 0 {
+                return Ok(None);
+            }
+            let mut maximum = i64::MIN;
+            for value in source.cast::<PyTuple>()?.iter() {
+                let Some(value) = plain_integer(&value) else {
                     return Ok(None);
-                }
-                let mut maximum = i64::MIN;
-                for value in source.cast::<PyTuple>()?.iter() {
-                    let Some(value) = plain_integer(&value) else {
-                        return Ok(None);
-                    };
-                    maximum = maximum.max(value);
-                }
-                maximum
-            } else {
-                index
-            };
+                };
+                maximum = maximum.max(value);
+            }
+            maximum
+        } else {
+            index
+        };
         let Ok(text_key) = text.cast::<PyString>()?.to_str() else {
             return Ok(None);
         };
@@ -180,10 +156,7 @@ pub(super) fn mapping_glyph_rows<'py>(
                 && previous_origin
                     .zip(origin)
                     .is_some_and(|(a, b)| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 0.001))
-                && previous_box
-                    .iter()
-                    .zip(box4)
-                    .all(|(x, y)| (x - y).abs() <= 0.001)
+                && previous_box.iter().zip(box4).all(|(x, y)| (x - y).abs() <= 0.001)
                 && *previous_text
                 && has_text
         } else {
@@ -193,20 +166,12 @@ pub(super) fn mapping_glyph_rows<'py>(
             // 异字符保护组也返回完整区间；Unicode 转换在全部准备完成后由 Python 执行。
             output.last_mut().expect("mapping group exists").1 = position + 1;
         } else {
-            let box_tuple = if angle.is_finite()
-                && box4.iter().all(|v| v.is_finite())
-                && box4[2] > box4[0]
-                && box4[3] > box4[1]
-            {
-                Some(PyTuple::new(
-                    py,
-                    (0..4)
-                        .map(|i| raw.get_item(i))
-                        .collect::<PyResult<Vec<_>>>()?,
-                )?)
-            } else {
-                None
-            };
+            let box_tuple =
+                if angle.is_finite() && box4.iter().all(|v| v.is_finite()) && box4[2] > box4[0] && box4[3] > box4[1] {
+                    Some(PyTuple::new(py, (0..4).map(|i| raw.get_item(i)).collect::<PyResult<Vec<_>>>()?)?)
+                } else {
+                    None
+                };
             output.push((position, position + 1, box_tuple, angle));
         }
         previous = Some((object, last_source, font, rotation, origin, box4, has_text));
@@ -225,15 +190,9 @@ pub(super) fn paint_pairs(
 
 /// 检查来源索引后批量计算最早来源连通关系。
 #[pyfunction]
-pub(super) fn dedup_components(
-    py: Python<'_>,
-    count: usize,
-    pairs: Vec<dedup::Pair>,
-) -> PyResult<Vec<usize>> {
+pub(super) fn dedup_components(py: Python<'_>, count: usize, pairs: Vec<dedup::Pair>) -> PyResult<Vec<usize>> {
     if pairs.iter().any(|(a, b)| *a >= count || *b >= count) {
-        return Err(pyo3::exceptions::PyIndexError::new_err(
-            "glyph index out of range",
-        ));
+        return Err(pyo3::exceptions::PyIndexError::new_err("glyph index out of range"));
     }
     Ok(py.detach(move || dedup::components(count, &pairs)))
 }
@@ -255,25 +214,16 @@ pub(super) fn confirmed_offsets(
     pairs: Vec<dedup::Offset>,
     exact: Vec<dedup::Pair>,
 ) -> PyResult<Vec<dedup::Pair>> {
-    if pairs
-        .iter()
-        .any(|p| p.0 >= records.len() || p.1 >= records.len())
-        || exact
-            .iter()
-            .any(|(a, b)| *a >= records.len() || *b >= records.len())
+    if pairs.iter().any(|p| p.0 >= records.len() || p.1 >= records.len())
+        || exact.iter().any(|(a, b)| *a >= records.len() || *b >= records.len())
     {
-        return Err(pyo3::exceptions::PyIndexError::new_err(
-            "glyph index out of range",
-        ));
+        return Err(pyo3::exceptions::PyIndexError::new_err("glyph index out of range"));
     }
     Ok(py.detach(move || dedup::confirmed_offsets(records, pairs, exact)))
 }
 
 /// 只传递一次每字符数值，返回分组范围以复用原有字符对象。
 #[pyfunction]
-pub(super) fn mapping_runs(
-    py: Python<'_>,
-    records: Vec<dedup::MappingRecord>,
-) -> Option<Vec<(usize, usize)>> {
+pub(super) fn mapping_runs(py: Python<'_>, records: Vec<dedup::MappingRecord>) -> Option<Vec<(usize, usize)>> {
     py.detach(move || dedup::mapping_runs(records))
 }

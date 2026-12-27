@@ -23,29 +23,18 @@ impl NativeFontProvider {
         suffixes: Vec<String>,
         classify_legacy: usize,
     ) -> PyResult<Self> {
-        let provider = unsafe {
-            FontProvider::new(
-                addresses,
-                data,
-                tables,
-                cache_name,
-                aliases,
-                suffixes,
-                classify_legacy,
-            )
-        }
-        .map_err(PyRuntimeError::new_err)?;
+        let provider =
+            unsafe { FontProvider::new(addresses, data, tables, cache_name, aliases, suffixes, classify_legacy) }
+                .map_err(PyRuntimeError::new_err)?;
         Ok(Self { provider })
     }
     /// 等待可重入状态锁时释放 GIL，避免其它回调等待 GIL 造成锁顺序死锁。
     fn install(&self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.provider.install())
-            .map_err(PyRuntimeError::new_err)
+        py.detach(|| self.provider.install()).map_err(PyRuntimeError::new_err)
     }
     /// 将永久原生回调故障转换为上层可分类异常。
     fn raise_if_failed(&self, py: Python<'_>) -> PyResult<()> {
-        py.detach(|| self.provider.check())
-            .map_err(PyRuntimeError::new_err)
+        py.detach(|| self.provider.check()).map_err(PyRuntimeError::new_err)
     }
     /// 提供私有 ABI 验证入口，不能在提供器回收后使用返回地址。
     fn _interface_address(&self) -> usize {

@@ -20,11 +20,7 @@ impl TableRowGeometry {
     fn union_generic(py: Python<'_>, boxes: Vec<Vec<Py<PyAny>>>) -> PyResult<Option<[usize; 4]>> {
         let mut ordinary = Vec::with_capacity(boxes.len());
         for bbox in &boxes {
-            if bbox.len() != 4
-                || bbox
-                    .iter()
-                    .any(|v| !v.bind(py).is_exact_instance_of::<pyo3::types::PyFloat>())
-            {
+            if bbox.len() != 4 || bbox.iter().any(|v| !v.bind(py).is_exact_instance_of::<pyo3::types::PyFloat>()) {
                 return super::table_candidates::union_source_indices(py, &boxes);
             }
             let values = [
@@ -40,8 +36,7 @@ impl TableRowGeometry {
         }
         let count = ordinary.len();
         Ok(py.detach(|| {
-            docvortex_core::row_geometry::RowGeometry::new(ordinary)
-                .and_then(|index| index.union_indices(0, count))
+            docvortex_core::row_geometry::RowGeometry::new(ordinary).and_then(|index| index.union_indices(0, count))
         }))
     }
 
@@ -78,9 +73,7 @@ impl StableColumnClusters {
     /// Python 边界依据解释器版本选择已验证的浮点求和模式。
     #[new]
     fn new(compensated: bool) -> Self {
-        Self {
-            state: docvortex_core::columns::Columns::new(compensated),
-        }
+        Self { state: docvortex_core::columns::Columns::new(compensated) }
     }
 
     /// 特殊数值仍在原生侧完成首命中聚类，算术委托解释器内建操作以保留整数和当前版本求和语义。
@@ -115,9 +108,8 @@ impl StableColumnClusters {
                     };
                     let mut matched = None;
                     for (index, (mean, _, _)) in clusters.iter().enumerate() {
-                        let distance = absolute.call1((
-                            subtract.call1((&anchor, as_float.call1((mean.bind(py),))?))?,
-                        ))?;
+                        let distance =
+                            absolute.call1((subtract.call1((&anchor, as_float.call1((mean.bind(py),))?))?,))?;
                         if less_equal.call1((distance, tolerance))?.is_truthy()? {
                             matched = Some(index);
                             break;
@@ -127,15 +119,10 @@ impl StableColumnClusters {
                         let (mean, values, members) = &mut clusters[index];
                         values.push(anchor.unbind());
                         members.insert(row_index);
-                        let total =
-                            sum.call1((PyList::new(py, values.iter().map(|v| v.bind(py)))?,))?;
+                        let total = sum.call1((PyList::new(py, values.iter().map(|v| v.bind(py)))?,))?;
                         *mean = divide.call1((total, values.len()))?.unbind();
                     } else {
-                        clusters.push((
-                            anchor.clone().unbind(),
-                            vec![anchor.unbind()],
-                            HashSet::from([row_index]),
-                        ));
+                        clusters.push((anchor.clone().unbind(), vec![anchor.unbind()], HashSet::from([row_index])));
                     }
                 }
             }
@@ -144,10 +131,7 @@ impl StableColumnClusters {
                 .map(|(_, _, members)| members.len() as f64 / rows.len() as f64)
                 .filter(|coverage| *coverage >= 0.5)
                 .collect();
-            let result = (
-                coverages.len(),
-                coverages.iter().copied().reduce(f64::min).unwrap_or(0.0),
-            );
+            let result = (coverages.len(), coverages.iter().copied().reduce(f64::min).unwrap_or(0.0));
             if result > best {
                 best = result;
             }
@@ -156,12 +140,7 @@ impl StableColumnClusters {
     }
 
     /// 只传入严格前缀之后的新增行，纯数值计算期间释放 GIL。
-    fn extend(
-        &mut self,
-        py: Python<'_>,
-        rows: Vec<Vec<(f64, f64)>>,
-        tolerance: f64,
-    ) -> Option<(usize, f64)> {
+    fn extend(&mut self, py: Python<'_>, rows: Vec<Vec<(f64, f64)>>, tolerance: f64) -> Option<(usize, f64)> {
         py.detach(|| self.state.extend(&rows, tolerance))
     }
 
@@ -174,11 +153,7 @@ impl StableColumnClusters {
                 group
                     .iter()
                     .map(|c| {
-                        let sum = if c.lo != 0.0 && c.lo.is_finite() {
-                            c.hi + c.lo
-                        } else {
-                            c.hi
-                        };
+                        let sum = if c.lo != 0.0 && c.lo.is_finite() { c.hi + c.lo } else { c.hi };
                         (c.mean, sum, c.count, c.rows)
                     })
                     .collect()
@@ -222,14 +197,8 @@ impl TableNoteMetrics {
         let selected: Vec<usize> = if prepared {
             let centers = PyList::new(py, items.iter().map(|(_, center, _)| center.bind(py)))?;
             let bisect = py.import("bisect")?;
-            let left = bisect
-                .getattr("bisect_left")?
-                .call1((&centers, top))?
-                .extract::<usize>()?;
-            let right = bisect
-                .getattr("bisect_right")?
-                .call1((&centers, bottom))?
-                .extract::<usize>()?;
+            let left = bisect.getattr("bisect_left")?.call1((&centers, top))?.extract::<usize>()?;
+            let right = bisect.getattr("bisect_right")?.call1((&centers, bottom))?.extract::<usize>()?;
             (0..left).chain(right..items.len()).collect()
         } else {
             let mut selected = Vec::new();
@@ -254,16 +223,11 @@ impl TableNoteMetrics {
         }
         heights.call_method0("sort")?;
         let count = heights.len().div_ceil(4);
-        py.import("statistics")?
-            .getattr("median")?
-            .call1((heights.get_slice(heights.len() - count, heights.len()),))
+        py.import("statistics")?.getattr("median")?.call1((heights.get_slice(heights.len() - count, heights.len()),))
     }
     /// 一次性接收全部走廊行成员，后续候选仅传入行区间。
     fn prepare_rows(&self, py: Python<'_>, members: Vec<Vec<i64>>) -> TableNoteCore {
-        TableNoteCore {
-            rows: py.detach(|| self.metrics.rows(members)),
-            owner: self.metrics.clone(),
-        }
+        TableNoteCore { rows: py.detach(|| self.metrics.rows(members)), owner: self.metrics.clone() }
     }
 
     /// 跳过 Python 成员校验与打包，索引不适用时仍由 Rust 精确排除来源。
@@ -280,30 +244,18 @@ impl TableNoteMetrics {
         if !std::sync::Arc::ptr_eq(&self.metrics, &rows.owner) {
             return None;
         }
-        py.detach(|| {
-            self.metrics
-                .height_for_rows(&rows.rows, start, end, top, bottom, fallback)
-        })
+        py.detach(|| self.metrics.height_for_rows(&rows.rows, start, end, top, bottom, fallback))
     }
     /// 拒绝非有限数值，确保参考实现负责特殊排序语义。
     #[new]
     fn new(py: Python<'_>, items: Vec<(i64, f64, f64)>) -> PyResult<Self> {
         py.detach(move || docvortex_core::statistics::NoteMetrics::new(items))
-            .map(|metrics| Self {
-                metrics: std::sync::Arc::new(metrics),
-            })
+            .map(|metrics| Self { metrics: std::sync::Arc::new(metrics) })
             .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("invalid note metrics"))
     }
 
     /// 数值筛选时释放 GIL，有限输入溢出返回参考路径标志。
-    fn height(
-        &self,
-        py: Python<'_>,
-        top: f64,
-        bottom: f64,
-        core: Vec<i64>,
-        fallback: f64,
-    ) -> Option<f64> {
+    fn height(&self, py: Python<'_>, top: f64, bottom: f64, core: Vec<i64>, fallback: f64) -> Option<f64> {
         py.detach(|| self.metrics.height(top, bottom, &core, fallback))
     }
 }
@@ -319,20 +271,12 @@ pub(super) fn table_visual_rows(
     let objects = object_boxes(boxes)?;
     let ids = ids.extract::<Vec<Py<PyAny>>>()?;
     if objects.len() != ids.len() {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "glyph box and id counts differ",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("glyph box and id counts differ"));
     }
-    if objects
-        .iter()
-        .flatten()
-        .all(|value| value.bind(py).is_exact_instance_of::<PyFloat>())
-    {
+    if objects.iter().flatten().all(|value| value.bind(py).is_exact_instance_of::<PyFloat>()) {
         if let (Ok(boxes), Ok(indices)) = (
             boxes.extract::<Vec<Box4>>(),
-            ids.iter()
-                .map(|id| id.bind(py).extract::<usize>())
-                .collect::<PyResult<Vec<_>>>(),
+            ids.iter().map(|id| id.bind(py).extract::<usize>()).collect::<PyResult<Vec<_>>>(),
         ) {
             if let Some(rows) = py.detach(|| tables::visual_rows(boxes, indices, median_height)) {
                 return Ok(rows);
@@ -348,18 +292,13 @@ pub(super) fn object_boxes(values: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<Py<PyA
         .try_iter()?
         .map(|value| {
             let value = value?;
-            (0..4)
-                .map(|axis| Ok(value.get_item(axis)?.unbind()))
-                .collect()
+            (0..4).map(|axis| Ok(value.get_item(axis)?.unbind())).collect()
         })
         .collect()
 }
 
 /// 以解释器稳定排序对来源索引排序，NaN、任意精度整数和平局仍按原输入顺序处理。
-pub(super) fn sorted_object_indices(
-    py: Python<'_>,
-    keys: &Bound<'_, PyList>,
-) -> PyResult<Vec<usize>> {
+pub(super) fn sorted_object_indices(py: Python<'_>, keys: &Bound<'_, PyList>) -> PyResult<Vec<usize>> {
     let order = PyList::new(py, 0..keys.len())?;
     let kwargs = PyDict::new(py);
     kwargs.set_item("key", keys.getattr("__getitem__")?)?;
@@ -387,9 +326,7 @@ fn visual_rows_generic(
     let minimum = builtins.getattr("min")?;
     let maximum = builtins.getattr("max")?;
     let center = |bbox: &[Py<PyAny>]| -> PyResult<Py<PyAny>> {
-        Ok(divide
-            .call1((add.call1((bbox[1].bind(py), bbox[3].bind(py)))?, 2.0))?
-            .unbind())
+        Ok(divide.call1((add.call1((bbox[1].bind(py), bbox[3].bind(py)))?, 2.0))?.unbind())
     };
     let keys = PyList::empty(py);
     for (bbox, id) in boxes.iter().zip(ids) {
@@ -416,27 +353,20 @@ fn visual_rows_generic(
                 sub.call1((glyph[3].bind(py), glyph[1].bind(py)))?,
                 sub.call1((row[3].bind(py), row[1].bind(py)))?,
             ))?;
-            let ratio = if le.call1((&overlap, 0))?.is_truthy()?
-                || le.call1((&minimum_height, 0))?.is_truthy()?
-            {
+            let ratio = if le.call1((&overlap, 0))?.is_truthy()? || le.call1((&minimum_height, 0))?.is_truthy()? {
                 0.0_f64.into_pyobject(py)?.into_any()
             } else {
                 minimum.call1((1.0, divide.call1((overlap, minimum_height))?))?
             };
-            if (ge.call1((ratio, 0.45))?.is_truthy()?
-                || le.call1((&distance, &tolerance))?.is_truthy()?)
+            if (ge.call1((ratio, 0.45))?.is_truthy()? || le.call1((&distance, &tolerance))?.is_truthy()?)
                 && lt.call1((&distance, best_distance.bind(py)))?.is_truthy()?
             {
                 best = Some(row_index);
                 best_distance = distance.unbind();
             }
             if ge.call1((cy.bind(py), ry.bind(py)))?.is_truthy()?
-                && gt
-                    .call1((sub.call1((cy.bind(py), ry.bind(py)))?, &tolerance))?
-                    .is_truthy()?
-                && gt
-                    .call1((glyph[1].bind(py), prefix[row_index].bind(py)))?
-                    .is_truthy()?
+                && gt.call1((sub.call1((cy.bind(py), ry.bind(py)))?, &tolerance))?.is_truthy()?
+                && gt.call1((glyph[1].bind(py), prefix[row_index].bind(py)))?.is_truthy()?
             {
                 break;
             }
@@ -452,9 +382,7 @@ fn visual_rows_generic(
                 prefix[position] = if position == 0 {
                     bounds[position][3].clone_ref(py)
                 } else {
-                    maximum
-                        .call1((prefix[position - 1].bind(py), bounds[position][3].bind(py)))?
-                        .unbind()
+                    maximum.call1((prefix[position - 1].bind(py), bounds[position][3].bind(py)))?.unbind()
                 };
             }
         } else {
@@ -462,13 +390,7 @@ fn visual_rows_generic(
             bounds.push(glyph.iter().map(|value| value.clone_ref(py)).collect());
             prefix.push(
                 maximum
-                    .call1((
-                        prefix
-                            .last()
-                            .map(|v| v.bind(py))
-                            .unwrap_or(glyph[3].bind(py)),
-                        glyph[3].bind(py),
-                    ))?
+                    .call1((prefix.last().map(|v| v.bind(py)).unwrap_or(glyph[3].bind(py)), glyph[3].bind(py)))?
                     .unbind(),
             );
         }
@@ -482,29 +404,16 @@ fn visual_rows_generic(
         let row = &rows[row_index];
         let keys = PyList::empty(py);
         for &index in row {
-            keys.append((
-                boxes[index][0].bind(py),
-                boxes[index][1].bind(py),
-                ids[index].bind(py),
-            ))?;
+            keys.append((boxes[index][0].bind(py), boxes[index][1].bind(py), ids[index].bind(py)))?;
         }
-        output.push(
-            sorted_object_indices(py, &keys)?
-                .into_iter()
-                .map(|index| row[index])
-                .collect(),
-        );
+        output.push(sorted_object_indices(py, &keys)?.into_iter().map(|index| row[index]).collect());
     }
     Ok(output)
 }
 
 /// 已物化的字符中心按整表轨道批量统计，不改变候选数量。
 #[pyfunction]
-pub(super) fn table_row_occupancy(
-    py: Python<'_>,
-    rows: Vec<Vec<f64>>,
-    tracks: Vec<f64>,
-) -> Option<Vec<Vec<usize>>> {
+pub(super) fn table_row_occupancy(py: Python<'_>, rows: Vec<Vec<f64>>, tracks: Vec<f64>) -> Option<Vec<Vec<usize>>> {
     py.detach(move || tables::row_occupancy(rows, tracks))
 }
 
@@ -545,17 +454,10 @@ pub(super) fn merge_rules(
     tolerance: f64,
     join: f64,
 ) -> PyResult<Vec<tables::Rule>> {
-    if rules
-        .iter()
-        .all(|rule| [rule.1, rule.2, rule.3].iter().all(|v| v.is_finite()))
-        && coordinates
-            .iter()
-            .flat_map(|(_, values)| values)
-            .all(|v| v.is_finite())
+    if rules.iter().all(|rule| [rule.1, rule.2, rule.3].iter().all(|v| v.is_finite()))
+        && coordinates.iter().flat_map(|(_, values)| values).all(|v| v.is_finite())
     {
-        return Ok(py
-            .detach(move || tables::merge_rules(rules, coordinates, tolerance, join))
-            .unwrap());
+        return Ok(py.detach(move || tables::merge_rules(rules, coordinates, tolerance, join)).unwrap());
     }
     // 非有限区间沿用解释器稳定排序及首项 min/max，避免 Rust 全序排序改写 NaN 位置。
     let minimum = |a: f64, b: f64| if b < a { b } else { a };
@@ -593,19 +495,14 @@ pub(super) fn merge_rules(
 
 /// 表格轴坐标以当前解释器 sum 的均值聚类，保留非有限值的稳定排序和邻簇规则。
 #[pyfunction]
-pub(super) fn table_cluster_positions(
-    py: Python<'_>,
-    values: Vec<f64>,
-    tolerance: f64,
-) -> PyResult<Vec<f64>> {
+pub(super) fn table_cluster_positions(py: Python<'_>, values: Vec<f64>, tolerance: f64) -> PyResult<Vec<f64>> {
     let ordered = PyList::new(py, values)?;
     ordered.call_method0("sort")?;
     let sum = py.import("builtins")?.getattr("sum")?;
     let mut groups: Vec<Vec<f64>> = Vec::new();
     for value in ordered.extract::<Vec<f64>>()? {
         let append = if let Some(group) = groups.last() {
-            let mean =
-                sum.call1((PyList::new(py, group)?,))?.extract::<f64>()? / group.len() as f64;
+            let mean = sum.call1((PyList::new(py, group)?,))?.extract::<f64>()? / group.len() as f64;
             (value - mean).abs() <= tolerance
         } else {
             false
@@ -618,9 +515,7 @@ pub(super) fn table_cluster_positions(
     }
     groups
         .iter()
-        .map(|group| {
-            Ok(sum.call1((PyList::new(py, group)?,))?.extract::<f64>()? / group.len() as f64)
-        })
+        .map(|group| Ok(sum.call1((PyList::new(py, group)?,))?.extract::<f64>()? / group.len() as f64))
         .collect()
 }
 
@@ -633,9 +528,7 @@ pub(super) fn assign_cells(
     index: Option<tables::GridIndex>,
 ) -> PyResult<Vec<(Option<usize>, bool)>> {
     if specs.is_empty() {
-        return Err(pyo3::exceptions::PyIndexError::new_err(
-            "table has no cell specifications",
-        ));
+        return Err(pyo3::exceptions::PyIndexError::new_err("table has no cell specifications"));
     }
     py.detach(move || tables::assign_cells(glyphs, specs, index))
         .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("invalid table grid index"))
@@ -643,15 +536,9 @@ pub(super) fn assign_cells(
 
 /// 验证原子格索引后一次执行网格连接。
 #[pyfunction]
-pub(super) fn grid_parents(
-    py: Python<'_>,
-    count: usize,
-    pairs: Vec<(usize, usize)>,
-) -> PyResult<Vec<usize>> {
+pub(super) fn grid_parents(py: Python<'_>, count: usize, pairs: Vec<(usize, usize)>) -> PyResult<Vec<usize>> {
     if pairs.iter().any(|(a, b)| *a >= count || *b >= count) {
-        return Err(pyo3::exceptions::PyIndexError::new_err(
-            "cell index out of range",
-        ));
+        return Err(pyo3::exceptions::PyIndexError::new_err("cell index out of range"));
     }
     Ok(py.detach(move || tables::grid_parents(count, pairs)))
 }
@@ -664,11 +551,8 @@ pub(super) fn component_specs(
     rows: usize,
     cols: usize,
 ) -> PyResult<(Vec<usize>, Option<Vec<(usize, usize, usize, usize)>>)> {
-    if rows.checked_mul(cols) != Some(parents.len()) || parents.iter().any(|i| *i >= parents.len())
-    {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "invalid table parents",
-        ));
+    if rows.checked_mul(cols) != Some(parents.len()) || parents.iter().any(|i| *i >= parents.len()) {
+        return Err(pyo3::exceptions::PyValueError::new_err("invalid table parents"));
     }
     // 来源是私有 Python 并查集；在绑定边界阻止异常环导致原生死循环。
     for start in 0..parents.len() {
@@ -678,9 +562,7 @@ pub(super) fn component_specs(
             i = parents[i];
             steps += 1;
             if steps >= parents.len() {
-                return Err(pyo3::exceptions::PyValueError::new_err(
-                    "cyclic table parents",
-                ));
+                return Err(pyo3::exceptions::PyValueError::new_err("cyclic table parents"));
             }
         }
     }
@@ -718,9 +600,7 @@ pub(super) fn cell_visual_groups_owned(
             return cell_visual_groups_generic(py, glyphs, height);
         }
         let bbox = glyph.getattr(pyo3::intern!(py, "bbox"))?;
-        if (!bbox.is_exact_instance_of::<PyList>() && !bbox.is_exact_instance_of::<PyTuple>())
-            || bbox.len()? != 4
-        {
+        if (!bbox.is_exact_instance_of::<PyList>() && !bbox.is_exact_instance_of::<PyTuple>()) || bbox.len()? != 4 {
             return cell_visual_groups_generic(py, glyphs, height);
         }
         let mut b = [0.0; 4];
@@ -735,19 +615,14 @@ pub(super) fn cell_visual_groups_owned(
         ids.push(id as usize);
         visual.push(row);
     }
-    match py.detach(move || docvortex_core::tables::cell_visual_groups(boxes, ids, visual, height))
-    {
+    match py.detach(move || docvortex_core::tables::cell_visual_groups(boxes, ids, visual, height)) {
         Some(groups) => Ok(groups),
         None => cell_visual_groups_generic(py, glyphs, height),
     }
 }
 
 /// 普通快照之外仍由原生层读取当前字形并细分视觉行，保留任意精度来源编号与整数坐标。
-fn cell_visual_groups_generic(
-    py: Python<'_>,
-    glyphs: &Bound<'_, PyAny>,
-    height: f64,
-) -> PyResult<Vec<Vec<usize>>> {
+fn cell_visual_groups_generic(py: Python<'_>, glyphs: &Bound<'_, PyAny>, height: f64) -> PyResult<Vec<Vec<usize>>> {
     let operators = py.import("operator")?;
     let builtins = py.import("builtins")?;
     let add = operators.getattr("add")?;
@@ -776,20 +651,14 @@ fn cell_visual_groups_generic(
         };
         groups[index].push(boxes.len());
         let bbox = glyph.getattr("bbox")?;
-        boxes.push(
-            (0..4)
-                .map(|axis| Ok(bbox.get_item(axis)?.unbind()))
-                .collect::<PyResult<Vec<_>>>()?,
-        );
+        boxes.push((0..4).map(|axis| Ok(bbox.get_item(axis)?.unbind())).collect::<PyResult<Vec<_>>>()?);
         ids.push(glyph.getattr("glyph_id")?.unbind());
     }
     let mut output = Vec::new();
     for group_index in sorted_object_indices(py, &group_keys)? {
         let original = &groups[group_index];
-        let local_boxes: Vec<_> = original
-            .iter()
-            .map(|&i| boxes[i].iter().map(|v| v.clone_ref(py)).collect())
-            .collect();
+        let local_boxes: Vec<_> =
+            original.iter().map(|&i| boxes[i].iter().map(|v| v.clone_ref(py)).collect()).collect();
         let local_ids: Vec<_> = original.iter().map(|&i| ids[i].clone_ref(py)).collect();
         let local = visual_rows_generic(py, &local_boxes, &local_ids, height)?;
         let mut coherent = true;
@@ -797,9 +666,7 @@ fn cell_visual_groups_generic(
             let centers = PyList::empty(py);
             for &i in row {
                 let bbox = &local_boxes[i];
-                centers.append(
-                    divide.call1((add.call1((bbox[1].bind(py), bbox[3].bind(py)))?, 2.0))?,
-                )?;
+                centers.append(divide.call1((add.call1((bbox[1].bind(py), bbox[3].bind(py)))?, 2.0))?)?;
             }
             let spread = sub.call1((maximum.call1((&centers,))?, minimum.call1((&centers,))?))?;
             if !le.call1((spread, 0.3 * height))?.is_truthy()? {
@@ -816,9 +683,7 @@ fn cell_visual_groups_generic(
                 }
                 let heights = PyList::empty(py);
                 for &i in row {
-                    heights.append(
-                        sub.call1((local_boxes[i][3].bind(py), local_boxes[i][1].bind(py)))?,
-                    )?;
+                    heights.append(sub.call1((local_boxes[i][3].bind(py), local_boxes[i][1].bind(py)))?)?;
                 }
                 let middle = median.call1((heights,))?;
                 if !le.call1((0.85 * height, &middle))?.is_truthy()?
@@ -830,11 +695,7 @@ fn cell_visual_groups_generic(
             }
         }
         if split {
-            output.extend(
-                local
-                    .into_iter()
-                    .map(|row| row.into_iter().map(|i| original[i]).collect()),
-            );
+            output.extend(local.into_iter().map(|row| row.into_iter().map(|i| original[i]).collect()));
         } else {
             output.push(original.clone());
         }

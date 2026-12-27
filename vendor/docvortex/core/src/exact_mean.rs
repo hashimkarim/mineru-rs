@@ -24,11 +24,7 @@ pub fn exact_sum_parts(values: &[f64]) -> Option<(i128, i32)> {
         mantissa >>= shift;
         power += shift as i32;
         minimum = minimum.min(power);
-        let mantissa = if bits >> 63 == 0 {
-            mantissa as i128
-        } else {
-            -(mantissa as i128)
-        };
+        let mantissa = if bits >> 63 == 0 { mantissa as i128 } else { -(mantissa as i128) };
         parts.push((mantissa, power));
     }
     if parts.is_empty() {
@@ -53,10 +49,7 @@ mod tests {
         assert_eq!(super::exact_sum_parts(&[1.0, 2.0, 3.0]), Some((6, 0)));
         assert_eq!(super::exact_sum_parts(&[1.0, -1.0]), Some((0, 0)));
         assert_eq!(super::exact_sum_parts(&[-0.0, 0.0]), Some((0, 0)));
-        assert_eq!(
-            super::exact_sum_parts(&[f64::from_bits(1), f64::from_bits(1)]),
-            Some((2, -1074))
-        );
+        assert_eq!(super::exact_sum_parts(&[f64::from_bits(1), f64::from_bits(1)]), Some((2, -1074)));
         assert!(super::exact_sum_parts(&[1e308, 1e308]).is_some());
         assert!(super::exact_sum_parts(&[1e308, 1e-308]).is_none());
         assert!(super::exact_sum_parts(&[f64::NAN]).is_none());

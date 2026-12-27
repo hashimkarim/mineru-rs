@@ -123,6 +123,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Translator and runtime (`tools/pyrs`, `crates/py`) | works; grows with what the modules need | `tools/pyrs/check.sh`: the output of its programs is the same in CPython and Rust: language (46 lines), values (1,062), regex (34,708) |
 | Python's own library (`crates/pystd`) | works; not every module is covered by the check | `tools/pyrs/check.sh library`: same (221 lines) |
 | NumPy (`crates/np`), the part that is used | works; no `load`, `random`, arrays of text or products of more than two axes yet | `tools/pyrs/check.sh arrays`: same (6,334 lines), among them rounding of sums, products of matrices, inverses, `exp`, `log`, `sin` |
+| pydantic and pydantic-core (`crates/pydantic`), the part that is used | works; no `ValidationInfo`, wrap validators or `model_json_schema` yet: these raise `NotImplementedError` | `tools/pyrs/check.sh models`: same (9,868 lines) |
 | DocVortex's native core (`vendor/docvortex`) with a stand-in for PyO3 (`crates/pyo3`) | compiles; not yet run | |
 | Everything else | not started | |
 
@@ -133,3 +134,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   futures give them; only timing differs.
 - `calendar.monthrange` gives the day of the week as a plain number, which
   prints as `3` and not as `calendar.THURSDAY`.
+- A pydantic model that contains itself and has `after` validators runs them
+  twice in Python when another model refers to it. Here they run once. The
+  validators of DocVortex and MinerU give the same result either way.
+- pydantic's warnings about serialization, which go to stderr, are not given.

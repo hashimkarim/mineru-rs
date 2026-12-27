@@ -5,25 +5,10 @@ use std::ffi::{c_float, c_int, c_uint, c_void};
 
 pub type Line = ((f64, f64), (f64, f64), (f64, f64, f64, f64), f64, i32);
 pub type Rgba = (c_uint, c_uint, c_uint, c_uint);
-pub type PathInfo = (
-    (f64, f64, f64, f64),
-    c_int,
-    bool,
-    bool,
-    usize,
-    usize,
-    Option<Rgba>,
-    Vec<(f64, f64, f64, f64)>,
-);
+pub type PathInfo = ((f64, f64, f64, f64), c_int, bool, bool, usize, usize, Option<Rgba>, Vec<(f64, f64, f64, f64)>);
 pub type Evidence = (Vec<Line>, Vec<PathInfo>);
 
-type ColorFn = unsafe extern "system" fn(
-    *mut c_void,
-    *mut c_uint,
-    *mut c_uint,
-    *mut c_uint,
-    *mut c_uint,
-) -> c_int;
+type ColorFn = unsafe extern "system" fn(*mut c_void, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
 type DrawModeFn = unsafe extern "system" fn(*mut c_void, *mut c_int, *mut c_int) -> c_int;
 type StrokeWidthFn = unsafe extern "system" fn(*mut c_void, *mut c_float) -> c_int;
 
@@ -82,12 +67,7 @@ fn visual_point(point: (f64, f64), frame: [f64; 4], rotation: i32) -> (f64, f64)
 }
 
 /// 对象坐标先乘对象/Form 矩阵，再转换为页面视觉坐标。
-fn transformed_point(
-    point: (f64, f64),
-    matrix: [f64; 6],
-    frame: [f64; 4],
-    rotation: i32,
-) -> (f64, f64) {
+fn transformed_point(point: (f64, f64), matrix: [f64; 6], frame: [f64; 4], rotation: i32) -> (f64, f64) {
     let x = matrix[0] * point.0 + matrix[2] * point.1 + matrix[4];
     let y = matrix[1] * point.0 + matrix[3] * point.1 + matrix[5];
     visual_point((x, y), frame, rotation)
@@ -107,19 +87,10 @@ fn page_size(frame: [f64; 4], rotation: i32) -> (f64, f64) {
 unsafe fn path_state(raw: *mut c_void, api: &StateApi) -> PathState {
     let (mut fill_mode, mut stroke) = (0, 0);
     if (api.draw_mode)(raw, &mut fill_mode, &mut stroke) == 0 {
-        return PathState {
-            fill_visible: false,
-            stroke_visible: false,
-            fill_rgba: None,
-            raw_stroke_width: 0.0,
-        };
+        return PathState { fill_visible: false, stroke_visible: false, fill_rgba: None, raw_stroke_width: 0.0 };
     }
-    let fill = (fill_mode != 0)
-        .then(|| color(raw, api.fill_color))
-        .flatten();
-    let stroke_rgba = (stroke != 0)
-        .then(|| color(raw, api.stroke_color))
-        .flatten();
+    let fill = (fill_mode != 0).then(|| color(raw, api.fill_color)).flatten();
+    let stroke_rgba = (stroke != 0).then(|| color(raw, api.stroke_color)).flatten();
     // 查询失败只为可见性提供不透明 alpha；摘要仍保留颜色未知的 None。
     let fill_visible = fill_mode != 0 && fill.is_none_or(|rgba| rgba.3 > 0);
     let stroke_visible = stroke != 0 && stroke_rgba.is_none_or(|rgba| rgba.3 > 0);
@@ -134,12 +105,7 @@ unsafe fn path_state(raw: *mut c_void, api: &StateApi) -> PathState {
     } else {
         0.0
     };
-    PathState {
-        fill_visible,
-        stroke_visible,
-        fill_rgba: if fill_visible { fill } else { None },
-        raw_stroke_width,
-    }
+    PathState { fill_visible, stroke_visible, fill_rgba: if fill_visible { fill } else { None }, raw_stroke_width }
 }
 
 /// 调用 PDFium 颜色函数；失败时保留未知颜色，由可见性判断单独回退 alpha。
@@ -152,17 +118,8 @@ unsafe fn color(raw: *mut c_void, getter: ColorFn) -> Option<Rgba> {
 }
 
 /// 一次转换整个子路径，避免绘图线和路径摘要重复矩阵乘法。
-fn prepare_subpath(
-    raw: paths::Subpath,
-    matrix: [f64; 6],
-    frame: [f64; 4],
-    rotation: i32,
-) -> PreparedSubpath {
-    let points = raw
-        .points
-        .iter()
-        .map(|&point| transformed_point(point, matrix, frame, rotation))
-        .collect();
+fn prepare_subpath(raw: paths::Subpath, matrix: [f64; 6], frame: [f64; 4], rotation: i32) -> PreparedSubpath {
+    let points = raw.points.iter().map(|&point| transformed_point(point, matrix, frame, rotation)).collect();
     let lines = raw
         .lines
         .iter()
@@ -174,22 +131,11 @@ fn prepare_subpath(
         })
         .collect();
     let closed = raw.closed;
-    PreparedSubpath {
-        raw,
-        points,
-        lines,
-        closed,
-    }
+    PreparedSubpath { raw, points, lines, closed }
 }
 
 /// 按局部线段法向量换算矩阵后的实际描边宽度。
-fn segment_stroke_width_with<H>(
-    raw_width: f64,
-    start: (f64, f64),
-    end: (f64, f64),
-    matrix: [f64; 6],
-    hypot: &H,
-) -> f64
+fn segment_stroke_width_with<H>(raw_width: f64, start: (f64, f64), end: (f64, f64), matrix: [f64; 6], hypot: &H) -> f64
 where
     H: Fn(f64, f64) -> f64,
 {
@@ -217,10 +163,7 @@ where
 fn axis_line(start: (f64, f64), end: (f64, f64), width: f64, page: (f64, f64)) -> Option<Line> {
     let (x0, y0) = start;
     let (x1, y1) = end;
-    if ![x0, y0, x1, y1, width]
-        .iter()
-        .all(|value| value.is_finite())
-    {
+    if ![x0, y0, x1, y1, width].iter().all(|value| value.is_finite()) {
         return None;
     }
     let delta_x = (x1 - x0).abs();
@@ -240,12 +183,7 @@ fn axis_line(start: (f64, f64), end: (f64, f64), width: f64, page: (f64, f64)) -
         return Some((
             (main_start, coordinate),
             (main_end, coordinate),
-            (
-                main_start,
-                0.0_f64.max(coordinate - half_width),
-                main_end,
-                page.1.min(coordinate + half_width),
-            ),
+            (main_start, 0.0_f64.max(coordinate - half_width), main_end, page.1.min(coordinate + half_width)),
             line_width,
             0,
         ));
@@ -265,12 +203,7 @@ fn axis_line(start: (f64, f64), end: (f64, f64), width: f64, page: (f64, f64)) -
         return Some((
             (coordinate, main_start),
             (coordinate, main_end),
-            (
-                0.0_f64.max(coordinate - half_width),
-                main_start,
-                page.0.min(coordinate + half_width),
-                main_end,
-            ),
+            (0.0_f64.max(coordinate - half_width), main_start, page.0.min(coordinate + half_width), main_end),
             line_width,
             1,
         ));
@@ -279,11 +212,7 @@ fn axis_line(start: (f64, f64), end: (f64, f64), width: f64, page: (f64, f64)) -
 }
 
 /// 把闭合或参考实现认可的开放细长填充子路径折叠为中心线。
-fn thin_filled_line<R: Fn(f64) -> f64>(
-    subpath: &PreparedSubpath,
-    page: (f64, f64),
-    round3: &R,
-) -> Option<Line> {
+fn thin_filled_line<R: Fn(f64) -> f64>(subpath: &PreparedSubpath, page: (f64, f64), round3: &R) -> Option<Line> {
     if subpath.points.len() < 4 {
         return None;
     }
@@ -307,19 +236,9 @@ fn thin_filled_line<R: Fn(f64) -> f64>(
         return None;
     }
     if width >= height {
-        axis_line(
-            (x0, (y0 + y1) / 2.0),
-            (x1, (y0 + y1) / 2.0),
-            short_side,
-            page,
-        )
+        axis_line((x0, (y0 + y1) / 2.0), (x1, (y0 + y1) / 2.0), short_side, page)
     } else {
-        axis_line(
-            ((x0 + x1) / 2.0, y0),
-            ((x0 + x1) / 2.0, y1),
-            short_side,
-            page,
-        )
+        axis_line(((x0 + x1) / 2.0, y0), ((x0 + x1) / 2.0, y1), short_side, page)
     }
 }
 
@@ -335,26 +254,15 @@ fn open_thin_rectangle<R: Fn(f64) -> f64>(
     if subpath.points.len() != 4 || subpath.raw.lines.len() != 3 {
         return false;
     }
-    let rounded = subpath
-        .points
-        .iter()
-        .map(|&(x, y)| (round3(x), round3(y)))
-        .collect::<Vec<_>>();
-    let expected = [(x0, y0), (x0, y1), (x1, y0), (x1, y1)]
-        .into_iter()
-        .map(|(x, y)| (round3(x), round3(y)))
-        .collect::<Vec<_>>();
+    let rounded = subpath.points.iter().map(|&(x, y)| (round3(x), round3(y))).collect::<Vec<_>>();
+    let expected =
+        [(x0, y0), (x0, y1), (x1, y0), (x1, y1)].into_iter().map(|(x, y)| (round3(x), round3(y))).collect::<Vec<_>>();
     // 与参考实现的集合相等语义保持一致：四个角点必须全部出现，缺失角点的退化开放路径不能折叠。
-    if expected.iter().any(|point| !rounded.contains(point))
-        || rounded.iter().any(|point| !expected.contains(point))
-    {
+    if expected.iter().any(|point| !rounded.contains(point)) || rounded.iter().any(|point| !expected.contains(point)) {
         return false;
     }
     // 轴对齐判断必须发生在对象/Form 矩阵与页面坐标转换之后，与 Python 参考实现一致。
-    subpath
-        .lines
-        .iter()
-        .all(|&(a, b)| !((a.0 - b.0).abs() > 0.001 && (a.1 - b.1).abs() > 0.001))
+    subpath.lines.iter().all(|&(a, b)| !((a.0 - b.0).abs() > 0.001 && (a.1 - b.1).abs() > 0.001))
 }
 
 /// 生成单个 Path 的绘图线候选，不应用对象裁剪。
@@ -387,13 +295,7 @@ where
         for (index, (start, end)) in subpath.lines.iter().enumerate() {
             let raw_start = subpath.raw.points[subpath.raw.lines[index].0];
             let raw_end = subpath.raw.points[subpath.raw.lines[index].1];
-            let width = segment_stroke_width_with(
-                state.raw_stroke_width,
-                raw_start,
-                raw_end,
-                matrix,
-                hypot,
-            );
+            let width = segment_stroke_width_with(state.raw_stroke_width, raw_start, raw_end, matrix, hypot);
             if let Some(line) = axis_line(*start, *end, width, page) {
                 output.push(line);
             }
@@ -429,10 +331,7 @@ where
     for subpath in prepared {
         points.extend_from_slice(&subpath.points);
     }
-    if points
-        .iter()
-        .any(|&(x, y)| !x.is_finite() || !y.is_finite())
-    {
+    if points.iter().any(|&(x, y)| !x.is_finite() || !y.is_finite()) {
         return None;
     }
     let page = page_size(frame, rotation);
@@ -467,10 +366,7 @@ where
             source_index,
             state.fill_rgba,
             if state.fill_visible {
-                prepared
-                    .iter()
-                    .filter_map(|path| filled_rectangle_bbox(path, round3))
-                    .collect()
+                prepared.iter().filter_map(|path| filled_rectangle_bbox(path, round3)).collect()
             } else {
                 Vec::new()
             },
@@ -481,31 +377,18 @@ where
 }
 
 /// 记录真实四角直边填充矩形，曲线控制点和复杂文字轮廓不能仅凭外框成为柱体。
-fn filled_rectangle_bbox<R: Fn(f64) -> f64>(
-    path: &PreparedSubpath,
-    round3: &R,
-) -> Option<(f64, f64, f64, f64)> {
+fn filled_rectangle_bbox<R: Fn(f64) -> f64>(path: &PreparedSubpath, round3: &R) -> Option<(f64, f64, f64, f64)> {
     if !(4..=5).contains(&path.points.len()) || !(3..=4).contains(&path.lines.len()) {
         return None;
     }
-    if path
-        .points
-        .iter()
-        .any(|p| !p.0.is_finite() || !p.1.is_finite())
-    {
+    if path.points.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
         return None;
     }
     let x0 = path.points.iter().map(|p| p.0).reduce(minimum)?;
     let x1 = path.points.iter().map(|p| p.0).reduce(maximum)?;
     let y0 = path.points.iter().map(|p| p.1).reduce(minimum)?;
     let y1 = path.points.iter().map(|p| p.1).reduce(maximum)?;
-    if x1 <= x0
-        || y1 <= y0
-        || path
-            .lines
-            .iter()
-            .any(|(a, b)| (a.0 - b.0).abs() > 0.001 && (a.1 - b.1).abs() > 0.001)
-    {
+    if x1 <= x0 || y1 <= y0 || path.lines.iter().any(|(a, b)| (a.0 - b.0).abs() > 0.001 && (a.1 - b.1).abs() > 0.001) {
         return None;
     }
     let mut corners = Vec::new();
@@ -516,11 +399,7 @@ fn filled_rectangle_bbox<R: Fn(f64) -> f64>(
         }
     }
     if corners.len() != 4
-        || [x0, x1].iter().any(|x| {
-            [y0, y1]
-                .iter()
-                .any(|y| !corners.contains(&(round3(*x), round3(*y))))
-        })
+        || [x0, x1].iter().any(|x| [y0, y1].iter().any(|y| !corners.contains(&(round3(*x), round3(*y)))))
     {
         return None;
     }
@@ -548,10 +427,7 @@ fn clipped_bbox(
         visual_point((clip[2], clip[1]), frame, rotation),
         visual_point((clip[2], clip[3]), frame, rotation),
     ];
-    if corners
-        .iter()
-        .any(|&(x, y)| !x.is_finite() || !y.is_finite())
-    {
+    if corners.iter().any(|&(x, y)| !x.is_finite() || !y.is_finite()) {
         return None;
     }
     let xs = [corners[0].0, corners[1].0, corners[2].0, corners[3].0];
@@ -562,22 +438,13 @@ fn clipped_bbox(
         xs.iter().copied().reduce(maximum).unwrap(),
         ys.iter().copied().reduce(maximum).unwrap(),
     );
-    let result = (
-        maximum(bbox.0, visual.0),
-        maximum(bbox.1, visual.1),
-        minimum(bbox.2, visual.2),
-        minimum(bbox.3, visual.3),
-    );
+    let result =
+        (maximum(bbox.0, visual.0), maximum(bbox.1, visual.1), minimum(bbox.2, visual.2), minimum(bbox.3, visual.3));
     (result.2 > result.0 && result.3 > result.1).then_some(result)
 }
 
 /// 裁剪一条已吸附的轴线，并按方向重建端点。
-fn clipped_line(
-    line: Line,
-    clip: Option<[f64; 4]>,
-    frame: [f64; 4],
-    rotation: i32,
-) -> Option<Line> {
+fn clipped_line(line: Line, clip: Option<[f64; 4]>, frame: [f64; 4], rotation: i32) -> Option<Line> {
     let clipped = clipped_bbox(line.2, clip, frame, rotation)?;
     if clipped == line.2 {
         return Some(line);
@@ -614,36 +481,24 @@ pub unsafe fn read_path_evidence_with_hypot<H: Fn(f64, f64) -> f64, R: Fn(f64) -
         || max_depth > 64
         || ![0, 90, 180, 270].contains(&rotation)
     {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium path evidence arguments",
-        ));
+        return Err(ReadError::InvalidInput("invalid PDFium path evidence arguments"));
     }
-    if !frame.iter().all(|value| value.is_finite()) || frame[2] <= frame[0] || frame[3] <= frame[1]
-    {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium path evidence geometry",
-        ));
+    if !frame.iter().all(|value| value.is_finite()) || frame[2] <= frame[0] || frame[3] <= frame[1] {
+        return Err(ReadError::InvalidInput("invalid PDFium path evidence geometry"));
     }
     let objects = objects::read_objects(addresses[..11].to_vec(), handle, 2, max_depth)?;
     let state_api = StateApi {
         subpaths: paths::Api {
-            count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-                addresses[11],
+            count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[11]),
+            get: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void>(
+                addresses[12],
             ),
-            get: std::mem::transmute::<
-                usize,
-                unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void,
-            >(addresses[12]),
             point: std::mem::transmute::<
                 usize,
                 unsafe extern "system" fn(*mut c_void, *mut c_float, *mut c_float) -> c_int,
             >(addresses[13]),
-            kind: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-                addresses[14],
-            ),
-            closes: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-                addresses[15],
-            ),
+            kind: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[14]),
+            closes: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[15]),
         },
         draw_mode: std::mem::transmute::<usize, DrawModeFn>(addresses[16]),
         stroke_color: std::mem::transmute::<usize, ColorFn>(addresses[17]),
@@ -657,10 +512,8 @@ pub unsafe fn read_path_evidence_with_hypot<H: Fn(f64, f64) -> f64, R: Fn(f64) -
         let raw = address as *mut c_void;
         let raw_subpaths = paths::read_subpaths_with(&state_api.subpaths, address)?;
         let state = path_state(raw, &state_api);
-        let prepared: Vec<_> = raw_subpaths
-            .into_iter()
-            .map(|subpath| prepare_subpath(subpath, matrix, frame, rotation))
-            .collect();
+        let prepared: Vec<_> =
+            raw_subpaths.into_iter().map(|subpath| prepare_subpath(subpath, matrix, frame, rotation)).collect();
         if want_lines {
             for line in object_lines_with(&prepared, &state, matrix, page, &hypot, &round3) {
                 if let Some(line) = clipped_line(line, clip, frame, rotation) {
@@ -683,14 +536,9 @@ pub unsafe fn read_path_evidence_with_hypot<H: Fn(f64, f64) -> f64, R: Fn(f64) -
                 &round3,
             ) {
                 if let Some(bbox) = clipped_bbox(info.0, clip, frame, rotation) {
-                    let rectangles = info
-                        .7
-                        .into_iter()
-                        .filter_map(|rect| clipped_bbox(rect, clip, frame, rotation))
-                        .collect();
-                    infos.push((
-                        bbox, info.1, info.2, info.3, info.4, info.5, info.6, rectangles,
-                    ));
+                    let rectangles =
+                        info.7.into_iter().filter_map(|rect| clipped_bbox(rect, clip, frame, rotation)).collect();
+                    infos.push((bbox, info.1, info.2, info.3, info.4, info.5, info.6, rectangles));
                 }
             }
         }

@@ -15,12 +15,10 @@ pub fn read_pdfium_marked_content(
     addresses: Vec<usize>,
     objects: Vec<usize>,
 ) -> PyResult<docvortex_pdfium::marked_content::MarkedContent> {
-    unsafe { docvortex_pdfium::marked_content::read(addresses, objects) }.map_err(|error| {
-        match error {
-            ReadError::InvalidInput(message) => PyValueError::new_err(message),
-            ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
-            ReadError::Allocation(message) => PyMemoryError::new_err(message),
-        }
+    unsafe { docvortex_pdfium::marked_content::read(addresses, objects) }.map_err(|error| match error {
+        ReadError::InvalidInput(message) => PyValueError::new_err(message),
+        ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
+        ReadError::Allocation(message) => PyMemoryError::new_err(message),
     })
 }
 
@@ -32,13 +30,11 @@ pub fn read_pdfium_char_form_owners(
     count: usize,
     owners: std::collections::HashMap<usize, usize>,
 ) -> PyResult<Vec<Option<usize>>> {
-    unsafe { docvortex_pdfium::read_char_form_owners(function, handle, count, owners) }.map_err(
-        |error| match error {
-            ReadError::InvalidInput(message) => PyValueError::new_err(message),
-            ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
-            ReadError::Allocation(message) => PyMemoryError::new_err(message),
-        },
-    )
+    unsafe { docvortex_pdfium::read_char_form_owners(function, handle, count, owners) }.map_err(|error| match error {
+        ReadError::InvalidInput(message) => PyValueError::new_err(message),
+        ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
+        ReadError::Allocation(message) => PyMemoryError::new_err(message),
+    })
 }
 
 /// 仅在最终边界构造点和端点索引，Python 复用同一点对象建立直线记录。
@@ -49,26 +45,16 @@ pub fn read_pdfium_subpaths(
 ) -> PyResult<Vec<(Vec<(f64, f64)>, Vec<(usize, usize)>, bool)>> {
     // Python 适配器验证 ABI 并持有运行库、页面和锁，本次读取不释放 GIL。
     let records =
-        unsafe { docvortex_pdfium::paths::read_subpaths(addresses, handle) }.map_err(|error| {
-            match error {
-                ReadError::InvalidInput(message) => PyValueError::new_err(message),
-                ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
-                ReadError::Allocation(message) => PyMemoryError::new_err(message),
-            }
+        unsafe { docvortex_pdfium::paths::read_subpaths(addresses, handle) }.map_err(|error| match error {
+            ReadError::InvalidInput(message) => PyValueError::new_err(message),
+            ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
+            ReadError::Allocation(message) => PyMemoryError::new_err(message),
         })?;
-    Ok(records
-        .into_iter()
-        .map(|item| (item.points, item.lines, item.closed))
-        .collect())
+    Ok(records.into_iter().map(|item| (item.points, item.lines, item.closed)).collect())
 }
 
-type ObjectRecord = (
-    usize,
-    (f64, f64, f64, f64, f64, f64),
-    (f64, f64, f64, f64, f64, f64),
-    usize,
-    Option<(f64, f64, f64, f64)>,
-);
+type ObjectRecord =
+    (usize, (f64, f64, f64, f64, f64, f64), (f64, f64, f64, f64, f64, f64), usize, Option<(f64, f64, f64, f64)>);
 
 /// 对象记录按固定批次物化，防止整页 Python 元组与最终路径证据同时驻留。
 #[pyclass(module = "docvortex._native")]
@@ -90,13 +76,7 @@ impl PdfiumObjectBatches {
             .by_ref()
             .take(RECORD_BATCH_SIZE)
             .map(|(handle, matrix, parent, depth, clip)| {
-                (
-                    handle,
-                    matrix.into(),
-                    parent.into(),
-                    depth,
-                    clip.map(Into::into),
-                )
+                (handle, matrix.into(), parent.into(), depth, clip.map(Into::into))
             })
             .collect();
         if records.is_empty() {
@@ -129,19 +109,13 @@ pub fn read_pdfium_objects(
         ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
         ReadError::Allocation(message) => PyMemoryError::new_err(message),
     })?;
-    Ok(PdfiumObjectBatches {
-        records: records.into_iter(),
-    })
+    Ok(PdfiumObjectBatches { records: records.into_iter() })
 }
 
 type TextVisibilityRecord = (usize, bool, Option<(f64, f64, f64, f64)>);
 type RootPaintRecord = (usize, ObjectRecord);
 type TextPaintRecord = (usize, usize, (f64, f64, f64, f64));
-type PaintVisibilityRecord = (
-    Vec<TextVisibilityRecord>,
-    Vec<RootPaintRecord>,
-    Vec<TextPaintRecord>,
-);
+type PaintVisibilityRecord = (Vec<TextVisibilityRecord>, Vec<RootPaintRecord>, Vec<TextPaintRecord>);
 
 /// 沿用标准 ABI 与页面锁，返回的顶层 Path 地址由适配器在本页内立即核验。
 #[pyfunction]
@@ -153,9 +127,7 @@ pub fn read_pdfium_text_visibility_with_roots(
     max_depth: usize,
 ) -> PyResult<PaintVisibilityRecord> {
     let (texts, paths, bounds) = unsafe {
-        docvortex_pdfium::objects::read_text_visibility_with_roots(
-            addresses, handle, frame, rotation, max_depth,
-        )
+        docvortex_pdfium::objects::read_text_visibility_with_roots(addresses, handle, frame, rotation, max_depth)
     }
     .map_err(|error| match error {
         ReadError::InvalidInput(message) => PyValueError::new_err(message),
@@ -163,18 +135,12 @@ pub fn read_pdfium_text_visibility_with_roots(
         ReadError::Allocation(message) => PyMemoryError::new_err(message),
     })?;
     Ok((
-        texts
-            .into_iter()
-            .map(|(a, b, c)| (a, b, c.map(Into::into)))
-            .collect(),
+        texts.into_iter().map(|(a, b, c)| (a, b, c.map(Into::into))).collect(),
         paths
             .into_iter()
             .map(|(order, (a, b, c, d, e))| (order, (a, b.into(), c.into(), d, e.map(Into::into))))
             .collect(),
-        bounds
-            .into_iter()
-            .map(|(order, address, bbox)| (order, address, bbox.into()))
-            .collect(),
+        bounds.into_iter().map(|(order, address, bbox)| (order, address, bbox.into())).collect(),
     ))
 }
 
@@ -187,20 +153,14 @@ pub fn read_pdfium_text_visibility(
     rotation: i32,
     max_depth: usize,
 ) -> PyResult<Vec<TextVisibilityRecord>> {
-    let records = unsafe {
-        docvortex_pdfium::objects::read_text_visibility(
-            addresses, handle, frame, rotation, max_depth,
-        )
-    }
-    .map_err(|error| match error {
-        ReadError::InvalidInput(message) => PyValueError::new_err(message),
-        ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
-        ReadError::Allocation(message) => PyMemoryError::new_err(message),
-    })?;
-    Ok(records
-        .into_iter()
-        .map(|(address, visible, clip)| (address, visible, clip.map(Into::into)))
-        .collect())
+    let records =
+        unsafe { docvortex_pdfium::objects::read_text_visibility(addresses, handle, frame, rotation, max_depth) }
+            .map_err(|error| match error {
+                ReadError::InvalidInput(message) => PyValueError::new_err(message),
+                ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
+                ReadError::Allocation(message) => PyMemoryError::new_err(message),
+            })?;
+    Ok(records.into_iter().map(|(address, visible, clip)| (address, visible, clip.map(Into::into))).collect())
 }
 
 /// 按固定批次向 Python 物化轴线数值记录，避免整页同时持有两份大列表。
@@ -235,17 +195,13 @@ pub fn read_pdfium_drawing_lines(
     bbox: [f64; 4],
     rotation: i32,
 ) -> PyResult<Option<PdfiumDrawingLineBatches>> {
-    let records = unsafe {
-        docvortex_pdfium::drawing_lines::read_fast_lines(addresses, handle, bbox, rotation)
-    }
-    .map_err(|error| match error {
-        ReadError::InvalidInput(message) => PyValueError::new_err(message),
-        ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
-        ReadError::Allocation(message) => PyMemoryError::new_err(message),
-    })?;
-    Ok(records.map(|items| PdfiumDrawingLineBatches {
-        records: items.into_iter(),
-    }))
+    let records = unsafe { docvortex_pdfium::drawing_lines::read_fast_lines(addresses, handle, bbox, rotation) }
+        .map_err(|error| match error {
+            ReadError::InvalidInput(message) => PyValueError::new_err(message),
+            ReadError::Pdfium(message) => PdfiumReadError::new_err(message),
+            ReadError::Allocation(message) => PyMemoryError::new_err(message),
+        })?;
+    Ok(records.map(|items| PdfiumDrawingLineBatches { records: items.into_iter() }))
 }
 
 /// 暴露最近一次显式剖析的绘图线读取阶段耗时，单位为纳秒。
@@ -310,9 +266,7 @@ pub fn read_pdfium_path_evidence(
     want_infos: bool,
 ) -> PyResult<Option<(PdfiumPathLineBatches, PdfiumPathInfoBatches)>> {
     if !want_lines && !want_infos {
-        return Err(PyValueError::new_err(
-            "PDFium path evidence requires one output side",
-        ));
+        return Err(PyValueError::new_err("PDFium path evidence requires one output side"));
     }
     let hypot = py.import("math")?.getattr("hypot")?;
     let round = py.import("builtins")?.getattr("round")?;
@@ -326,19 +280,9 @@ pub fn read_pdfium_path_evidence(
             want_lines,
             want_infos,
             // 保持解释器 math.hypot 的逐位语义；异常输入由其返回 NaN/Inf，不中断同页。
-            |x: f64, y: f64| {
-                hypot
-                    .call1((x, y))
-                    .and_then(|value| value.extract::<f64>())
-                    .unwrap_or(f64::NAN)
-            },
+            |x: f64, y: f64| hypot.call1((x, y)).and_then(|value| value.extract::<f64>()).unwrap_or(f64::NAN),
             // 仅开放四角 Path 进入此回调，保留 Python round(value, 3) 的临界值语义。
-            |value: f64| {
-                round
-                    .call1((value, 3))
-                    .and_then(|result| result.extract::<f64>())
-                    .unwrap_or(f64::NAN)
-            },
+            |value: f64| round.call1((value, 3)).and_then(|result| result.extract::<f64>()).unwrap_or(f64::NAN),
         )
     }
     .map_err(|error| match error {
@@ -348,12 +292,8 @@ pub fn read_pdfium_path_evidence(
     })?;
     let (lines, infos) = records;
     Ok(Some((
-        PdfiumPathLineBatches {
-            records: lines.into_iter(),
-        },
-        PdfiumPathInfoBatches {
-            records: infos.into_iter(),
-        },
+        PdfiumPathLineBatches { records: lines.into_iter() },
+        PdfiumPathInfoBatches { records: infos.into_iter() },
     )))
 }
 
@@ -395,8 +335,7 @@ impl PdfiumVisualCharacterBatches {
         if chunk.is_empty() {
             return None;
         }
-        let (frame, rounded, angle, extended) =
-            (self.frame, self.rounded, self.angle, self.extended);
+        let (frame, rounded, angle, extended) = (self.frame, self.rounded, self.angle, self.extended);
         Some(py.detach(move || {
             let rows = chunk
                 .iter()
@@ -405,16 +344,8 @@ impl PdfiumVisualCharacterBatches {
                     // 读取阶段已验证每个字符的选定框，缺失框在 FFI 返回前报错。
                     (
                         selected.expect("validated character box").into(),
-                        if extended {
-                            record.2.map(Into::into)
-                        } else {
-                            None
-                        },
-                        if extended {
-                            record.3.map(Into::into)
-                        } else {
-                            None
-                        },
+                        if extended { record.2.map(Into::into) } else { None },
+                        if extended { record.3.map(Into::into) } else { None },
                         record.9.map(Into::into),
                     )
                 })
@@ -466,10 +397,7 @@ pub fn read_pdfium_visual_batches(
         PdfiumVisualCharacterBatches {
             records: records.into_iter(),
             frame,
-            rounded: [
-                (frame[2] - frame[0]).abs().ceil(),
-                (frame[3] - frame[1]).abs().ceil(),
-            ],
+            rounded: [(frame[2] - frame[0]).abs().ceil(), (frame[3] - frame[1]).abs().ceil()],
             angle,
             extended,
         },
@@ -525,15 +453,7 @@ pub fn read_pdfium_char_batches(
 ) -> PyResult<(Py<PdfiumCharacterBatches>, Fonts)> {
     let (mut records, fonts) = read_pdfium_data(addresses, handle, count, extended)?;
     apply_unicode_fallback(py, &mut records, &fonts, unicode_fallback)?;
-    Ok((
-        Py::new(
-            py,
-            PdfiumCharacterBatches {
-                records: records.into_iter(),
-            },
-        )?,
-        fonts,
-    ))
+    Ok((Py::new(py, PdfiumCharacterBatches { records: records.into_iter() })?, fonts))
 }
 
 /// 按与 Python 解码器相同的白名单识别 Symbol 字体及其子集和常见样式。
@@ -542,41 +462,21 @@ fn is_canonical_symbol_font_name(raw_name: &[u8]) -> bool {
         return false;
     };
     let mut name = name.trim();
-    if name.as_bytes().get(6) == Some(&b'+')
-        && name.as_bytes()[..6].iter().all(u8::is_ascii_uppercase)
-    {
+    if name.as_bytes().get(6) == Some(&b'+') && name.as_bytes()[..6].iter().all(u8::is_ascii_uppercase) {
         name = name[7..].trim();
     }
     if let Some((base, suffix)) = name.rsplit_once([',', '-']) {
-        if [
-            "regular",
-            "bold",
-            "italic",
-            "oblique",
-            "bolditalic",
-            "boldoblique",
-            "medium",
-            "roman",
-        ]
-        .iter()
-        .any(|style| suffix.trim().eq_ignore_ascii_case(style))
+        if ["regular", "bold", "italic", "oblique", "bolditalic", "boldoblique", "medium", "roman"]
+            .iter()
+            .any(|style| suffix.trim().eq_ignore_ascii_case(style))
         {
             name = base.trim();
         }
     }
-    let normalized = name
-        .bytes()
-        .filter(|b| !matches!(b, b' ' | b'-'))
-        .map(|b| b.to_ascii_lowercase());
-    [
-        "symbol",
-        "symbolmt",
-        "symbolps",
-        "standardsymbolsl",
-        "standardsymbolsps",
-    ]
-    .iter()
-    .any(|font| normalized.clone().eq(font.bytes()))
+    let normalized = name.bytes().filter(|b| !matches!(b, b' ' | b'-')).map(|b| b.to_ascii_lowercase());
+    ["symbol", "symbolmt", "symbolps", "standardsymbolsl", "standardsymbolsps"]
+        .iter()
+        .any(|font| normalized.clone().eq(font.bytes()))
 }
 
 /// 仅为 NUL、符号私用码或符号字体的单字节读数探测，保留几何和源索引。
@@ -590,15 +490,9 @@ pub(crate) fn apply_unicode_fallback(
         return Ok(());
     };
     // 每页每种字体只检查一次名称，避免在普通文本的字符循环中重复解析。
-    let canonical: Vec<bool> = fonts
-        .iter()
-        .map(|(name, _)| is_canonical_symbol_font_name(name))
-        .collect();
-    let symbolic: Vec<bool> = fonts
-        .iter()
-        .zip(&canonical)
-        .map(|((_, flags), canonical)| flags & 4 != 0 || *canonical)
-        .collect();
+    let canonical: Vec<bool> = fonts.iter().map(|(name, _)| is_canonical_symbol_font_name(name)).collect();
+    let symbolic: Vec<bool> =
+        fonts.iter().zip(&canonical).map(|((_, flags), canonical)| flags & 4 != 0 || *canonical).collect();
     let indices: Vec<usize> = records
         .iter()
         .enumerate()
@@ -613,8 +507,7 @@ pub(crate) fn apply_unicode_fallback(
     if indices.is_empty() {
         return Ok(());
     }
-    let replacements: std::collections::HashMap<usize, u32> =
-        fallback.call1((&indices,))?.extract()?;
+    let replacements: std::collections::HashMap<usize, u32> = fallback.call1((&indices,))?.extract()?;
     for (&index, &code) in &replacements {
         if indices.binary_search(&index).is_err()
             || char::from_u32(code).is_none_or(|ch| ch.is_control() || ch == '\u{fffd}')
@@ -662,32 +555,20 @@ pub fn restore_surrogate_chars<'py>(
     let ord = py.import("builtins")?.getattr("ord")?;
     for item in chars.iter() {
         let item = item.cast::<PyDict>()?;
-        let text = item
-            .get_item("char")?
-            .unwrap_or_else(|| py.None().into_bound(py));
-        let index = item
-            .get_item("char_idx")?
-            .and_then(|v| v.extract::<usize>().ok());
+        let text = item.get_item("char")?.unwrap_or_else(|| py.None().into_bound(py));
+        let index = item.get_item("char_idx")?.and_then(|v| v.extract::<usize>().ok());
         if index.is_some_and(|i| consumed.contains(&i)) {
             continue;
         }
-        let code = if text.len().unwrap_or(0) == 1 {
-            ord.call1((&text,))?.extract::<u32>()?
-        } else {
-            0
-        };
+        let code = if text.len().unwrap_or(0) == 1 { ord.call1((&text,))?.extract::<u32>()? } else { 0 };
         let suspect = code == 0xfffd || (0xd800..=0xdfff).contains(&code);
         let pair = if suspect {
             if let Some(index) = index.filter(|i| *i < raw_count) {
-                let raw = *codes
-                    .get(&index)
-                    .ok_or_else(|| PyKeyError::new_err(index))?;
-                surrogate_replacement(index, raw, raw_count, &codes).map_err(
-                    |error| match error {
-                        SnapshotError::MissingSource(i) => PyKeyError::new_err(i),
-                        SnapshotError::Invalid(message) => PyValueError::new_err(message),
-                    },
-                )?
+                let raw = *codes.get(&index).ok_or_else(|| PyKeyError::new_err(index))?;
+                surrogate_replacement(index, raw, raw_count, &codes).map_err(|error| match error {
+                    SnapshotError::MissingSource(i) => PyKeyError::new_err(i),
+                    SnapshotError::Invalid(message) => PyValueError::new_err(message),
+                })?
             } else {
                 None
             }

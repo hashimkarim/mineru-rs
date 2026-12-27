@@ -81,8 +81,7 @@ pub(super) fn fragment_rows_owned<'py>(
                 let value = items[indices[0]].0;
                 Ok(if value == 0.0 { 0.0 } else { value })
             } else {
-                mean.call1((indices.iter().map(|&i| items[i].0).collect::<Vec<_>>(),))?
-                    .extract::<f64>()
+                mean.call1((indices.iter().map(|&i| items[i].0).collect::<Vec<_>>(),))?.extract::<f64>()
             }
         },
     )?;
@@ -106,11 +105,7 @@ pub(super) fn fragment_rows_owned<'py>(
         let bbox = if group.len() == 1 {
             original_boxes[group[0]].clone()
         } else {
-            PyTuple::new(
-                py,
-                (0..4).map(|axis| coordinates[chosen[axis]][axis].clone()),
-            )?
-            .into_any()
+            PyTuple::new(py, (0..4).map(|axis| coordinates[chosen[axis]][axis].clone()))?.into_any()
         };
         let mut visual = None;
         let mut different = false;
@@ -181,13 +176,8 @@ fn fragment_rows_generic<'py>(
     let keys = PyList::empty(py);
     for group in &seeds {
         let center = mean.call1((PyList::new(py, group.iter().map(|&i| centers[i].clone()))?,))?;
-        let left = minimum.call1((PyList::new(
-            py,
-            group
-                .iter()
-                .map(|&i| boxes[i].get_item(0))
-                .collect::<PyResult<Vec<_>>>()?,
-        )?,))?;
+        let left = minimum
+            .call1((PyList::new(py, group.iter().map(|&i| boxes[i].get_item(0)).collect::<PyResult<Vec<_>>>()?)?,))?;
         keys.append((&center, left))?;
         seed_centers.push(center);
     }
@@ -197,23 +187,15 @@ fn fragment_rows_generic<'py>(
         let center = &seed_centers[index];
         let mut target = None;
         for (position, current) in group_centers.iter().enumerate() {
-            if le
-                .call1((
-                    absolute.call1((sub.call1((center, current))?,))?,
-                    &tolerance,
-                ))?
-                .is_truthy()?
-            {
+            if le.call1((absolute.call1((sub.call1((center, current))?,))?, &tolerance))?.is_truthy()? {
                 target = Some(position);
                 break;
             }
         }
         if let Some(position) = target {
             groups[position].extend(&seeds[index]);
-            group_centers[position] = mean.call1((PyList::new(
-                py,
-                groups[position].iter().map(|&i| centers[i].clone()),
-            )?,))?;
+            group_centers[position] =
+                mean.call1((PyList::new(py, groups[position].iter().map(|&i| centers[i].clone()))?,))?;
         } else {
             groups.push(seeds[index].clone());
             group_centers.push(center.clone());
@@ -222,34 +204,19 @@ fn fragment_rows_generic<'py>(
     let mut rows = Vec::new();
     let row_keys = PyList::empty(py);
     for group in groups {
-        let lefts = PyList::new(
-            py,
-            group
-                .iter()
-                .map(|&i| boxes[i].get_item(0))
-                .collect::<PyResult<Vec<_>>>()?,
-        )?;
-        let group: Vec<_> = super::tables::sorted_object_indices(py, &lefts)?
-            .into_iter()
-            .map(|position| group[position])
-            .collect();
+        let lefts = PyList::new(py, group.iter().map(|&i| boxes[i].get_item(0)).collect::<PyResult<Vec<_>>>()?)?;
+        let group: Vec<_> =
+            super::tables::sorted_object_indices(py, &lefts)?.into_iter().map(|position| group[position]).collect();
         let members = PyList::new(py, group.iter().map(|&i| references[i].clone()))?;
-        let center = divide.call1((
-            total.call1((PyList::new(py, group.iter().map(|&i| centers[i].clone()))?,))?,
-            group.len(),
-        ))?;
+        let center = divide
+            .call1((total.call1((PyList::new(py, group.iter().map(|&i| centers[i].clone()))?,))?, group.len()))?;
         let bbox = if group.len() == 1 {
             boxes[group[0]].clone()
         } else {
             let mut coordinates = Vec::new();
             for axis in 0..4 {
-                let values = PyList::new(
-                    py,
-                    group
-                        .iter()
-                        .map(|&i| boxes[i].get_item(axis))
-                        .collect::<PyResult<Vec<_>>>()?,
-                )?;
+                let values =
+                    PyList::new(py, group.iter().map(|&i| boxes[i].get_item(axis)).collect::<PyResult<Vec<_>>>()?)?;
                 coordinates.push((if axis < 2 { &minimum } else { &maximum }).call1((values,))?);
             }
             PyTuple::new(py, coordinates)?.into_any()
@@ -260,18 +227,9 @@ fn fragment_rows_generic<'py>(
                 ids.add(&visual[i])?;
             }
         }
-        let id = if ids.len() == 1 {
-            ids.iter().next().unwrap().into_any()
-        } else {
-            py.None().into_bound(py)
-        };
+        let id = if ids.len() == 1 { ids.iter().next().unwrap().into_any() } else { py.None().into_bound(py) };
         row_keys.append(&center)?;
         rows.push(row_type.call1((members, center, bbox, id))?);
     }
-    PyList::new(
-        py,
-        super::tables::sorted_object_indices(py, &row_keys)?
-            .into_iter()
-            .map(|index| rows[index].clone()),
-    )
+    PyList::new(py, super::tables::sorted_object_indices(py, &row_keys)?.into_iter().map(|index| rows[index].clone()))
 }

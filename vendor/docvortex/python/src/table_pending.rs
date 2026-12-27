@@ -5,14 +5,9 @@ use std::collections::HashMap;
 
 /// 普通有限数值框保留原浮点转换，未知 Bbox 子类及大整数继续由 Python 处理。
 fn bbox(value: &Bound<'_, PyAny>, bbox_type: &Bound<'_, PyAny>) -> PyResult<Option<[f64; 4]>> {
-    let value = if value.get_type().is(bbox_type) {
-        value.getattr(pyo3::intern!(value.py(), "bbox"))?
-    } else {
-        value.clone()
-    };
-    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>())
-        || value.len()? != 4
-    {
+    let value =
+        if value.get_type().is(bbox_type) { value.getattr(pyo3::intern!(value.py(), "bbox"))? } else { value.clone() };
+    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>()) || value.len()? != 4 {
         return Ok(None);
     }
     let mut result = [0.0_f64; 4];
@@ -35,9 +30,7 @@ fn bbox(value: &Bound<'_, PyAny>, bbox_type: &Bound<'_, PyAny>) -> PyResult<Opti
 /// 只保留有限的普通基线原点；没有可用几何时不能为单元格伪造方向证据。
 fn origin(value: Option<Bound<'_, PyAny>>, table: [f64; 4], angle: i32) -> Option<(f64, f64)> {
     let value = value?;
-    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>())
-        || value.len().ok()? != 2
-    {
+    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>()) || value.len().ok()? != 2 {
         return None;
     }
     let x = value.get_item(0).ok()?.extract::<f64>().ok()?;
@@ -138,8 +131,7 @@ pub(super) fn table_pending_glyphs_owned<'py>(
             if degrees.is_finite() {
                 let relative = (degrees.rem_euclid(360.0) - angle as f64).rem_euclid(360.0);
                 let cardinal = ((relative / 90.0).round_ties_even() as i32 * 90) % 360;
-                (((relative - cardinal as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() <= 0.1)
-                    .then_some(cardinal)
+                (((relative - cardinal as f64 + 180.0).rem_euclid(360.0) - 180.0).abs() <= 0.1).then_some(cardinal)
             } else {
                 None
             }
@@ -148,10 +140,7 @@ pub(super) fn table_pending_glyphs_owned<'py>(
             Some(0)
         };
         let advance = if direction.is_some_and(|value| value != 0) {
-            if let Some(raw) = item
-                .get_item(pyo3::intern!(py, "loose_bbox"))?
-                .filter(|value| !value.is_none())
-            {
+            if let Some(raw) = item.get_item(pyo3::intern!(py, "loose_bbox"))?.filter(|value| !value.is_none()) {
                 let Some(value) = bbox(&raw, bbox_type)? else {
                     return Ok(None);
                 };
@@ -164,14 +153,10 @@ pub(super) fn table_pending_glyphs_owned<'py>(
         };
         let raw_origin = item.get_item(pyo3::intern!(py, "origin"))?;
         if let Some(raw) = raw_origin.as_ref() {
-            if (raw.is_exact_instance_of::<PyTuple>() || raw.is_exact_instance_of::<PyList>())
-                && raw.len()? == 2
-            {
+            if (raw.is_exact_instance_of::<PyTuple>() || raw.is_exact_instance_of::<PyList>()) && raw.len()? == 2 {
                 for coordinate in raw.try_iter()? {
                     let coordinate = coordinate?;
-                    if !coordinate.is_exact_instance_of::<PyFloat>()
-                        && !coordinate.is_exact_instance_of::<PyInt>()
-                    {
+                    if !coordinate.is_exact_instance_of::<PyFloat>() && !coordinate.is_exact_instance_of::<PyInt>() {
                         return Ok(None);
                     }
                 }
@@ -220,14 +205,8 @@ pub(super) fn table_pending_glyphs_owned<'py>(
             value.clone()
         } else {
             let text_py = PyString::new(py, text);
-            let space = text_py
-                .call_method0(pyo3::intern!(py, "isspace"))?
-                .extract::<bool>()?;
-            let normalized = if space {
-                String::new()
-            } else {
-                normalizer.call1((text_py,))?.extract::<String>()?
-            };
+            let space = text_py.call_method0(pyo3::intern!(py, "isspace"))?.extract::<bool>()?;
+            let normalized = if space { String::new() } else { normalizer.call1((text_py,))?.extract::<String>()? };
             cache.insert(text.clone(), (space, normalized.clone()));
             (space, normalized)
         };
@@ -238,20 +217,14 @@ pub(super) fn table_pending_glyphs_owned<'py>(
             continue;
         }
         let normalized_py = PyString::new(py, &normalized);
-        if normalized.is_empty()
-            || normalized_py
-                .call_method0(pyo3::intern!(py, "isspace"))?
-                .extract::<bool>()?
-        {
+        if normalized.is_empty() || normalized_py.call_method0(pyo3::intern!(py, "isspace"))?.extract::<bool>()? {
             continue;
         }
         let Some(local) = local else {
             continue;
         };
         // 汉字单横笔画的墨迹框可能不足半点；字符存在时不能丢失小节号等正文。
-        let contains_cjk = normalized
-            .chars()
-            .any(|c| matches!(c, '\u{3400}'..='\u{9fff}'));
+        let contains_cjk = normalized.chars().any(|c| matches!(c, '\u{3400}'..='\u{9fff}'));
         if local[3] - local[1] < 0.5 && !contains_cjk {
             continue;
         }
@@ -260,18 +233,11 @@ pub(super) fn table_pending_glyphs_owned<'py>(
             output.len().into_pyobject(py)?.into_any(),
             index.into_pyobject(py)?.into_any(),
             normalized_py.into_any(),
-            super::conversion::box_tuple(local)
-                .into_pyobject(py)?
-                .into_any(),
+            super::conversion::box_tuple(local).into_pyobject(py)?.into_any(),
             pending_space.into_pyobject(py)?.to_owned().into_any(),
             pending_break.into_pyobject(py)?.to_owned().into_any(),
             direction.into_pyobject(py)?.into_any(),
-            advances
-                .get(&i)
-                .copied()
-                .map(super::conversion::box_tuple)
-                .into_pyobject(py)?
-                .into_any(),
+            advances.get(&i).copied().map(super::conversion::box_tuple).into_pyobject(py)?.into_any(),
             origin.into_pyobject(py)?.into_any(),
         ];
         for (key, value) in keys.iter().zip(&fields) {

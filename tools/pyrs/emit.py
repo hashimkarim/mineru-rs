@@ -1160,7 +1160,7 @@ class Module:
         if self.scope.kind == "class" and isinstance(n.target, ast.Name):
             text = ast.unparse(n.annotation)
             value = "p::no_annotation"
-            if self.config["annotations"](self.m, self.class_names[-1]):
+            if self.reads_annotations:
                 value = "|| Ok(" + self.annotation(n.annotation) + ")"
             self.out(f"ns.annotate(S::{ident(n.target.id)}, {rust_str(text)}, {value});")
         if n.value is not None:
@@ -1752,12 +1752,15 @@ class Module:
         for k, v in keywords:
             self.out(f"ns.keywords.push((S::{ident(k)}, {v}));")
         self.scope = scope
+        outer = getattr(self, "reads_annotations", False)
+        self.reads_annotations = self.config["annotations"](self.m, n.name) or self.m.program.reads_annotations(self.m, n)
         self.class_names.append(n.name)
         doc = ast.get_docstring(n, clean=False)
-        if doc is not None and self.config["annotations"](self.m, n.name):
+        if doc is not None and self.reads_annotations:
             self.out(f"ns.set(S::__doc__, {self.text(doc)});")
         self.block(n.body)
         self.class_names.pop()
+        self.reads_annotations = outer
         self.out(f"let made = {self.q(f'p::build_class({rust_str(n.name)}, {rust_str(qualname)}, __NAME, vec![{chr(44).join(bases)}], ns)')};")
         if needs_cell:
             self.out("__class__.set(made.clone());")

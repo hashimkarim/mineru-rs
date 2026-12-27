@@ -21,12 +21,7 @@ pub(super) fn materialize_geometry(
         extraction::materialize(rows, frame, rounded, angle)
             .into_iter()
             .map(|(layout, loose, tight, origin)| {
-                (
-                    layout,
-                    loose.map(box_tuple),
-                    tight.map(box_tuple),
-                    origin.map(|p| (p[0], p[1])),
-                )
+                (layout, loose.map(box_tuple), tight.map(box_tuple), origin.map(|p| (p[0], p[1])))
             })
             .collect()
     })
@@ -51,12 +46,7 @@ pub(super) fn normalize_boxes(
     fallback: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<Option<BoxTuple>>> {
     let values = read_boxes(values, fallback)?;
-    Ok(py.detach(move || {
-        values
-            .into_iter()
-            .map(|b| geometry::normalize(b, strict).map(box_tuple))
-            .collect()
-    }))
+    Ok(py.detach(move || values.into_iter().map(|b| geometry::normalize(b, strict).map(box_tuple)).collect()))
 }
 
 /// 一次完成整行裁剪、旋转、字距统计与分组；结果保留源范围。
@@ -73,9 +63,7 @@ pub(super) fn visual_runs(
     let raw = read_boxes(raw, fallback)?;
     let overrides = read_boxes(overrides, fallback)?;
     if raw.len() != overrides.len() || raw.len() != flags.len() {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "geometry batch lengths differ",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("geometry batch lengths differ"));
     }
     Ok(py.detach(move || {
         geometry::visual_runs(raw, overrides, flags, size, angle)
@@ -99,8 +87,7 @@ pub(super) fn local_boxes(
         values
             .into_iter()
             .map(|b| {
-                geometry::clip(geometry::normalize(b, false), size)
-                    .map(|b| box_tuple(geometry::rotate(b, size, angle)))
+                geometry::clip(geometry::normalize(b, false), size).map(|b| box_tuple(geometry::rotate(b, size, angle)))
             })
             .collect()
     }))
@@ -117,15 +104,11 @@ pub(super) fn shared_coordinates<'py, const N: usize>(
         let mut shared = None;
         for candidate in candidates {
             // 只读取普通传输容器；特殊输入已由原校验器处理，不再次触发用户方法。
-            if !candidate.is_exact_instance_of::<PyList>()
-                && !candidate.is_exact_instance_of::<PyTuple>()
-            {
+            if !candidate.is_exact_instance_of::<PyList>() && !candidate.is_exact_instance_of::<PyTuple>() {
                 continue;
             }
             if let Ok(item) = candidate.get_item(index) {
-                if item.is_exact_instance_of::<PyFloat>()
-                    && item.extract::<f64>()?.to_bits() == value.to_bits()
-                {
+                if item.is_exact_instance_of::<PyFloat>() && item.extract::<f64>()?.to_bits() == value.to_bits() {
                     shared = Some(item);
                     break;
                 }
@@ -153,18 +136,11 @@ pub(super) fn source_rows<'py>(
     let side_values = read_boxes(side, fallback)?;
     let tight_values = read_boxes(tight, fallback)?;
     let origin_values = origins.extract::<Vec<Option<Size>>>()?;
-    if [
-        side_values.len(),
-        tight_values.len(),
-        origin_values.len(),
-        rotations.len(),
-    ]
-    .iter()
-    .any(|n| *n != raw_values.len())
+    if [side_values.len(), tight_values.len(), origin_values.len(), rotations.len()]
+        .iter()
+        .any(|n| *n != raw_values.len())
     {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "geometry batch lengths differ",
-        ));
+        return Err(pyo3::exceptions::PyValueError::new_err("geometry batch lengths differ"));
     }
     let rows = raw_values
         .into_iter()
@@ -181,32 +157,10 @@ pub(super) fn source_rows<'py>(
             let source = shared_coordinates(py, s, &[raw.get_item(index)?, side.get_item(index)?])?;
             let tight_box = shared_coordinates(py, t, &[tight.get_item(index)?])?;
             let origin = shared_coordinates(py, o, &[origins.get_item(index)?])?;
-            let local_source = if angle == 0 {
-                source.clone()
-            } else {
-                shared_coordinates(py, ls, &[])?
-            };
-            let local_tight = if angle == 0 {
-                tight_box.clone()
-            } else {
-                shared_coordinates(py, lt, &[])?
-            };
-            let local_origin = if angle == 0 {
-                origin.clone()
-            } else {
-                shared_coordinates(py, lo, &[])?
-            };
-            output.append(PyTuple::new(
-                py,
-                [
-                    source,
-                    tight_box,
-                    origin,
-                    local_source,
-                    local_tight,
-                    local_origin,
-                ],
-            )?)?;
+            let local_source = if angle == 0 { source.clone() } else { shared_coordinates(py, ls, &[])? };
+            let local_tight = if angle == 0 { tight_box.clone() } else { shared_coordinates(py, lt, &[])? };
+            let local_origin = if angle == 0 { origin.clone() } else { shared_coordinates(py, lo, &[])? };
+            output.append(PyTuple::new(py, [source, tight_box, origin, local_source, local_tight, local_origin])?)?;
         } else {
             output.append(py.None())?;
         }
@@ -215,15 +169,11 @@ pub(super) fn source_rows<'py>(
 }
 
 /// 只借用内置浮点序列，特殊类型及异常数值返回参考路径而不执行转换回调。
-pub(super) fn plain_coordinates<const N: usize>(
-    value: &Bound<'_, PyAny>,
-) -> Option<Option<[f64; N]>> {
+pub(super) fn plain_coordinates<const N: usize>(value: &Bound<'_, PyAny>) -> Option<Option<[f64; N]>> {
     if value.is_none() {
         return Some(None);
     }
-    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>())
-        || value.len().ok()? != N
-    {
+    if (!value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>()) || value.len().ok()? != N {
         return None;
     }
     let mut result = [0.0; N];
@@ -288,32 +238,10 @@ pub(super) fn source_rows_plain<'py>(
             let source = shared_coordinates(py, s, &[raw, side])?;
             let tight = shared_coordinates(py, t, &[tight])?;
             let origin = shared_coordinates(py, o, &[origin])?;
-            let local_source = if angle == 0 {
-                source.clone()
-            } else {
-                shared_coordinates(py, ls, &[])?
-            };
-            let local_tight = if angle == 0 {
-                tight.clone()
-            } else {
-                shared_coordinates(py, lt, &[])?
-            };
-            let local_origin = if angle == 0 {
-                origin.clone()
-            } else {
-                shared_coordinates(py, lo, &[])?
-            };
-            let values = PyTuple::new(
-                py,
-                [
-                    source,
-                    tight,
-                    origin,
-                    local_source,
-                    local_tight,
-                    local_origin,
-                ],
-            )?;
+            let local_source = if angle == 0 { source.clone() } else { shared_coordinates(py, ls, &[])? };
+            let local_tight = if angle == 0 { tight.clone() } else { shared_coordinates(py, lt, &[])? };
+            let local_origin = if angle == 0 { origin.clone() } else { shared_coordinates(py, lo, &[])? };
+            let values = PyTuple::new(py, [source, tight, origin, local_source, local_tight, local_origin])?;
             output.append(PyTuple::new(py, [position, values.into_any()])?)?;
         }
     }
@@ -378,39 +306,21 @@ pub(super) fn plain_source_records_owned<'py>(
         if !selected {
             continue;
         }
-        let raw_rotation = char
-            .get_item(pyo3::intern!(char.py(), "rotation"))?
-            .unwrap_or_else(|| py.None().into_bound(py));
+        let raw_rotation =
+            char.get_item(pyo3::intern!(char.py(), "rotation"))?.unwrap_or_else(|| py.None().into_bound(py));
         if !raw_rotation.is_none() && !raw_rotation.is_exact_instance_of::<PyFloat>() {
             return Ok(None);
         }
-        let rotation = if raw_rotation.is_none() {
-            0.0
-        } else {
-            raw_rotation.extract::<f64>()?
-        };
-        let raw = raw_source_box(
-            py,
-            char.get_item(pyo3::intern!(char.py(), "bbox"))?,
-            box_type,
-        )?;
+        let rotation = if raw_rotation.is_none() { 0.0 } else { raw_rotation.extract::<f64>()? };
+        let raw = raw_source_box(py, char.get_item(pyo3::intern!(char.py(), "bbox"))?, box_type)?;
         let side = if rotation.abs() > 1e-9 || !rotation.is_finite() {
             raw_source_box(py, loose.get_item(&index)?, box_type)?
         } else {
             py.None().into_bound(py)
         };
         let tight = raw_source_box(py, tight.get_item(&index)?, box_type)?;
-        let origin = origins
-            .get_item(&index)?
-            .unwrap_or_else(|| py.None().into_bound(py));
-        records.append((
-            position,
-            raw,
-            side,
-            tight,
-            origin,
-            if rotation == 0.0 { 0.0 } else { rotation },
-        ))?;
+        let origin = origins.get_item(&index)?.unwrap_or_else(|| py.None().into_bound(py));
+        records.append((position, raw, side, tight, origin, if rotation == 0.0 { 0.0 } else { rotation }))?;
     }
     Ok(Some(records))
 }

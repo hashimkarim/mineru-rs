@@ -5,21 +5,10 @@ pub type Matrix = [f64; 6];
 pub type Bounds = [f64; 4];
 pub type Object = (usize, Matrix, Matrix, usize, Option<Bounds>);
 /// 已核验 ABI 的文字外框 getter，地址只在同步页面读取中借用。
-type BoundsGetter = unsafe extern "system" fn(
-    *mut c_void,
-    *mut c_float,
-    *mut c_float,
-    *mut c_float,
-    *mut c_float,
-) -> c_int;
+type BoundsGetter =
+    unsafe extern "system" fn(*mut c_void, *mut c_float, *mut c_float, *mut c_float, *mut c_float) -> c_int;
 /// 颜色读取与既有 ABI 完全相同，不在页面作用域之外保存函数或对象地址。
-type ColorGetter = unsafe extern "system" fn(
-    *mut c_void,
-    *mut c_uint,
-    *mut c_uint,
-    *mut c_uint,
-    *mut c_uint,
-) -> c_int;
+type ColorGetter = unsafe extern "system" fn(*mut c_void, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;
 /// 顶层覆盖的必要条件；完整矩形、裁剪和资源安全裁决仍沿用 Python。
 struct CoverFilter {
     count: unsafe extern "system" fn(*mut c_void) -> c_int,
@@ -88,12 +77,7 @@ fn multiply(a: Matrix, b: Matrix) -> Matrix {
 }
 impl Api {
     /// 裁剪路径在父坐标中变换；损坏的局部路径不抹掉继承裁剪。
-    unsafe fn clip_bounds(
-        &self,
-        raw: *mut c_void,
-        parent: Matrix,
-        inherited: Option<Bounds>,
-    ) -> Option<Bounds> {
+    unsafe fn clip_bounds(&self, raw: *mut c_void, parent: Matrix, inherited: Option<Bounds>) -> Option<Bounds> {
         let clip = (self.clip)(raw);
         if clip.is_null() {
             return inherited;
@@ -111,12 +95,7 @@ impl Api {
                     finite &= px.is_finite() && py.is_finite();
                     bounds = Some(match bounds {
                         None => [px, py, px, py],
-                        Some(b) => [
-                            minimum(b[0], px),
-                            minimum(b[1], py),
-                            maximum(b[2], px),
-                            maximum(b[3], py),
-                        ],
+                        Some(b) => [minimum(b[0], px), minimum(b[1], py), maximum(b[2], px), maximum(b[3], py)],
                     });
                 }
             }
@@ -124,12 +103,9 @@ impl Api {
                 if let Some(b) = bounds {
                     result = Some(match result {
                         None => b,
-                        Some(old) => [
-                            maximum(b[0], old[0]),
-                            maximum(b[1], old[1]),
-                            minimum(b[2], old[2]),
-                            minimum(b[3], old[3]),
-                        ],
+                        Some(old) => {
+                            [maximum(b[0], old[0]), maximum(b[1], old[1]), minimum(b[2], old[2]), minimum(b[3], old[3])]
+                        }
                     });
                 }
             }
@@ -154,17 +130,10 @@ impl Api {
         if depth >= max_depth {
             return;
         }
-        let count = if form {
-            (self.form_count)(container)
-        } else {
-            (self.page_count)(container)
-        };
+        let count = if form { (self.form_count)(container) } else { (self.page_count)(container) };
         for index in 0..count.max(0) {
-            let raw = if form {
-                (self.form_get)(container, index as c_ulong)
-            } else {
-                (self.page_get)(container, index)
-            };
+            let raw =
+                if form { (self.form_get)(container, index as c_ulong) } else { (self.page_get)(container, index) };
             if raw.is_null() {
                 continue;
             }
@@ -177,18 +146,7 @@ impl Api {
             // 类型先于裁剪判断：类型不匹配的叶子（如纯路径页上的 Path）不必读 clip。
             if object_kind == 5 {
                 let clip = self.clip_bounds(raw, parent, inherited);
-                self.walk(
-                    raw,
-                    true,
-                    combined,
-                    depth + 1,
-                    clip,
-                    max_depth,
-                    kind,
-                    output,
-                    roots.as_deref_mut(),
-                    order,
-                );
+                self.walk(raw, true, combined, depth + 1, clip, max_depth, kind, output, roots.as_deref_mut(), order);
             } else if kind == -1 || object_kind == kind {
                 let clip = self.clip_bounds(raw, parent, inherited);
                 output.push((*order, (raw as usize, combined, parent, depth, clip)));
@@ -204,13 +162,7 @@ impl Api {
                 if let Some(paths) = roots.as_deref_mut() {
                     paths.push((
                         *order,
-                        (
-                            raw as usize,
-                            combined,
-                            parent,
-                            depth,
-                            self.clip_bounds(raw, parent, inherited),
-                        ),
+                        (raw as usize, combined, parent, depth, self.clip_bounds(raw, parent, inherited)),
                     ));
                 }
             }
@@ -290,31 +242,22 @@ unsafe fn read_paint_visibility(
     max_depth: usize,
     collect_roots: bool,
 ) -> Result<PaintVisibility, ReadError> {
-    if !(if collect_roots {
-        [15, 17].contains(&addresses.len())
-    } else {
-        addresses.len() == 14
-    }) || addresses.contains(&0)
+    if !(if collect_roots { [15, 17].contains(&addresses.len()) } else { addresses.len() == 14 })
+        || addresses.contains(&0)
         || handle == 0
     {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium text visibility arguments",
-        ));
+        return Err(ReadError::InvalidInput("invalid PDFium text visibility arguments"));
     }
     if !frame.iter().all(|value| value.is_finite())
         || frame[2] <= frame[0]
         || frame[3] <= frame[1]
         || ![0, 90, 180, 270].contains(&rotation)
     {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium text visibility geometry",
-        ));
+        return Err(ReadError::InvalidInput("invalid PDFium text visibility geometry"));
     }
     let filter = if collect_roots && addresses.len() == 17 {
         Some(CoverFilter {
-            count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-                addresses[15],
-            ),
+            count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[15]),
             draw_mode: std::mem::transmute::<
                 usize,
                 unsafe extern "system" fn(*mut c_void, *mut c_int, *mut c_int) -> c_int,
@@ -325,30 +268,17 @@ unsafe fn read_paint_visibility(
         None
     };
     let filtered = filter.is_some();
-    let (objects, mut roots) = read_objects_and_roots(
-        addresses[..11].to_vec(),
-        handle,
-        1,
-        max_depth,
-        collect_roots,
-        filter,
-        None,
-    )?;
+    let (objects, mut roots) =
+        read_objects_and_roots(addresses[..11].to_vec(), handle, 1, max_depth, collect_roots, filter, None)?;
     if filtered {
         // 早于全部文字绘制的路径不能覆盖任何文字；保持后绘制候选的完整顺序和覆盖。
         let earliest = objects.iter().map(|record| record.0).min();
         roots.retain(|record| earliest.is_some_and(|order| order < record.0));
     }
     let last_cover = roots.iter().map(|record| record.0).max();
-    let render_mode: unsafe extern "system" fn(*mut c_void) -> c_int =
-        std::mem::transmute(addresses[11]);
-    let color: unsafe extern "system" fn(
-        *mut c_void,
-        *mut c_uint,
-        *mut c_uint,
-        *mut c_uint,
-        *mut c_uint,
-    ) -> c_int = std::mem::transmute(addresses[12]);
+    let render_mode: unsafe extern "system" fn(*mut c_void) -> c_int = std::mem::transmute(addresses[11]);
+    let color: unsafe extern "system" fn(*mut c_void, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int =
+        std::mem::transmute(addresses[12]);
     let stroke_color: unsafe extern "system" fn(
         *mut c_void,
         *mut c_uint,
@@ -372,13 +302,7 @@ unsafe fn read_paint_visibility(
         alpha
     };
     let bounds_getter: Option<
-        unsafe extern "system" fn(
-            *mut c_void,
-            *mut c_float,
-            *mut c_float,
-            *mut c_float,
-            *mut c_float,
-        ) -> c_int,
+        unsafe extern "system" fn(*mut c_void, *mut c_float, *mut c_float, *mut c_float, *mut c_float) -> c_int,
     > = if collect_roots && (!filtered || last_cover.is_some()) {
         Some(std::mem::transmute::<usize, BoundsGetter>(addresses[14]))
     } else {
@@ -393,10 +317,8 @@ unsafe fn read_paint_visibility(
                 let mode = render_mode(raw);
                 let mut visible = mode != 3 && mode != 7;
                 if (0..=2).contains(&mode) || (4..=6).contains(&mode) {
-                    visible = ((mode == 0 || mode == 2 || mode == 4 || mode == 6)
-                        && alpha(raw, color) > 0)
-                        || ((mode == 1 || mode == 2 || mode == 5 || mode == 6)
-                            && alpha(raw, stroke_color) > 0);
+                    visible = ((mode == 0 || mode == 2 || mode == 4 || mode == 6) && alpha(raw, color) > 0)
+                        || ((mode == 1 || mode == 2 || mode == 5 || mode == 6) && alpha(raw, stroke_color) > 0);
                 }
                 let clip = clip.map(|value| {
                     if value[2] <= value[0] || value[3] <= value[1] {
@@ -412,17 +334,16 @@ unsafe fn read_paint_visibility(
                         let ptr = values.as_mut_ptr();
                         if getter(raw, ptr, ptr.add(1), ptr.add(2), ptr.add(3)) != 0 {
                             let b = values.map(f64::from);
-                            let points = [(b[0], b[1]), (b[0], b[3]), (b[2], b[1]), (b[2], b[3])]
-                                .map(|(x, y)| {
-                                    let px = parent[0] * x + parent[2] * y + parent[4];
-                                    let py = parent[1] * x + parent[3] * y + parent[5];
-                                    match rotation {
-                                        90 => (py - frame[1], px - frame[0]),
-                                        180 => (frame[2] - px, py - frame[1]),
-                                        270 => (frame[3] - py, frame[2] - px),
-                                        _ => (px - frame[0], frame[3] - py),
-                                    }
-                                });
+                            let points = [(b[0], b[1]), (b[0], b[3]), (b[2], b[1]), (b[2], b[3])].map(|(x, y)| {
+                                let px = parent[0] * x + parent[2] * y + parent[4];
+                                let py = parent[1] * x + parent[3] * y + parent[5];
+                                match rotation {
+                                    90 => (py - frame[1], px - frame[0]),
+                                    180 => (frame[2] - px, py - frame[1]),
+                                    270 => (frame[3] - py, frame[2] - px),
+                                    _ => (px - frame[0], frame[3] - py),
+                                }
+                            });
                             paint.push((
                                 order,
                                 address,
@@ -486,56 +407,35 @@ unsafe fn read_objects_and_roots(
     root: Option<(bool, Matrix, usize, Option<Bounds>)>,
 ) -> Result<(Vec<OrderedObject>, Vec<OrderedObject>), ReadError> {
     if addresses.len() != 11 || addresses.contains(&0) || handle == 0 || max_depth > 64 {
-        return Err(ReadError::InvalidInput(
-            "invalid PDFium object bridge arguments",
-        ));
+        return Err(ReadError::InvalidInput("invalid PDFium object bridge arguments"));
     }
     let api = Api {
         cover_filter,
-        page_count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-            addresses[0],
+        page_count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[0]),
+        page_get: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void>(
+            addresses[1],
         ),
-        page_get: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, c_int) -> *mut c_void,
-        >(addresses[1]),
-        form_count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-            addresses[2],
+        form_count: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[2]),
+        form_get: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, c_ulong) -> *mut c_void>(
+            addresses[3],
         ),
-        form_get: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, c_ulong) -> *mut c_void,
-        >(addresses[3]),
-        matrix: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, *mut RawMatrix) -> c_int,
-        >(addresses[4]),
-        kind: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-            addresses[5],
+        matrix: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, *mut RawMatrix) -> c_int>(
+            addresses[4],
         ),
-        clip: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> *mut c_void>(
-            addresses[6],
+        kind: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[5]),
+        clip: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> *mut c_void>(addresses[6]),
+        paths: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(addresses[7]),
+        segments: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, c_int) -> c_int>(addresses[8]),
+        segment: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, c_int, c_int) -> *mut c_void>(
+            addresses[9],
         ),
-        paths: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void) -> c_int>(
-            addresses[7],
+        point: std::mem::transmute::<usize, unsafe extern "system" fn(*mut c_void, *mut c_float, *mut c_float) -> c_int>(
+            addresses[10],
         ),
-        segments: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, c_int) -> c_int,
-        >(addresses[8]),
-        segment: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, c_int, c_int) -> *mut c_void,
-        >(addresses[9]),
-        point: std::mem::transmute::<
-            usize,
-            unsafe extern "system" fn(*mut c_void, *mut c_float, *mut c_float) -> c_int,
-        >(addresses[10]),
     };
     let mut output = Vec::new();
     let mut roots = Vec::new();
-    let (is_form, matrix, depth, clip) =
-        root.unwrap_or((false, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, None));
+    let (is_form, matrix, depth, clip) = root.unwrap_or((false, [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, None));
     api.walk(
         handle as *mut c_void,
         is_form,
@@ -545,11 +445,7 @@ unsafe fn read_objects_and_roots(
         max_depth,
         kind,
         &mut output,
-        if collect_roots {
-            Some(&mut roots)
-        } else {
-            None
-        },
+        if collect_roots { Some(&mut roots) } else { None },
         &mut 0,
     );
     Ok((output, roots))

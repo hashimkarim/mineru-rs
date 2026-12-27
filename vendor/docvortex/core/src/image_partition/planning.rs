@@ -43,34 +43,21 @@ pub fn analysis_image(
     height: usize,
     max_pixels: usize,
 ) -> Result<(Vec<u8>, usize, usize, usize), String> {
-    if width == 0
-        || height == 0
-        || width.checked_mul(height).and_then(|n| n.checked_mul(3)) != Some(rgb.len())
-    {
+    if width == 0 || height == 0 || width.checked_mul(height).and_then(|n| n.checked_mul(3)) != Some(rgb.len()) {
         return Err("invalid RGB dimensions or buffer length".into());
     }
     if max_pixels == 0 {
         return Err("invalid analysis pixel budget".into());
     }
     let mut divisor = width.div_ceil(768).max(1);
-    while width
-        .div_ceil(divisor)
-        .checked_mul(height.div_ceil(divisor))
-        .ok_or("analysis size overflow")?
-        > max_pixels
-    {
+    while width.div_ceil(divisor).checked_mul(height.div_ceil(divisor)).ok_or("analysis size overflow")? > max_pixels {
         divisor = divisor.checked_add(1).ok_or("analysis scale overflow")?;
     }
     let (aw, ah) = (width.div_ceil(divisor), height.div_ceil(divisor));
     if width >= 64 && aw < 64 {
         return Err("resource_limit: analysis budget cannot retain minimum text evidence".into());
     }
-    let mut result = vec![
-        0u8;
-        aw.checked_mul(ah)
-            .and_then(|n| n.checked_mul(3))
-            .ok_or("analysis size overflow")?
-    ];
+    let mut result = vec![0u8; aw.checked_mul(ah).and_then(|n| n.checked_mul(3)).ok_or("analysis size overflow")?];
     for ay in 0..ah {
         let y0 = ay * divisor;
         let y1 = (y0 + divisor).min(height);
@@ -136,27 +123,17 @@ fn between_painted_panels(
     for above in [true, false] {
         let mut found = false;
         for distance in 1..=radius {
-            let Some(neighbor) = (if above {
-                y.checked_sub(distance)
-            } else {
-                y.checked_add(distance).filter(|&row| row < height)
-            }) else {
+            let Some(neighbor) =
+                (if above { y.checked_sub(distance) } else { y.checked_add(distance).filter(|&row| row < height) })
+            else {
                 break;
             };
             let row = &rgb[neighbor * width * 3..(neighbor + 1) * width * 3];
-            if row
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .all(|pixel| pixel == background)
-            {
+            if row.as_chunks::<3>().0.iter().all(|pixel| pixel == background) {
                 continue;
             }
-            let second = if above {
-                neighbor.checked_sub(1)
-            } else {
-                neighbor.checked_add(1).filter(|&row| row < height)
-            };
+            let second =
+                if above { neighbor.checked_sub(1) } else { neighbor.checked_add(1).filter(|&row| row < height) };
             found = has_painted_panel_edge(row, background, (width / 4).max(1))
                 && second.is_some_and(|second| {
                     has_painted_panel_edge(
@@ -197,10 +174,7 @@ where
     let mut start = None;
     let mut bands = Vec::new();
     // 单独按图片区间扫过，避免背景证据清除图片内部的纯色带，也不增设全幅标签。
-    let mut picture_spans: Vec<_> = pictures
-        .iter()
-        .filter(|item| !decoration(item, width, height))
-        .collect();
+    let mut picture_spans: Vec<_> = pictures.iter().filter(|item| !decoration(item, width, height)).collect();
     picture_spans.sort_by_key(|item| (item.y0, item.y1));
     let mut picture_index = 0;
     let mut picture_end = 0;
@@ -256,10 +230,7 @@ fn candidates_from_bands(
             }
             let margin = (cut - a * divisor).min((b * divisor).min(height) - cut);
             let penalty = base + 8usize.saturating_sub(margin) as u64 * 40;
-            candidates
-                .entry(cut)
-                .and_modify(|value| *value = (*value).min(penalty))
-                .or_insert(penalty);
+            candidates.entry(cut).and_modify(|value| *value = (*value).min(penalty)).or_insert(penalty);
             if candidates.len() > max_candidates {
                 return Err("resource_limit: candidate budget exceeded".into());
             }
@@ -278,27 +249,20 @@ fn candidates_from_bands(
             let first = ((start as u128 * pages as u128) / height as u128) as usize;
             let last = ((end as u128 * pages as u128) / height as u128) as usize + 1;
             for index in first..=last.min(pages) {
-                let cut =
-                    ((index as u128 * height as u128 + pages as u128 / 2) / pages as u128) as usize;
+                let cut = ((index as u128 * height as u128 + pages as u128 / 2) / pages as u128) as usize;
                 if start <= cut && cut <= end {
                     insert(cut)?;
                 }
             }
         }
     }
-    Ok(candidates
-        .into_iter()
-        .map(|(y, penalty)| Candidate { y, penalty })
-        .collect())
+    Ok(candidates.into_iter().map(|(y, penalty)| Candidate { y, penalty }).collect())
 }
 
 /// 横线取其顶边为候选；与已有切点重合时保留较低费用。
 fn add_table_candidates(candidates: &mut Vec<Candidate>, rules: &[[usize; 2]]) {
     if !rules.is_empty() {
-        candidates.extend(rules.iter().map(|span| Candidate {
-            y: span[0],
-            penalty: 500,
-        }));
+        candidates.extend(rules.iter().map(|span| Candidate { y: span[0], penalty: 500 }));
         candidates.sort_unstable_by_key(|c| (c.y, c.penalty));
         candidates.dedup_by_key(|c| c.y);
     }
@@ -307,9 +271,7 @@ fn add_table_candidates(candidates: &mut Vec<Candidate>, rules: &[[usize; 2]]) {
 /// 取相邻像素三通道中的最大色差，保留等亮度彩色笔画的边缘。
 #[inline]
 pub(super) fn contrast(a: &[u8; 3], b: &[u8; 3]) -> u8 {
-    a[0].abs_diff(b[0])
-        .max(a[1].abs_diff(b[1]))
-        .max(a[2].abs_diff(b[2]))
+    a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1])).max(a[2].abs_diff(b[2]))
 }
 
 /// 用原始分辨率的横向边缘排除缩略图吞掉的细字，只豁免已识别的极细页边装饰。
@@ -365,8 +327,7 @@ fn original_boundary_is_clear(
             x += if impulse { 2 } else { 1 };
         }
         if row.len() > tolerance
-            && (row.iter().any(|&(_, diff, _)| diff > 28)
-                || row.windows(2).any(|pair| pair[1].0 - pair[0].0 <= 16))
+            && (row.iter().any(|&(_, diff, _)| diff > 28) || row.windows(2).any(|pair| pair[1].0 - pair[0].0 <= 16))
         {
             return false;
         }
@@ -374,10 +335,10 @@ fn original_boundary_is_clear(
         let check_repeats = row.len() > tolerance
             || row.iter().any(|edge| edge.2)
             || row.windows(2).any(|pair| pair[1].0 - pair[0].0 <= 16);
-        if row.iter().any(|&(x, _, _)| {
-            seen.iter()
-                .any(|&(old, flagged)| (check_repeats || flagged) && old.abs_diff(x) <= 1)
-        }) {
+        if row
+            .iter()
+            .any(|&(x, _, _)| seen.iter().any(|&(old, flagged)| (check_repeats || flagged) && old.abs_diff(x) <= 1))
+        {
             return false;
         }
         seen.extend(row.iter().map(|edge| (edge.0, check_repeats)));
@@ -394,11 +355,7 @@ enum VerticalEdge {
 }
 
 /// 核验静行并返回横向、纵向最大色差，供窄行隙进一步筛选。
-fn quiet_interior_row(
-    row: &[[u8; 3]],
-    above: &[[u8; 3]],
-    mask: &[VerticalEdge],
-) -> Option<(u8, u8)> {
+fn quiet_interior_row(row: &[[u8; 3]], above: &[[u8; 3]], mask: &[VerticalEdge]) -> Option<(u8, u8)> {
     let mut max_dx = 0;
     let mut max_dy = 0;
     for (x, pixel) in row.iter().enumerate() {
@@ -434,9 +391,7 @@ fn stationary_vertical_rules(
     for x in 1..width {
         let mut fixed = true;
         for y in rows.clone() {
-            *budget = budget
-                .checked_sub(1)
-                .ok_or("resource_limit: soft boundary pixel budget exceeded")?;
+            *budget = budget.checked_sub(1).ok_or("resource_limit: soft boundary pixel budget exceeded")?;
             let i = y * width + x;
             if contrast(&pixels[i], &pixels[i - 1]) <= 10
                 || contrast(&pixels[i], &pixels[i - width]) > 10
@@ -468,9 +423,7 @@ fn stationary_vertical_rules(
         }
         let mut flat = true;
         for y in rows.clone() {
-            *budget = budget
-                .checked_sub(1)
-                .ok_or("resource_limit: soft boundary pixel budget exceeded")?;
+            *budget = budget.checked_sub(1).ok_or("resource_limit: soft boundary pixel budget exceeded")?;
             let i = y * width + right + 1;
             if contrast(&pixels[i], &pixels[i - width]) > 10 {
                 flat = false;
@@ -562,9 +515,7 @@ fn soft_split_in_tall_block(
     // 高块两侧都不足正常页高下限时，已有主候选只能产生短页，规划器会保留整页。
     let lower = (target * 3 / 5).max(1);
     let first = tight_protected.partition_point(|span| span[1] <= start);
-    let fully_protected = tight_protected
-        .get(first)
-        .is_some_and(|span| span[0] <= start && end <= span[1]);
+    let fully_protected = tight_protected.get(first).is_some_and(|span| span[0] <= start && end <= span[1]);
     let mut allow_tight = a < lower && pixels.len() / width - b < lower && !fully_protected;
     let mut pixel_band = None;
     let mut tight = Vec::new();
@@ -582,30 +533,19 @@ fn soft_split_in_tall_block(
         if y < end && (unprotected_row || allow_tight) {
             let block = start + (y - start) / proof_height * proof_height;
             if proof_block != Some(block) {
-                let rows = block.saturating_sub(proof_height / 2).max(1)
-                    ..(block + proof_height + proof_height / 2).min(b);
+                let rows =
+                    block.saturating_sub(proof_height / 2).max(1)..(block + proof_height + proof_height / 2).min(b);
                 stationary_vertical_rules(pixels, width, rows, &mut rule_mask, remaining_pixels)?;
                 has_rules = rule_mask.contains(&VerticalEdge::Rule);
                 proof_block = Some(block);
             }
-            *remaining_pixels = remaining_pixels
-                .checked_sub(width)
-                .ok_or("resource_limit: soft boundary pixel budget exceeded")?;
+            *remaining_pixels =
+                remaining_pixels.checked_sub(width).ok_or("resource_limit: soft boundary pixel budget exceeded")?;
             let i = y * width;
-            quiet = quiet_interior_row(
-                &pixels[i..i + width],
-                &pixels[i - width..i - width + width],
-                &rule_mask,
-            );
+            quiet = quiet_interior_row(&pixels[i..i + width], &pixels[i - width..i - width + width], &rule_mask);
         }
         if allow_tight {
-            if let Some((_, dy)) = quiet.filter(|&(dx, dy)| {
-                if has_rules {
-                    dx <= 4 && dy <= 4
-                } else {
-                    dx == 0
-                }
-            }) {
+            if let Some((_, dy)) = quiet.filter(|&(dx, dy)| if has_rules { dx <= 4 && dy <= 4 } else { dx == 0 }) {
                 let (top, stable) = pixel_band.get_or_insert((y, true));
                 if !has_rules {
                     *stable &= dy == 0;
@@ -668,10 +608,7 @@ fn soft_split_in_tall_block(
 fn path_to(states: &[Option<State>], candidates: &[Candidate], mut index: usize) -> Vec<usize> {
     let mut result = vec![candidates[index].y];
     while index != 0 {
-        index = states[index]
-            .as_ref()
-            .expect("reachable predecessor")
-            .previous;
+        index = states[index].as_ref().expect("reachable predecessor").previous;
         result.push(candidates[index].y);
     }
     result.reverse();
@@ -683,37 +620,21 @@ fn page_cost(length: usize, target: usize, upper: usize, penalty: u64) -> Result
     let delta = length.abs_diff(target) as u128;
     let target = target as u128;
     let comfortable = (target * 7 / 10).max(1)..=(target * 7 / 5).min(upper as u128);
-    let (weight, surcharge) = if comfortable.contains(&(length as u128)) {
-        (6_000, 0)
-    } else {
-        (12_000, 1_200)
-    };
-    let numerator = (delta * delta)
-        .checked_mul(weight)
-        .ok_or("page cost overflow")?;
+    let (weight, surcharge) = if comfortable.contains(&(length as u128)) { (6_000, 0) } else { (12_000, 1_200) };
+    let numerator = (delta * delta).checked_mul(weight).ok_or("page cost overflow")?;
     Ok(numerator / (target * target) + surcharge + penalty as u128 + 200)
 }
 
 /// 原生禁区可能覆盖完全被遮住的对象。仅在原像素逐点同色的首尾去掉其前景证据，禁切边界仍保留。
-fn visible_protected_ranges(
-    rgb: &[u8],
-    width: usize,
-    mut ranges: Vec<[usize; 2]>,
-) -> Vec<[usize; 2]> {
+fn visible_protected_ranges(rgb: &[u8], width: usize, mut ranges: Vec<[usize; 2]>) -> Vec<[usize; 2]> {
     if ranges.is_empty() {
         return ranges;
     }
     let pixels = rgb.as_chunks::<3>().0;
     let rows = pixels.chunks_exact(width);
     let height = rows.len();
-    let leading = rows
-        .clone()
-        .take_while(|row| row.iter().all(|p| p == &pixels[0]))
-        .count();
-    let trailing = rows
-        .rev()
-        .take_while(|row| row.iter().all(|p| p == pixels.last().unwrap()))
-        .count();
+    let leading = rows.clone().take_while(|row| row.iter().all(|p| p == &pixels[0])).count();
+    let trailing = rows.rev().take_while(|row| row.iter().all(|p| p == pixels.last().unwrap())).count();
     ranges.retain_mut(|span| {
         span[0] = span[0].max(leading);
         span[1] = span[1].min(height - trailing);
@@ -740,14 +661,7 @@ fn solve(
 ) -> Result<Option<Vec<usize>>, String> {
     let lower = (target * 3 / 5).max(1).min(upper);
     let mut states: Vec<Option<State>> = vec![None; candidates.len()];
-    states[0] = Some(State {
-        empty: 0,
-        tall: 0,
-        short: 0,
-        cost: 0,
-        pages: 0,
-        previous: 0,
-    });
+    states[0] = Some(State { empty: 0, tall: 0, short: 0, cost: 0, pages: 0, previous: 0 });
     let wide_gaps: Vec<_> = candidates
         .windows(2)
         .enumerate()
@@ -762,8 +676,7 @@ fn solve(
             if let Some(&gap) = wide_gaps[..crossed].last() {
                 if y - candidates[gap + 1].y < lower {
                     // 两端吸收距离严格小于 lower，因此前驱范围不可能再跨过另一处宽间隙。
-                    let start = candidates[..gap]
-                        .partition_point(|item| candidates[gap].y - item.y >= lower);
+                    let start = candidates[..gap].partition_point(|item| candidates[gap].y - item.y >= lower);
                     tall_predecessors = start..gap + 1;
                 }
             }
@@ -781,8 +694,7 @@ fn solve(
                 continue;
             };
             let next = State {
-                empty: before.empty
-                    + usize::from(slice_is_empty(content_spans, candidates[previous].y, y)),
+                empty: before.empty + usize::from(slice_is_empty(content_spans, candidates[previous].y, y)),
                 tall: before.tall + usize::from(length > upper),
                 short: before.short + usize::from(length < lower),
                 cost: before
@@ -799,8 +711,7 @@ fn solve(
                     let b = (old.empty, old.tall, old.short, old.cost, old.pages);
                     a < b
                         || (a == b
-                            && path_to(&states, candidates, previous)
-                                < path_to(&states, candidates, old.previous))
+                            && path_to(&states, candidates, previous) < path_to(&states, candidates, old.previous))
                 }
             };
             if better {
@@ -808,10 +719,7 @@ fn solve(
             }
         }
     }
-    Ok(states
-        .last()
-        .and_then(|value| value.as_ref())
-        .map(|_| path_to(&states, candidates, candidates.len() - 1)))
+    Ok(states.last().and_then(|value| value.as_ref()).map(|_| path_to(&states, candidates, candidates.len() - 1)))
 }
 
 /// 从规范 RGB 一次完成分析、候选复核和确定性规划，仅返回小型几何与诊断摘要。
@@ -911,10 +819,8 @@ pub fn plan_rgb_with_guards(
         }
     }
     let merged = merge_ranges([protected_ranges, primary_guards].concat());
-    let expected = width
-        .checked_mul(height)
-        .and_then(|value| value.checked_mul(3))
-        .ok_or("source dimensions overflow")?;
+    let expected =
+        width.checked_mul(height).and_then(|value| value.checked_mul(3)).ok_or("source dimensions overflow")?;
     if width == 0
         || height == 0
         || rgb.len() != expected
@@ -941,9 +847,7 @@ pub fn plan_rgb_with_guards(
     let lower = (target * 3 / 5).max(1).min(upper);
     let (analysis, aw, ah, divisor) = analysis_image(rgb, width, height, max_analysis_pixels)?;
     let mut scanner = RunComponents::new(aw, max_analysis_pixels.max(1), 250_000)?;
-    visit_foreground_rows(&analysis, aw, ah, (aw / 32).clamp(4, 24), 8, |_, row| {
-        scanner.push(row)
-    })?;
+    visit_foreground_rows(&analysis, aw, ah, (aw / 32).clamp(4, 24), 8, |_, row| scanner.push(row))?;
     let components = scanner.finish();
     let count = components.len();
     let mut ordered: Vec<&Component> = components.iter().collect();
@@ -961,29 +865,14 @@ pub fn plan_rgb_with_guards(
             ]
         })
         .collect();
-    let decorations: Vec<Component> = components
-        .iter()
-        .filter(|item| decoration(item, aw, ah))
-        .cloned()
-        .collect();
+    let decorations: Vec<Component> = components.iter().filter(|item| decoration(item, aw, ah)).cloned().collect();
     let backgrounds = super::pictures::backgrounds(&analysis, aw, ah);
-    let pictures = super::pictures::picture_regions(
-        &analysis,
-        aw,
-        ah,
-        &components,
-        max_analysis_pixels.max(1),
-        &backgrounds,
-    )?;
+    let pictures =
+        super::pictures::picture_regions(&analysis, aw, ah, &components, max_analysis_pixels.max(1), &backgrounds)?;
     let picture_regions = pictures
         .iter()
         .map(|item| {
-            [
-                item.x0 * divisor,
-                item.y0 * divisor,
-                (item.x1 * divisor).min(width),
-                (item.y1 * divisor).min(height),
-            ]
+            [item.x0 * divisor, item.y0 * divisor, (item.x1 * divisor).min(width), (item.y1 * divisor).min(height)]
         })
         .collect();
     let canvas_color = backgrounds[0];
@@ -991,12 +880,7 @@ pub fn plan_rgb_with_guards(
     let bands = free_bands(&components, &pictures, aw, ah, |y| {
         // 缩略图完全同色只是快速筛选；原图也必须逐像素完全等于主背景，保留浅色细线。
         let analysis_row = &analysis[y * aw * 3..(y + 1) * aw * 3];
-        if !analysis_row
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == canvas_color)
-        {
+        if !analysis_row.as_chunks::<3>().0.iter().all(|pixel| *pixel == canvas_color) {
             return false;
         }
         if !between_painted_panels(&analysis, aw, ah, y, (aw / 32).clamp(4, 24), &canvas_color) {
@@ -1004,11 +888,8 @@ pub fn plan_rgb_with_guards(
         }
         let first = y * divisor;
         let last = (first + divisor).min(height);
-        let exact = rgb[first * width * 3..last * width * 3]
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == canvas_color);
+        let exact =
+            rgb[first * width * 3..last * width * 3].as_chunks::<3>().0.iter().all(|pixel| *pixel == canvas_color);
         if !exact {
             // 原图已否决的面板间隙不能在后续安静带扫描中再次放行。
             rejected_panel_rows.push([first, last]);
@@ -1027,27 +908,16 @@ pub fn plan_rgb_with_guards(
     .map(|[start, end]| [start * divisor, (end * divisor).min(height)])
     .collect();
     let mut candidates = if count == 0 {
-        vec![
-            Candidate { y: 0, penalty: 0 },
-            Candidate {
-                y: height,
-                penalty: 0,
-            },
-        ]
+        vec![Candidate { y: 0, penalty: 0 }, Candidate { y: height, penalty: 0 }]
     } else {
         candidates_from_bands(&bands, divisor, width, height, target, max_candidates)?
     };
     let before = candidates.len();
     candidates.retain(|item| {
-        item.y == 0
-            || item.y == height
-            || original_boundary_is_clear(rgb, width, height, item.y, divisor, &decorations)
+        item.y == 0 || item.y == height || original_boundary_is_clear(rgb, width, height, item.y, divisor, &decorations)
     });
     let mut rejected = before - candidates.len();
-    let content: Vec<_> = components
-        .iter()
-        .filter(|item| !decoration(item, aw, ah))
-        .collect();
+    let content: Vec<_> = components.iter().filter(|item| !decoration(item, aw, ah)).collect();
     let mut table_boundaries = super::tables::table_boundaries(
         &analysis,
         aw,
@@ -1068,9 +938,7 @@ pub fn plan_rgb_with_guards(
             return true;
         }
         let index = merged.partition_point(|span| span[1] <= item.y);
-        !merged
-            .get(index)
-            .is_some_and(|span| span[0] < item.y && item.y < span[1])
+        !merged.get(index).is_some_and(|span| span[0] < item.y && item.y < span[1])
     });
     rejected += before_protection - candidates.len();
     if candidates.len() > max_candidates {
@@ -1081,13 +949,8 @@ pub fn plan_rgb_with_guards(
         // 各间隙不相交；累计原图访问量受分析预算约束，候选数仍共用同一上限。
         let mut common = rejected_panel_rows;
         // 已确认的插图整体保护，平坦天空等低纹理区域也属于插图。
-        common.extend(
-            pictures
-                .iter()
-                .map(|item| [item.y0 * divisor, (item.y1 * divisor).min(height)]),
-        );
-        let tight_protected =
-            merge_ranges([common.as_slice(), protected_ranges, tight_guards].concat());
+        common.extend(pictures.iter().map(|item| [item.y0 * divisor, (item.y1 * divisor).min(height)]));
+        let tight_protected = merge_ranges([common.as_slice(), protected_ranges, tight_guards].concat());
         common.extend_from_slice(&merged);
         let protected = merge_ranges(common);
         let threshold = upper.max((2 * target).min(upper_cap));
@@ -1131,18 +994,11 @@ pub fn plan_rgb_with_guards(
             }
         }
     }
-    candidates.extend(
-        soft_candidates
-            .keys()
-            .map(|&y| Candidate { y, penalty: 1_500 }),
-    );
+    candidates.extend(soft_candidates.keys().map(|&y| Candidate { y, penalty: 1_500 }));
     candidates.sort_unstable_by_key(|candidate| candidate.y);
     for candidate in &mut candidates {
         let index = heading_relations.partition_point(|span| span[1] <= candidate.y);
-        if heading_relations
-            .get(index)
-            .is_some_and(|span| span[0] < candidate.y && candidate.y < span[1])
-        {
+        if heading_relations.get(index).is_some_and(|span| span[0] < candidate.y && candidate.y < span[1]) {
             // 只增加有限的关系费用；像素安全性和短页/超高页优先级仍由原规则决定。
             candidate.penalty += 800;
         }
@@ -1158,20 +1014,9 @@ pub fn plan_rgb_with_guards(
     let cuts = if count == 0 {
         vec![0, height]
     } else {
-        let normal = solve(
-            &candidates,
-            &content_spans,
-            target,
-            upper,
-            false,
-            &mut edges,
-            max_search_edges,
-        )?;
-        let empty_pages = |cuts: &[usize]| {
-            cuts.windows(2)
-                .filter(|pair| slice_is_empty(&content_spans, pair[0], pair[1]))
-                .count()
-        };
+        let normal = solve(&candidates, &content_spans, target, upper, false, &mut edges, max_search_edges)?;
+        let empty_pages =
+            |cuts: &[usize]| cuts.windows(2).filter(|pair| slice_is_empty(&content_spans, pair[0], pair[1])).count();
         match normal {
             Some(cuts) if empty_pages(&cuts) == 0 => cuts,
             normal => {
@@ -1186,16 +1031,8 @@ pub fn plan_rgb_with_guards(
                     })
                     .cloned()
                     .collect();
-                let cuts = solve(
-                    &relaxed,
-                    &content_spans,
-                    target,
-                    upper,
-                    true,
-                    &mut edges,
-                    max_search_edges,
-                )?
-                .ok_or("safe candidate graph is disconnected")?;
+                let cuts = solve(&relaxed, &content_spans, target, upper, true, &mut edges, max_search_edges)?
+                    .ok_or("safe candidate graph is disconnected")?;
                 match normal {
                     Some(original) if empty_pages(&cuts) >= empty_pages(&original) => original,
                     _ => cuts,
@@ -1206,24 +1043,12 @@ pub fn plan_rgb_with_guards(
     if cuts.len() - 1 > max_pages {
         return Err("resource_limit: output page budget exceeded".into());
     }
-    let tall_regions = cuts
-        .windows(2)
-        .filter(|pair| pair[1] - pair[0] > upper)
-        .map(|pair| [pair[0], pair[1]])
-        .collect();
-    let short_regions = cuts
-        .windows(2)
-        .filter(|pair| pair[1] - pair[0] < lower)
-        .map(|pair| [pair[0], pair[1]])
-        .collect();
-    let table_boundaries = table_boundaries
-        .into_iter()
-        .filter(|span| cuts.binary_search(&span[0]).is_ok())
-        .collect();
-    let soft_boundaries = cuts
-        .iter()
-        .filter_map(|y| soft_candidates.get(y).copied())
-        .collect();
+    let tall_regions =
+        cuts.windows(2).filter(|pair| pair[1] - pair[0] > upper).map(|pair| [pair[0], pair[1]]).collect();
+    let short_regions =
+        cuts.windows(2).filter(|pair| pair[1] - pair[0] < lower).map(|pair| [pair[0], pair[1]]).collect();
+    let table_boundaries = table_boundaries.into_iter().filter(|span| cuts.binary_search(&span[0]).is_ok()).collect();
+    let soft_boundaries = cuts.iter().filter_map(|y| soft_candidates.get(y).copied()).collect();
     Ok(PartitionPlan {
         soft_boundaries,
         cuts,
@@ -1252,11 +1077,7 @@ mod tests {
         for (top, bottom) in [(90, 358), (364, 632)] {
             for y in top..bottom {
                 for x in 40..200 {
-                    let value = if (x + y * 2) % 37 < 9 {
-                        [background; 3]
-                    } else {
-                        [24, 110, 180]
-                    };
+                    let value = if (x + y * 2) % 37 < 9 { [background; 3] } else { [24, 110, 180] };
                     rgb[(y * 240 + x) * 3..(y * 240 + x) * 3 + 3].copy_from_slice(&value);
                 }
             }
@@ -1299,16 +1120,10 @@ mod tests {
             } else {
                 [[0, 900], [1100, 1400]]
             };
-            let plan = plan_rgb_protected(
-                &rgb, width, height, 1.4, 4_000_000, 20_000, 2_000_000, 100, &ranges, None,
-            )
-            .unwrap();
+            let plan =
+                plan_rgb_protected(&rgb, width, height, 1.4, 4_000_000, 20_000, 2_000_000, 100, &ranges, None).unwrap();
             assert!(plan.cuts.len() >= 3);
-            let margin_page = if reverse {
-                height - plan.cuts[plan.cuts.len() - 2]
-            } else {
-                plan.cuts[1]
-            };
+            let margin_page = if reverse { height - plan.cuts[plan.cuts.len() - 2] } else { plan.cuts[1] };
             assert!(margin_page >= 1400, "{:?}", plan.cuts);
         }
     }
@@ -1337,13 +1152,7 @@ mod tests {
     #[test]
     /// 检查零尺寸、乘积溢出及长度不符时，降采样入口在读取像素前返回错误。
     fn analysis_validates_source_geometry() {
-        for (w, h, bytes) in [
-            (0, 2, 0),
-            (2, 0, 0),
-            (usize::MAX, 2, 0),
-            (2, 2, 11),
-            (2, 2, 13),
-        ] {
+        for (w, h, bytes) in [(0, 2, 0), (2, 0, 0), (usize::MAX, 2, 0), (2, 2, 11), (2, 2, 13)] {
             assert!(analysis_image(&vec![0; bytes], w, h, 100).is_err());
         }
     }
@@ -1351,14 +1160,10 @@ mod tests {
     #[test]
     /// 密集均衡网格必须在插入超额点时退出；重合的端点与网格点只计一次。
     fn grid_enforces_unique_candidate_budget() {
-        assert!(candidates_from_bands(&[[0, 128]], 1, 64, 128, 8, 8)
-            .unwrap_err()
-            .contains("candidate budget"));
+        assert!(candidates_from_bands(&[[0, 128]], 1, 64, 128, 8, 8).unwrap_err().contains("candidate budget"));
         // 三个固定位置刚好用完额度；首个新网格点立即拒绝，不能继续走到坐标上界。
         let h = usize::MAX;
-        assert!(candidates_from_bands(&[[h - 20, h]], 1, 64, h, 32, 5)
-            .unwrap_err()
-            .contains("candidate budget"));
+        assert!(candidates_from_bands(&[[h - 20, h]], 1, 64, h, 32, 5).unwrap_err().contains("candidate budget"));
         let points = candidates_from_bands(&[[0, 128]], 1, 64, 128, 8, 129).unwrap();
         assert_eq!(points.len(), 129);
     }
@@ -1382,18 +1187,7 @@ mod tests {
                 }
             }
             let mut soft = BTreeMap::new();
-            soft_split_in_tall_block(
-                &rgb,
-                width,
-                0,
-                height,
-                220,
-                (&[], &[]),
-                &mut 1_000_000,
-                200,
-                &mut soft,
-            )
-            .unwrap();
+            soft_split_in_tall_block(&rgb, width, 0, height, 220, (&[], &[]), &mut 1_000_000, 200, &mut soft).unwrap();
             assert!(soft.keys().any(|&y| y < 492) && soft.keys().any(|&y| y >= 509));
             assert!(soft.values().all(|&[a, b]| b <= 492 || a >= 509));
         }
@@ -1405,17 +1199,10 @@ mod tests {
         for dark in [false, true] {
             let rgb = separated_color_panels(dark, false);
             let plan = plan_rgb(&rgb, 240, 720, 2f64.sqrt(), 200_000, 2000, 100_000, 100).unwrap();
-            assert!(
-                plan.cuts.iter().any(|&y| (358..=364).contains(&y)),
-                "dark={dark}, cuts={:?}",
-                plan.cuts
-            );
+            assert!(plan.cuts.iter().any(|&y| (358..=364).contains(&y)), "dark={dark}, cuts={:?}", plan.cuts);
             assert!(plan.tall_regions.is_empty());
             assert!(plan.short_regions.is_empty());
-            assert!(plan
-                .cuts
-                .windows(2)
-                .all(|p| (271..=408).contains(&(p[1] - p[0]))));
+            assert!(plan.cuts.windows(2).all(|p| (271..=408).contains(&(p[1] - p[0]))));
         }
     }
 
@@ -1438,8 +1225,7 @@ mod tests {
             for y in 0..2880 {
                 for x in 0..960 {
                     let original = ((y / 4) * 240 + x / 4) * 3;
-                    rgb[(y * 960 + x) * 3..(y * 960 + x) * 3 + 3]
-                        .copy_from_slice(&small[original..original + 3]);
+                    rgb[(y * 960 + x) * 3..(y * 960 + x) * 3 + 3].copy_from_slice(&small[original..original + 3]);
                 }
             }
             for y in (1400..1488).step_by(2) {
@@ -1448,11 +1234,8 @@ mod tests {
             let (analysis, aw, _, divisor) = analysis_image(&rgb, 960, 2880, 8_000_000).unwrap();
             assert_eq!(divisor, 2);
             let expected = if dark { 0 } else { 255 };
-            assert!(analysis[720 * aw * 3..721 * aw * 3]
-                .iter()
-                .all(|&v| v == expected));
-            let plan =
-                plan_rgb(&rgb, 960, 2880, 2f64.sqrt(), 8_000_000, 2000, 100_000, 100).unwrap();
+            assert!(analysis[720 * aw * 3..721 * aw * 3].iter().all(|&v| v == expected));
+            let plan = plan_rgb(&rgb, 960, 2880, 2f64.sqrt(), 8_000_000, 2000, 100_000, 100).unwrap();
             assert!(plan.cuts.iter().all(|&y| !(1400..1488).contains(&y)));
         }
     }
@@ -1460,13 +1243,7 @@ mod tests {
     #[test]
     /// 已确认图片内部即使存在完全背景色的横带，也不能被候选精化越权释放。
     fn uniform_canvas_rows_do_not_override_picture_protection() {
-        let picture = Component {
-            x0: 20,
-            y0: 90,
-            x1: 220,
-            y1: 632,
-            pixels: 100_000,
-        };
+        let picture = Component { x0: 20, y0: 90, x1: 220, y1: 632, pixels: 100_000 };
         let bands = free_bands(&[], &[picture], 240, 720, |_| true);
         assert_eq!(bands, vec![[0, 90], [632, 720]]);
     }
@@ -1543,10 +1320,7 @@ mod tests {
         let mut mask = vec![VerticalEdge::Content; width];
         stationary_vertical_rules(&pixels, width, 20..130, &mut mask, &mut 100_000).unwrap();
         let interior = |y| &pixels[y * width..(y + 1) * width];
-        assert_eq!(
-            quiet_interior_row(interior(70), interior(69), &mask),
-            Some((0, 0))
-        );
+        assert_eq!(quiet_interior_row(interior(70), interior(69), &mask), Some((0, 0)));
         assert_eq!(quiet_interior_row(interior(73), interior(72), &mask), None);
     }
 
@@ -1556,11 +1330,7 @@ mod tests {
         let (w, h) = (400, 1600);
         let mut pixels = vec![[255; 3]; w * h];
         for y in 100..1500 {
-            let span = if (120..1480).contains(&y) {
-                199..201
-            } else {
-                185..215
-            };
+            let span = if (120..1480).contains(&y) { 199..201 } else { 185..215 };
             pixels[y * w + span.start..y * w + span.end].fill([0; 3]);
         }
         let plan = plan_rgb(pixels.as_flattened(), w, h, 1.4, w * h, 2000, 100_000, 100).unwrap();
@@ -1591,11 +1361,7 @@ mod tests {
             pixels[y * w + 120..y * w + 280].fill([40, 120, 180]);
         }
         let plan = plan_rgb(pixels.as_flattened(), w, h, 1.4, w * h, 2000, 100_000, 100).unwrap();
-        assert!(
-            plan.cuts.iter().all(|&y| y <= 200 || y >= 1800),
-            "{:?}",
-            plan.cuts
-        );
+        assert!(plan.cuts.iter().all(|&y| y <= 200 || y >= 1800), "{:?}", plan.cuts);
     }
 
     #[test]
@@ -1611,9 +1377,7 @@ mod tests {
         }
         let plan = plan_rgb(pixels.as_flattened(), w, h, 1.4, w * h, 2000, 100_000, 100).unwrap();
         assert!(plan.cuts.len() > 2);
-        assert!(plan.cuts[1..plan.cuts.len() - 1]
-            .iter()
-            .all(|&y| y % 40 > 12));
+        assert!(plan.cuts[1..plan.cuts.len() - 1].iter().all(|&y| y % 40 > 12));
     }
 
     #[test]
@@ -1631,18 +1395,7 @@ mod tests {
                 }
             }
             let mut soft = BTreeMap::new();
-            soft_split_in_tall_block(
-                &rgb,
-                w,
-                0,
-                h,
-                220,
-                (&[], &[]),
-                &mut 1_000_000,
-                500,
-                &mut soft,
-            )
-            .unwrap();
+            soft_split_in_tall_block(&rgb, w, 0, h, 220, (&[], &[]), &mut 1_000_000, 500, &mut soft).unwrap();
             if xs.len() > 4 {
                 assert!(soft.is_empty());
             } else {
@@ -1669,13 +1422,9 @@ mod tests {
                 protected.push([y.saturating_sub(1), y + 18]);
             }
         }
-        let plan = plan_rgb_protected(&rgb, w, h, 1.4, w * h, 1000, 100_000, 100, &protected, None)
-            .unwrap();
+        let plan = plan_rgb_protected(&rgb, w, h, 1.4, w * h, 1000, 100_000, 100, &protected, None).unwrap();
         assert_eq!(plan.cuts.len(), 4, "{:?}", plan.cuts);
-        assert!(plan
-            .cuts
-            .windows(2)
-            .all(|p| (p[1] - p[0]).abs_diff(560) <= 20));
+        assert!(plan.cuts.windows(2).all(|p| (p[1] - p[0]).abs_diff(560) <= 20));
         for (&cut, &[top, end]) in plan.cuts[1..3].iter().zip(&plan.soft_boundaries) {
             assert_eq!((top % 20, end - top), (17, 3));
             assert!(top < cut && cut < end);
@@ -1685,36 +1434,15 @@ mod tests {
 
         // 一旦已有主切点，其两侧的高块不能再放宽静带高度。
         let mut soft = BTreeMap::new();
-        soft_split_in_tall_block(
-            &rgb,
-            w,
-            0,
-            h / 2,
-            220,
-            (&protected, &protected),
-            &mut 1_000_000,
-            500,
-            &mut soft,
-        )
-        .unwrap();
+        soft_split_in_tall_block(&rgb, w, 0, h / 2, 220, (&protected, &protected), &mut 1_000_000, 500, &mut soft)
+            .unwrap();
         assert!(soft.is_empty());
 
         // 即使窄静带先出现，只要在整页发现一个宽静带，也应丢弃所有窄带候选。
         for y in 800..840 {
             rgb[(y * w + 150) * 3..(y * w + 190) * 3].fill(255);
         }
-        soft_split_in_tall_block(
-            &rgb,
-            w,
-            0,
-            h,
-            220,
-            (&[], &[]),
-            &mut 1_000_000,
-            500,
-            &mut soft,
-        )
-        .unwrap();
+        soft_split_in_tall_block(&rgb, w, 0, h, 220, (&[], &[]), &mut 1_000_000, 500, &mut soft).unwrap();
         assert_eq!(soft.len(), 1);
         assert!(soft.keys().all(|y| (800..840).contains(y)));
     }
@@ -1756,24 +1484,15 @@ mod tests {
         }
         let plan = plan_rgb(pixels.as_flattened(), w, h, 1.4, w * h, 1000, 100_000, 100).unwrap();
         assert_eq!(plan.cuts.len(), 4);
-        assert!(plan
-            .cuts
-            .windows(2)
-            .all(|p| (p[1] - p[0]).abs_diff(560) <= 20));
+        assert!(plan.cuts.windows(2).all(|p| (p[1] - p[0]).abs_diff(560) <= 20));
         assert!(plan.cuts[1..3].iter().all(|&y| y % 20 > text_height(y)));
     }
 
     #[test]
     /// 禁区端点可以共用，静带首尾不可切；多个安全子段中应选最长一段的中点。
     fn tight_cut_uses_only_strict_band_interior() {
-        assert_eq!(
-            tight_band_cut(110, 114, &[[100, 111], [112, 124]]),
-            Some(111)
-        );
-        assert_eq!(
-            tight_band_cut(110, 114, &[[100, 112], [112, 124]]),
-            Some(112)
-        );
+        assert_eq!(tight_band_cut(110, 114, &[[100, 111], [112, 124]]), Some(111));
+        assert_eq!(tight_band_cut(110, 114, &[[100, 112], [112, 124]]), Some(112));
         assert_eq!(tight_band_cut(110, 114, &[[110, 114]]), None);
         assert_eq!(tight_band_cut(10, 23, &[[12, 17]]), Some(19));
     }
@@ -1818,9 +1537,7 @@ mod tests {
                 }
             }
             let plan = plan_rgb(&rgb, w, h, 1.4, 300_000, 2000, 100_000, 100).unwrap();
-            assert!(plan
-                .picture_regions
-                .contains(&[50, top, 190, top + picture_h]));
+            assert!(plan.picture_regions.contains(&[50, top, 190, top + picture_h]));
             assert!(plan.cuts.iter().all(|&y| y <= top || y >= top + picture_h));
         }
     }
@@ -1848,33 +1565,13 @@ mod tests {
     fn soft_bands_respect_protected_intervals_and_pixel_budget() {
         let rgb = vec![255; 160 * 1000 * 3];
         let mut soft = BTreeMap::new();
-        soft_split_in_tall_block(
-            &rgb,
-            160,
-            0,
-            1000,
-            220,
-            (&[[230, 710]], &[[230, 710]]),
-            &mut 200_000,
-            100,
-            &mut soft,
-        )
-        .unwrap();
+        soft_split_in_tall_block(&rgb, 160, 0, 1000, 220, (&[[230, 710]], &[[230, 710]]), &mut 200_000, 100, &mut soft)
+            .unwrap();
         assert!(!soft.is_empty());
         assert!(soft.values().all(|p| p[1] <= 230 || p[0] >= 710));
-        assert!(soft_split_in_tall_block(
-            &rgb,
-            160,
-            0,
-            1000,
-            220,
-            (&[], &[]),
-            &mut 5,
-            100,
-            &mut soft
-        )
-        .unwrap_err()
-        .contains("resource_limit"));
+        assert!(soft_split_in_tall_block(&rgb, 160, 0, 1000, 220, (&[], &[]), &mut 5, 100, &mut soft)
+            .unwrap_err()
+            .contains("resource_limit"));
     }
 
     #[test]
@@ -1883,16 +1580,7 @@ mod tests {
         let points = candidates(&[0, 80, 100, 160, 200, 240]);
         let mut edges = 0;
         assert_eq!(
-            solve(
-                &points,
-                &[[0, usize::MAX]],
-                100,
-                150,
-                false,
-                &mut edges,
-                1000
-            )
-            .unwrap(),
+            solve(&points, &[[0, usize::MAX]], 100, 150, false, &mut edges, 1000).unwrap(),
             Some(vec![0, 80, 160, 240])
         );
     }
@@ -1900,31 +1588,10 @@ mod tests {
     #[test]
     /// 原 issue 的贴边扫描阴影允许一列取整差，内部内容框和高密度图像仍受保护。
     fn distinguishes_near_edge_scan_frame_from_content() {
-        let frame = Component {
-            x0: 2,
-            y0: 2,
-            x1: 396,
-            y1: 11809,
-            pixels: 125516,
-        };
+        let frame = Component { x0: 2, y0: 2, x1: 396, y1: 11809, pixels: 125516 };
         assert!(decoration(&frame, 399, 11811));
-        assert!(!decoration(
-            &Component {
-                x0: 30,
-                x1: 370,
-                ..frame.clone()
-            },
-            399,
-            11811
-        ));
-        assert!(!decoration(
-            &Component {
-                pixels: 500000,
-                ..frame
-            },
-            399,
-            11811
-        ));
+        assert!(!decoration(&Component { x0: 30, x1: 370, ..frame.clone() }, 399, 11811));
+        assert!(!decoration(&Component { pixels: 500000, ..frame }, 399, 11811));
     }
 
     #[test]
@@ -1932,28 +1599,9 @@ mod tests {
     fn keeps_tall_object_without_discarding_other_partitions() {
         let points = candidates(&[0, 100, 200, 550, 650, 750]);
         let mut edges = 0;
-        assert!(solve(
-            &points,
-            &[[0, usize::MAX]],
-            100,
-            150,
-            false,
-            &mut edges,
-            1000
-        )
-        .unwrap()
-        .is_none());
+        assert!(solve(&points, &[[0, usize::MAX]], 100, 150, false, &mut edges, 1000).unwrap().is_none());
         assert_eq!(
-            solve(
-                &points,
-                &[[0, usize::MAX]],
-                100,
-                150,
-                true,
-                &mut edges,
-                1000
-            )
-            .unwrap(),
+            solve(&points, &[[0, usize::MAX]], 100, 150, true, &mut edges, 1000).unwrap(),
             Some(vec![0, 100, 200, 550, 650, 750])
         );
     }
@@ -1961,26 +1609,16 @@ mod tests {
     #[test]
     /// 预算耗尽明确失败，不将尚未搜索的图误报成没有安全解。
     fn fails_at_search_budget() {
-        assert!(solve(
-            &candidates(&[0, 50, 100]),
-            &[[0, 100]],
-            100,
-            150,
-            false,
-            &mut 0,
-            1
-        )
-        .unwrap_err()
-        .contains("resource_limit"));
+        assert!(solve(&candidates(&[0, 50, 100]), &[[0, 100]], 100, 150, false, &mut 0, 1)
+            .unwrap_err()
+            .contains("resource_limit"));
     }
 
     #[test]
     /// 超高对象旁的多个相近安全点只能择一，不应输出十来像素高的碎片页。
     fn coalesces_short_neighbors_of_tall_regions() {
         let points = candidates(&[0, 652, 663, 674, 6694, 7567]);
-        let path = solve(&points, &[[0, usize::MAX]], 1414, 2121, true, &mut 0, 1000)
-            .unwrap()
-            .unwrap();
+        let path = solve(&points, &[[0, usize::MAX]], 1414, 2121, true, &mut 0, 1000).unwrap().unwrap();
         assert_eq!(path, vec![0, 6694, 7567]);
     }
 
@@ -2015,10 +1653,7 @@ mod tests {
                     }
                 }
                 path.push(160);
-                if path
-                    .windows(2)
-                    .any(|pair| !(48..=120).contains(&(pair[1] - pair[0])))
-                {
+                if path.windows(2).any(|pair| !(48..=120).contains(&(pair[1] - pair[0]))) {
                     continue;
                 }
                 let cost = path

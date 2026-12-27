@@ -21,6 +21,9 @@ pub struct CachedProperty {
     pub name: Cell<Option<Sym>>,
 }
 
+/// An attribute of a class that is computed when it is read.
+pub struct ClassProperty(pub fn(&Rc<Class>) -> R);
+
 /// An element of a named tuple.
 pub struct Element(pub usize);
 
@@ -72,6 +75,7 @@ impl Native for Wrapped {
 }
 
 simple_native!(Element, cls(T::Property));
+simple_native!(ClassProperty, cls(T::Property));
 
 impl Native for Property {
     fn class(&self) -> Rc<Class> {
@@ -235,6 +239,9 @@ pub fn bind(found: &Val, this: Option<&Val>, class: &Rc<Class>) -> R {
         } else {
             w.function.clone()
         });
+    }
+    if let Some(p) = found.as_native::<ClassProperty>() {
+        return (p.0)(class);
     }
     let Some(this) = this else { return Ok(found.clone()) };
     if let Some(e) = found.as_native::<Element>() {

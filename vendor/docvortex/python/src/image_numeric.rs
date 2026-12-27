@@ -10,9 +10,8 @@ pub fn image_components<'py>(
     height: usize,
 ) -> PyResult<(Bound<'py, PyBytes>, Vec<[i32; 5]>)> {
     let input = data.as_bytes();
-    let (labels, stats) = py
-        .detach(|| docvortex_core::image_numeric::components(input, width, height))
-        .map_err(PyValueError::new_err)?;
+    let (labels, stats) =
+        py.detach(|| docvortex_core::image_numeric::components(input, width, height)).map_err(PyValueError::new_err)?;
     Ok((PyBytes::new(py, &labels), stats))
 }
 
@@ -26,8 +25,7 @@ pub fn image_contours(
     external: bool,
 ) -> PyResult<Vec<Vec<[i32; 2]>>> {
     let input = data.as_bytes();
-    py.detach(|| docvortex_core::image_numeric::contours(input, width, height, external))
-        .map_err(PyValueError::new_err)
+    py.detach(|| docvortex_core::image_numeric::contours(input, width, height, external)).map_err(PyValueError::new_err)
 }
 
 /// 系数由公共参考规则生成，热卷积在释放 GIL 的 Rust 核心执行。
@@ -48,16 +46,15 @@ pub fn image_resize<'py>(
     yindices: Vec<Vec<usize>>,
     yweights: Vec<Vec<f32>>,
 ) -> PyResult<Bound<'py, PyBytes>> {
-    if ![1, 2, 4].contains(&depth) || !(1..=4).contains(&channels) || target_w == 0 || target_h == 0
-    {
+    if ![1, 2, 4].contains(&depth) || !(1..=4).contains(&channels) || target_w == 0 || target_h == 0 {
         return Err(PyValueError::new_err("invalid resize shape or depth"));
     }
     let input = data.as_bytes();
     let output = py
         .detach(|| {
             docvortex_core::image_numeric::resize(
-                input, width, height, channels, depth, target_w, target_h, mode, &xindices,
-                &xweights, &yindices, &yweights,
+                input, width, height, channels, depth, target_w, target_h, mode, &xindices, &xweights, &yindices,
+                &yweights,
             )
         })
         .map_err(PyValueError::new_err)?;
@@ -89,8 +86,7 @@ pub fn image_warp<'py>(
     let output = py
         .detach(|| {
             docvortex_core::image_numeric::warp(
-                input, width, height, channels, depth, target_w, target_h, mode, replicate, value,
-                &inverse, affine,
+                input, width, height, channels, depth, target_w, target_h, mode, replicate, value, &inverse, affine,
             )
         })
         .map_err(PyValueError::new_err)?;
@@ -111,18 +107,13 @@ pub fn image_minimum_rectangle(py: Python<'_>, data: &Bound<'_, PyBytes>) -> PyR
             .0
             .iter()
             .map(|chunk| {
-                [
-                    f32::from_ne_bytes(chunk[..4].try_into().unwrap()),
-                    f32::from_ne_bytes(chunk[4..].try_into().unwrap()),
-                ]
+                [f32::from_ne_bytes(chunk[..4].try_into().unwrap()), f32::from_ne_bytes(chunk[4..].try_into().unwrap())]
             })
             .collect();
         if hull.iter().flatten().any(|v| !v.is_finite()) {
             return Err("non-finite hull coordinate");
         }
-        Ok(docvortex_core::image_numeric::minimum_rectangle(
-            &docvortex_core::image_numeric::convex_hull(&hull),
-        ))
+        Ok(docvortex_core::image_numeric::minimum_rectangle(&docvortex_core::image_numeric::convex_hull(&hull)))
     })
     .map_err(PyValueError::new_err)
 }
@@ -164,21 +155,9 @@ pub fn image_morphology_indices<'py>(
     }
     let output = py
         .detach(|| {
-            let ranks: Vec<u64> = bytes
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .map(|part| u64::from_ne_bytes(*part))
-                .collect();
-            docvortex_core::image_numeric::morphology_indices(
-                &ranks, width, height, kw, kh, dilate, nan_rank,
-            )
-            .map(|indices| {
-                indices
-                    .into_iter()
-                    .flat_map(u64::to_ne_bytes)
-                    .collect::<Vec<_>>()
-            })
+            let ranks: Vec<u64> = bytes.as_chunks::<8>().0.iter().map(|part| u64::from_ne_bytes(*part)).collect();
+            docvortex_core::image_numeric::morphology_indices(&ranks, width, height, kw, kh, dilate, nan_rank)
+                .map(|indices| indices.into_iter().flat_map(u64::to_ne_bytes).collect::<Vec<_>>())
         })
         .map_err(PyValueError::new_err)?;
     Ok(PyBytes::new(py, &output))
@@ -199,11 +178,7 @@ pub fn image_lines<'py>(
 ) -> PyResult<Bound<'py, PyBytes>> {
     let input = data.as_bytes();
     let output = py
-        .detach(|| {
-            docvortex_core::image_drawing::lines(
-                input, width, height, channels, &lines, value, thickness,
-            )
-        })
+        .detach(|| docvortex_core::image_drawing::lines(input, width, height, channels, &lines, value, thickness))
         .map_err(PyValueError::new_err)?;
     Ok(PyBytes::new(py, &output))
 }
@@ -225,11 +200,7 @@ pub fn image_polygons<'py>(
 
 /// 消元只处理有界的小型独立数值矩阵，奇异输入返回 None。
 #[pyfunction]
-pub fn image_solve(
-    py: Python<'_>,
-    matrix: Vec<Vec<f64>>,
-    rhs: Vec<f64>,
-) -> PyResult<Option<Vec<f64>>> {
+pub fn image_solve(py: Python<'_>, matrix: Vec<Vec<f64>>, rhs: Vec<f64>) -> PyResult<Option<Vec<f64>>> {
     let n = matrix.len();
     if n == 0
         || n > 16

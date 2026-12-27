@@ -7,8 +7,7 @@ const MAX_FONT_BYTES: usize = 64 * 1024 * 1024;
 
 pub(super) type ObjectFont = unsafe extern "system" fn(*mut c_void) -> *mut c_void;
 pub(super) type IsEmbedded = unsafe extern "system" fn(*mut c_void) -> c_int;
-pub(super) type FontData =
-    unsafe extern "system" fn(*mut c_void, *mut u8, usize, *mut usize) -> c_int;
+pub(super) type FontData = unsafe extern "system" fn(*mut c_void, *mut u8, usize, *mut usize) -> c_int;
 
 /// 缓存只在一次文本页读取期间存活，按真实句柄区分同名但不同字重的字体。
 pub(crate) struct FontWeights {
@@ -21,18 +20,8 @@ pub(crate) struct FontWeights {
 
 impl FontWeights {
     /// 复用已解码的同库函数字段，字体与对象缓存只属于本次读取。
-    pub(crate) fn new(
-        object_font: ObjectFont,
-        is_embedded: IsEmbedded,
-        font_data: FontData,
-    ) -> Self {
-        Self {
-            object_font,
-            is_embedded,
-            font_data,
-            fonts: HashMap::new(),
-            objects: HashMap::new(),
-        }
+    pub(crate) fn new(object_font: ObjectFont, is_embedded: IsEmbedded, font_data: FontData) -> Self {
+        Self { object_font, is_embedded, font_data, fonts: HashMap::new(), objects: HashMap::new() }
     }
 
     /// 保留正常字重及未知值；超过 OpenType 上限的估算必须由嵌入字库证实。
@@ -73,18 +62,14 @@ impl FontWeights {
             return None;
         }
         let mut size = 0;
-        if (self.font_data)(font, std::ptr::null_mut(), 0, &mut size) == 0
-            || !(12..=MAX_FONT_BYTES).contains(&size)
-        {
+        if (self.font_data)(font, std::ptr::null_mut(), 0, &mut size) == 0 || !(12..=MAX_FONT_BYTES).contains(&size) {
             return None;
         }
         let mut bytes = Vec::new();
         bytes.try_reserve_exact(size).ok()?;
         bytes.resize(size, 0);
         let mut written = 0;
-        if (self.font_data)(font, bytes.as_mut_ptr(), bytes.len(), &mut written) == 0
-            || written > bytes.len()
-        {
+        if (self.font_data)(font, bytes.as_mut_ptr(), bytes.len(), &mut written) == 0 || written > bytes.len() {
             return None;
         }
         sfnt_weight(&bytes[..written])

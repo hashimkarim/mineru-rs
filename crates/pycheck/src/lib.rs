@@ -4,6 +4,7 @@
 pub mod arrays;
 pub mod language;
 pub mod library;
+pub mod models;
 pub mod regex;
 pub mod values;
 
@@ -54,6 +55,7 @@ pub fn register() {
     py::os::register("checks.arrays", arrays::module);
     py::os::register("checks.language", language::module);
     py::os::register("checks.library", library::module);
+    py::os::register("checks.models", models::module);
     py::os::register("checks.regex", regex::module);
     py::os::register("checks.values", values::module);
 }

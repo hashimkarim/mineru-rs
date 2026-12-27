@@ -53,22 +53,14 @@ pub struct Outcome<T> {
 
 /// 返回完整结果或资源错误，并保留本次实际候选检查次数。
 fn outcome<T>(value: Option<T>, budget: Budget, exceeded: bool, checks: usize) -> Outcome<T> {
-    Outcome {
-        value,
-        budget_count: budget.count,
-        exceeded,
-        actual_checks: checks,
-    }
+    Outcome { value, budget_count: budget.count, exceeded, actual_checks: checks }
 }
 
 /// 限定受支持的有限有序线段，公开 Python 的其它输入仍由原路径解释。
 fn validate_lines(lines: &[AxisLine]) -> Result<(), String> {
     if lines.len() > 2_000
         || lines.iter().any(|line| {
-            !line.coordinate.is_finite()
-                || !line.start.is_finite()
-                || !line.end.is_finite()
-                || line.start > line.end
+            !line.coordinate.is_finite() || !line.start.is_finite() || !line.end.is_finite() || line.start > line.end
         })
     {
         return Err("invalid OFD axis snapshot".into());
@@ -94,32 +86,14 @@ impl AxisIndex {
             }
         }
         for indices in [&mut horizontal, &mut vertical] {
-            indices.sort_by(|&first, &second| {
-                lines[first]
-                    .coordinate
-                    .partial_cmp(&lines[second].coordinate)
-                    .unwrap()
-            });
+            indices.sort_by(|&first, &second| lines[first].coordinate.partial_cmp(&lines[second].coordinate).unwrap());
         }
-        Self {
-            horizontal,
-            vertical,
-        }
+        Self { horizontal, vertical }
     }
 
     /// 返回保守坐标区间，最终谓词继续使用原始浮点操作与容差。
-    fn range<'a>(
-        &'a self,
-        lines: &[AxisLine],
-        horizontal: bool,
-        low: f64,
-        high: f64,
-    ) -> &'a [usize] {
-        let indices = if horizontal {
-            &self.horizontal
-        } else {
-            &self.vertical
-        };
+    fn range<'a>(&'a self, lines: &[AxisLine], horizontal: bool, low: f64, high: f64) -> &'a [usize] {
+        let indices = if horizontal { &self.horizontal } else { &self.vertical };
         let low = low.next_down();
         let high = high.next_up();
         if low > high {
@@ -139,11 +113,7 @@ fn touches(first: AxisLine, second: AxisLine) -> bool {
         }
         first.end.min(second.end) + 0.8 >= first.start.max(second.start)
     } else {
-        let (horizontal, vertical) = if first.horizontal {
-            (first, second)
-        } else {
-            (second, first)
-        };
+        let (horizontal, vertical) = if first.horizontal { (first, second) } else { (second, first) };
         horizontal.start - 0.8 <= vertical.coordinate
             && vertical.coordinate <= horizontal.end + 0.8
             && vertical.start - 0.8 <= horizontal.coordinate
@@ -161,10 +131,7 @@ fn root(parents: &mut [usize], mut index: usize) -> usize {
 }
 
 /// 用方向/坐标索引寻找真实连接，原两两比较数量仍完整计入文档预算。
-pub fn components(
-    lines: &[AxisLine],
-    mut budget: Budget,
-) -> Result<Outcome<Vec<Vec<usize>>>, String> {
+pub fn components(lines: &[AxisLine], mut budget: Budget) -> Result<Outcome<Vec<Vec<usize>>>, String> {
     validate_lines(lines)?;
     let count = lines.len();
     if !budget.charge(count * count.saturating_sub(1) / 2) {
@@ -183,15 +150,9 @@ pub fn components(
             first.coordinate + coordinate_radius,
         );
         // 异向连接只从水平线查询垂直轨道，避免每对线重复进入实际谓词。
-        let cross = if first.horizontal {
-            index.range(lines, false, first.start - 0.8, first.end + 0.8)
-        } else {
-            &[]
-        };
-        for (&second_index, same_direction) in same
-            .iter()
-            .map(|value| (value, true))
-            .chain(cross.iter().map(|value| (value, false)))
+        let cross = if first.horizontal { index.range(lines, false, first.start - 0.8, first.end + 0.8) } else { &[] };
+        for (&second_index, same_direction) in
+            same.iter().map(|value| (value, true)).chain(cross.iter().map(|value| (value, false)))
         {
             if same_direction && second_index <= first_index {
                 continue;
@@ -209,17 +170,7 @@ pub fn components(
         let group = root(&mut parents, line);
         groups[group].push(line);
     }
-    Ok(outcome(
-        Some(
-            groups
-                .into_iter()
-                .filter(|group| !group.is_empty())
-                .collect(),
-        ),
-        budget,
-        false,
-        checks,
-    ))
+    Ok(outcome(Some(groups.into_iter().filter(|group| !group.is_empty()).collect()), budget, false, checks))
 }
 
 /// 扫描已排序的共线区间，保留覆盖判定的提前返回和末尾容差。
@@ -243,32 +194,18 @@ fn covers(intervals: &[(f64, f64)], start: f64, end: f64) -> bool {
 }
 
 /// 只收集容差内的同向线段，区间按 Python 数值元组顺序稳定排序。
-fn aligned_intervals(
-    lines: &[AxisLine],
-    index: &AxisIndex,
-    horizontal: bool,
-    coordinate: f64,
-) -> Vec<(f64, f64)> {
+fn aligned_intervals(lines: &[AxisLine], index: &AxisIndex, horizontal: bool, coordinate: f64) -> Vec<(f64, f64)> {
     // 不能只对相加后的端点外扩一ULP：接近零的端点ULP远小于减法舍入误差。
     let coordinate_radius = 0.6_f64.next_up();
     let mut intervals: Vec<_> = index
-        .range(
-            lines,
-            horizontal,
-            coordinate - coordinate_radius,
-            coordinate + coordinate_radius,
-        )
+        .range(lines, horizontal, coordinate - coordinate_radius, coordinate + coordinate_radius)
         .iter()
         .map(|&index| lines[index])
         .filter(|line| (line.coordinate - coordinate).abs() <= 0.6)
         .map(|line| (line.start, line.end))
         .collect();
     intervals.sort_by(|first, second| {
-        first
-            .0
-            .partial_cmp(&second.0)
-            .unwrap()
-            .then_with(|| first.1.partial_cmp(&second.1).unwrap())
+        first.0.partial_cmp(&second.0).unwrap().then_with(|| first.1.partial_cmp(&second.1).unwrap())
     });
     intervals
 }
@@ -277,10 +214,7 @@ fn aligned_intervals(
 fn boundary_state(intervals: &[(f64, f64)], start: f64, end: f64) -> i8 {
     if covers(intervals, start, end) {
         1
-    } else if intervals
-        .iter()
-        .any(|&(left, right)| right.min(end) - left.max(start) > 0.8)
-    {
+    } else if intervals.iter().any(|&(left, right)| right.min(end) - left.max(start) > 0.8) {
         -1
     } else {
         0
@@ -291,13 +225,10 @@ fn boundary_state(intervals: &[(f64, f64)], start: f64, end: f64) -> i8 {
 fn validate_axes(xs: &[f64], ys: &[f64]) -> Result<(), String> {
     if xs.len() < 2
         || ys.len() < 2
-        || (xs.len() - 1)
-            .checked_mul(ys.len() - 1)
-            .is_none_or(|count| count > 10_000)
-        || [xs, ys].iter().any(|axis| {
-            axis.iter().any(|value| !value.is_finite())
-                || axis.windows(2).any(|pair| pair[0] >= pair[1])
-        })
+        || (xs.len() - 1).checked_mul(ys.len() - 1).is_none_or(|count| count > 10_000)
+        || [xs, ys]
+            .iter()
+            .any(|axis| axis.iter().any(|value| !value.is_finite()) || axis.windows(2).any(|pair| pair[0] >= pair[1]))
     {
         return Err("invalid OFD grid snapshot".into());
     }
@@ -325,23 +256,10 @@ pub fn logical_cells(
         for column in 0..columns {
             let current = row * columns + column;
             for right in [true, false] {
-                let (neighbor, intervals, coordinate, start, end) = if right && column + 1 < columns
-                {
-                    (
-                        current + 1,
-                        &mut vertical[column + 1],
-                        xs[column + 1],
-                        ys[row],
-                        ys[row + 1],
-                    )
+                let (neighbor, intervals, coordinate, start, end) = if right && column + 1 < columns {
+                    (current + 1, &mut vertical[column + 1], xs[column + 1], ys[row], ys[row + 1])
                 } else if !right && row + 1 < rows {
-                    (
-                        current + columns,
-                        &mut horizontal[row + 1],
-                        ys[row + 1],
-                        xs[column],
-                        xs[column + 1],
-                    )
+                    (current + columns, &mut horizontal[row + 1], ys[row + 1], xs[column], xs[column + 1])
                 } else {
                     continue;
                 };
@@ -349,8 +267,7 @@ pub fn logical_cells(
                 if !budget.charge(lines.len()) {
                     return Ok(outcome(None, budget, true, checks));
                 }
-                let intervals = intervals
-                    .get_or_insert_with(|| aligned_intervals(lines, &index, !right, coordinate));
+                let intervals = intervals.get_or_insert_with(|| aligned_intervals(lines, &index, !right, coordinate));
                 checks += intervals.len();
                 match boundary_state(intervals, start, end) {
                     -1 => return Ok(outcome(None, budget, false, checks)),
@@ -363,10 +280,7 @@ pub fn logical_cells(
             }
         }
     }
-    if present_edges
-        .into_iter()
-        .any(|(first, second)| root(&mut parents, first) == root(&mut parents, second))
-    {
+    if present_edges.into_iter().any(|(first, second)| root(&mut parents, first) == root(&mut parents, second)) {
         return Ok(outcome(None, budget, false, checks));
     }
     let mut groups: Vec<Option<([usize; 4], usize)>> = vec![None; rows * columns];
@@ -397,12 +311,7 @@ mod tests {
 
     /// 构造轻量线段，测试不依赖 Python 类型或浮点平均实现。
     fn line(horizontal: bool, coordinate: f64, start: f64, end: f64) -> AxisLine {
-        AxisLine {
-            horizontal,
-            coordinate,
-            start,
-            end,
-        }
+        AxisLine { horizontal, coordinate, start, end }
     }
 
     /// 构造两行两列网格，保留原始水平优先顺序。
@@ -434,17 +343,9 @@ mod tests {
     /// 标准网格输出按行列稳定排列，全部内部边仍逐条计入虚拟比较数。
     #[test]
     fn full_grid_cells_and_budget() {
-        let result = logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &grid(),
-            Budget::new(15, 100).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            result.value,
-            Some(vec![[0, 0, 1, 1], [0, 1, 1, 2], [1, 0, 2, 1], [1, 1, 2, 2]])
-        );
+        let result =
+            logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &grid(), Budget::new(15, 100).unwrap()).unwrap();
+        assert_eq!(result.value, Some(vec![[0, 0, 1, 1], [0, 1, 1, 2], [1, 0, 2, 1], [1, 1, 2, 2]]));
         assert_eq!(result.budget_count, 39);
         assert_eq!(result.actual_checks, 4);
     }
@@ -454,34 +355,14 @@ mod tests {
     fn merged_and_partial_edges() {
         let mut lines = grid();
         lines[4].start = 5.0;
-        let merged = logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &lines,
-            Budget::new(0, 100).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(
-            merged.value,
-            Some(vec![[0, 0, 1, 2], [1, 0, 2, 1], [1, 1, 2, 2]])
-        );
+        let merged = logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &lines, Budget::new(0, 100).unwrap()).unwrap();
+        assert_eq!(merged.value, Some(vec![[0, 0, 1, 2], [1, 0, 2, 1], [1, 1, 2, 2]]));
         lines[4].start = 2.0;
-        let partial = logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &lines,
-            Budget::new(0, 100).unwrap(),
-        )
-        .unwrap();
+        let partial =
+            logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &lines, Budget::new(0, 100).unwrap()).unwrap();
         assert!(partial.value.is_none() && !partial.exceeded);
         assert_eq!(partial.budget_count, 6);
-        let failure = logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &lines,
-            Budget::new(0, 4).unwrap(),
-        )
-        .unwrap();
+        let failure = logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &lines, Budget::new(0, 4).unwrap()).unwrap();
         assert!(failure.exceeded);
         assert_eq!(failure.budget_count, 5);
     }
@@ -492,27 +373,17 @@ mod tests {
         let mut lines = grid();
         lines[4].start = 5.0;
         lines[1].start = 5.0;
-        assert!(logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &lines,
-            Budget::new(0, 100).unwrap()
-        )
-        .unwrap()
-        .value
-        .is_none());
+        assert!(logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &lines, Budget::new(0, 100).unwrap())
+            .unwrap()
+            .value
+            .is_none());
         lines[1].start = 0.0;
         lines[4].start = 10.0;
         lines[1].end = 5.0;
-        assert!(logical_cells(
-            &[0.0, 5.0, 10.0],
-            &[0.0, 5.0, 10.0],
-            &lines,
-            Budget::new(0, 100).unwrap()
-        )
-        .unwrap()
-        .value
-        .is_none());
+        assert!(logical_cells(&[0.0, 5.0, 10.0], &[0.0, 5.0, 10.0], &lines, Budget::new(0, 100).unwrap())
+            .unwrap()
+            .value
+            .is_none());
     }
 
     /// 坐标索引外扩一ULP后仍由原减法谓词裁决容差邻界。
@@ -521,10 +392,7 @@ mod tests {
         for coordinate in [0.6_f64.next_down(), 0.6, 0.6_f64.next_up()] {
             let lines = [line(true, 0.0, 0.0, 2.0), line(true, coordinate, 0.0, 2.0)];
             let result = components(&lines, Budget::new(0, 1).unwrap()).unwrap();
-            assert_eq!(
-                result.value.unwrap().len(),
-                if coordinate <= 0.6 { 1 } else { 2 }
-            );
+            assert_eq!(result.value.unwrap().len(), if coordinate <= 0.6 { 1 } else { 2 });
         }
     }
 
@@ -533,22 +401,12 @@ mod tests {
     fn cancellation_around_zero_keeps_candidates() {
         for (coordinate, tiny) in [(-0.6, 1e-17), (0.6, -1e-17), (-0.6, 1e-300)] {
             let lines = [line(true, coordinate, 0.0, 2.0), line(true, tiny, 0.0, 2.0)];
-            assert_eq!(
-                components(&lines, Budget::new(0, 10).unwrap())
-                    .unwrap()
-                    .value,
-                Some(vec![vec![0, 1]])
-            );
+            assert_eq!(components(&lines, Budget::new(0, 10).unwrap()).unwrap().value, Some(vec![vec![0, 1]]));
             let vertical = [line(false, tiny, 0.0, 2.0)];
             assert_eq!(
-                logical_cells(
-                    &[-2.0, coordinate, 2.0],
-                    &[0.0, 2.0],
-                    &vertical,
-                    Budget::new(0, 10).unwrap()
-                )
-                .unwrap()
-                .value,
+                logical_cells(&[-2.0, coordinate, 2.0], &[0.0, 2.0], &vertical, Budget::new(0, 10).unwrap())
+                    .unwrap()
+                    .value,
                 Some(vec![[0, 0, 1, 1], [0, 1, 1, 2]])
             );
         }

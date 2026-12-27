@@ -30,24 +30,15 @@ pub(super) fn project_content_chars_owned<'py>(
         }
     }
     let projected = py.detach(|| docvortex_core::text_projection::project_tokens(&tokens, &forms));
-    let keys: Vec<_> = [
-        "value",
-        "raw_start",
-        "raw_end",
-        "existing_styles",
-        "formula_gap_before",
-        "inside_hyperlink",
-    ]
-    .into_iter()
-    .map(|key| PyString::new(py, key))
-    .collect();
+    let keys: Vec<_> = ["value", "raw_start", "raw_end", "existing_styles", "formula_gap_before", "inside_hyperlink"]
+        .into_iter()
+        .map(|key| PyString::new(py, key))
+        .collect();
     let styles = PyFrozenSet::empty(py)?;
     let output = PyList::empty(py);
     let mut values = HashMap::new();
     for (value, start, end, gap) in projected {
-        let value = values
-            .entry(value)
-            .or_insert_with(|| PyString::new(py, &value.to_string()));
+        let value = values.entry(value).or_insert_with(|| PyString::new(py, &value.to_string()));
         let record = allocator.call1((record_type,))?;
         let fields: [Bound<'py, PyAny>; 6] = [
             value.clone().into_any(),
@@ -85,29 +76,17 @@ fn project_unicode_content<'py>(
     record_type: &Bound<'py, PyAny>,
     allocator: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let keys: Vec<_> = [
-        "value",
-        "raw_start",
-        "raw_end",
-        "existing_styles",
-        "formula_gap_before",
-        "inside_hyperlink",
-    ]
-    .into_iter()
-    .map(|key| PyString::new(py, key))
-    .collect();
+    let keys: Vec<_> = ["value", "raw_start", "raw_end", "existing_styles", "formula_gap_before", "inside_hyperlink"]
+        .into_iter()
+        .map(|key| PyString::new(py, key))
+        .collect();
     let styles = PyFrozenSet::empty(py)?;
     let output = PyList::empty(py);
     let mut cursor = 0usize;
     let mut pending_gap = false;
     while cursor < content.len()? {
-        if content
-            .call_method1("startswith", ("\\(", cursor))?
-            .extract::<bool>()?
-        {
-            let end = content
-                .call_method1("find", ("\\)", cursor + 2))?
-                .extract::<isize>()?;
+        if content.call_method1("startswith", ("\\(", cursor))?.extract::<bool>()? {
+            let end = content.call_method1("find", ("\\)", cursor + 2))?.extract::<isize>()?;
             if end >= 0 {
                 cursor = end as usize + 2;
                 pending_gap = true;
@@ -123,10 +102,7 @@ fn project_unicode_content<'py>(
                 cursor.into_pyobject(py)?.into_any(),
                 (cursor + 1).into_pyobject(py)?.into_any(),
                 styles.clone().into_any(),
-                (pending_gap && position == 0)
-                    .into_pyobject(py)?
-                    .to_owned()
-                    .into_any(),
+                (pending_gap && position == 0).into_pyobject(py)?.to_owned().into_any(),
                 false.into_pyobject(py)?.to_owned().into_any(),
             ];
             for (key, value) in keys.iter().zip(fields) {

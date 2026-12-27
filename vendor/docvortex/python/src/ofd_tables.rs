@@ -18,12 +18,7 @@ static BUDGET_FAILURES: AtomicUsize = AtomicUsize::new(0);
 fn snapshot(lines: Vec<AxisRecord>) -> Vec<AxisLine> {
     lines
         .into_iter()
-        .map(|(horizontal, coordinate, start, end)| AxisLine {
-            horizontal,
-            coordinate,
-            start,
-            end,
-        })
+        .map(|(horizontal, coordinate, start, end)| AxisLine { horizontal, coordinate, start, end })
         .collect()
 }
 
@@ -37,17 +32,11 @@ pub(super) fn ofd_table_components(
 ) -> PyResult<ComponentRecord> {
     let budget = Budget::new(count, limit).map_err(PyValueError::new_err)?;
     let lines = snapshot(lines);
-    let result = py
-        .detach(move || core::components(&lines, budget))
-        .map_err(PyValueError::new_err)?;
+    let result = py.detach(move || core::components(&lines, budget)).map_err(PyValueError::new_err)?;
     COMPONENT_BATCHES.fetch_add(1, Ordering::Relaxed);
     TOUCH_CHECKS.fetch_add(result.actual_checks, Ordering::Relaxed);
     BUDGET_FAILURES.fetch_add(usize::from(result.exceeded), Ordering::Relaxed);
-    Ok((
-        result.value.unwrap_or_default(),
-        result.budget_count,
-        result.exceeded,
-    ))
+    Ok((result.value.unwrap_or_default(), result.budget_count, result.exceeded))
 }
 
 /// 批量恢复逻辑单元格，拒绝候选和预算超限分别返回，不能混为同一种空结果。
@@ -62,9 +51,7 @@ pub(super) fn ofd_table_logical_cells(
 ) -> PyResult<CellRecord> {
     let budget = Budget::new(count, limit).map_err(PyValueError::new_err)?;
     let lines = snapshot(lines);
-    let result = py
-        .detach(move || core::logical_cells(&xs, &ys, &lines, budget))
-        .map_err(PyValueError::new_err)?;
+    let result = py.detach(move || core::logical_cells(&xs, &ys, &lines, budget)).map_err(PyValueError::new_err)?;
     TOPOLOGY_BATCHES.fetch_add(1, Ordering::Relaxed);
     BOUNDARY_INTERVALS.fetch_add(result.actual_checks, Ordering::Relaxed);
     BUDGET_FAILURES.fetch_add(usize::from(result.exceeded), Ordering::Relaxed);
