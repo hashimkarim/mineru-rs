@@ -7,11 +7,13 @@ mod file;
 mod filters;
 mod lexer;
 mod object;
+mod strings;
 mod write;
 
 pub use file::{File, Page};
 pub use lexer::{Lexer, Token};
 pub use object::{Dict, Id, Object, Stream};
+pub use strings::text;
 pub use write::write;
 
 /// The operators of a content stream with their operands. An inline

@@ -24,6 +24,7 @@ mod recover;
 mod render;
 mod risk;
 mod tables;
+mod tagged;
 mod titles;
 
 use std::io::Write;
@@ -50,6 +51,7 @@ fn main() {
             "merge" => merge::lines(&path),
             "native" => native::lines(&path),
             "tables" => tables::lines(&path),
+            "tagged" => tagged::lines(&path),
             "cells" => cells::lines(&path),
             "recover" => recover::lines(&path),
             "recover_made" => recover::made(&path),

@@ -41,6 +41,7 @@ soup = { path = "crates/soup" }
 xml = { path = "crates/xml" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tagged = { path = "crates/tagged" }
 tables = { path = "crates/tables" }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"

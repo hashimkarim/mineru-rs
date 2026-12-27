@@ -108,7 +108,7 @@ pub fn is_bold_line(line: &Line) -> bool {
     line.font.as_ref().is_some_and(|font| states_bold(&font.name, font.flags, line.weight))
 }
 
-fn states_bold(name: &str, flags: i32, weight: Option<f64>) -> bool {
+pub fn states_bold(name: &str, flags: i32, weight: Option<f64>) -> bool {
     flags & FORCE_BOLD != 0
         || weight.is_some_and(|w| w >= 600.0)
         || re!(r"(?i)bold|demi|black|heavy|(?:^|[-_,])(?:bd|bi)(?:mt)?$|gbi$|(?:^|[-_,])w[6-9]$").is_match(name)

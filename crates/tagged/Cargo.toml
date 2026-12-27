@@ -1,0 +1,18 @@
+[package]
+name = "tagged"
+description = "Reads PDFs by the structure that they have themselves, such as those that Word writes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+docvortex-core.workspace = true
+imgops.workspace = true
+native.workspace = true
+pdfdoc.workspace = true
+pdfium.workspace = true
+pdfobj.workspace = true
+pyext.workspace = true
+xml.workspace = true

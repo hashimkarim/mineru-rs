@@ -19,6 +19,7 @@ pub mod forms;
 pub mod geom;
 pub mod images;
 pub mod links;
+pub mod marks;
 pub mod objects;
 pub mod paths;
 pub mod rasters;
@@ -155,11 +156,22 @@ impl Document {
     ) -> pdfium::Result<(Option<text::PageText>, bool)> {
         let visibility = cover::read(page, frame, self.source(index));
         let is_uncertain = visibility.as_ref().is_some_and(|v| v.1);
+        let shown = visibility.as_ref().map(|v| &v.0);
+        Ok((self.text_with(page, text_page, frame, index, shown)?, is_uncertain))
+    }
+
+    fn text_with(
+        &self,
+        page: &pdfium::Page,
+        text_page: &pdfium::TextPage,
+        frame: &Frame,
+        index: usize,
+        shown: Option<&text::Visibility>,
+    ) -> pdfium::Result<Option<text::PageText>> {
         let repair = |indices: &[usize]| {
             unicode::recover(text_page, indices, self.source(index), &mut self.repairs.borrow_mut())
         };
-        let shown = visibility.as_ref().map(|v| &v.0);
-        Ok((text::read(text_page, page.bbox()?, frame.rotation, shown, repair), is_uncertain))
+        Ok(text::read(text_page, page.bbox()?, frame.rotation, shown, repair))
     }
 
     pub fn read_page(&self, index: usize) -> pdfium::Result<NativePage> {

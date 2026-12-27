@@ -85,6 +85,21 @@ fn steps(data: &[u8]) -> Option<Vec<Step>> {
     steps
 }
 
+/// The names of the objects that a content stream draws.
+pub(crate) fn drawn(data: &[u8]) -> Vec<Vec<u8>> {
+    if let Some(steps) = steps(data) {
+        let name = |step| if let Step::Draw(name) = step { Some(name) } else { None };
+        return steps.into_iter().filter_map(name).collect();
+    }
+    let mut names = Vec::new();
+    pdfobj::operations(data, |operator, operands| {
+        if operator == b"Do" {
+            names.extend(operands.first().and_then(Object::name).map(<[u8]>::to_vec));
+        }
+    });
+    names
+}
+
 struct Declared<'a> {
     file: &'a File,
     found: BTreeMap<Vec<usize>, Declaration>,
@@ -332,8 +347,8 @@ impl Walk<'_> {
     }
 }
 
-/// The form that holds each character's object.
-fn character_owners(text: &TextPage, owners: HashMap<usize, usize>) -> Vec<Option<usize>> {
+/// The number that `owners` gives each character's object.
+pub(crate) fn character_owners(text: &TextPage, owners: HashMap<usize, usize>) -> Vec<Option<usize>> {
     let count = text.count_chars().unwrap_or(0);
     let getter = text.fns().FPDFText_GetTextObject as usize;
     unsafe { docvortex_pdfium::read_char_form_owners(getter, text.raw() as usize, count, owners) }.unwrap_or_default()

@@ -753,6 +753,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tables",
+ "tagged",
  "vision",
 ]
 
@@ -1156,6 +1157,21 @@ dependencies = [
  "pyext",
  "soup",
  "vision",
+]
+
+[[package]]
+name = "tagged"
+version = "4.5.6"
+dependencies = [
+ "blocks",
+ "docvortex-core",
+ "imgops",
+ "native",
+ "pdfdoc",
+ "pdfium",
+ "pdfobj",
+ "pyext",
+ "xml",
 ]
 
 [[package]]
