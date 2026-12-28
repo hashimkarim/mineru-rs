@@ -48,13 +48,18 @@ pub fn render(pages: &[Page], options: &Options) -> String {
 }
 
 /// One block by itself, whether or not text goes on from it.
-pub(crate) fn single(block: &Block, options: &Options) -> String {
+pub fn single(block: &Block, options: &Options) -> String {
     alone(options).block(&Planned::new(0, block))
 }
 
 /// What a figure, table, chart or listing says, without its picture.
 pub(crate) fn body(block: &Block, options: &Options) -> String {
     block.body().map(|body| alone(options).reading(block, body)).unwrap_or_default()
+}
+
+/// A picture that is somewhere else.
+pub fn picture(address: &str, label: &str) -> String {
+    format!("![{label}]({})", crate::assets::quote(address))
 }
 
 fn alone<'a>(options: &'a Options) -> blocks::Writer<'a> {

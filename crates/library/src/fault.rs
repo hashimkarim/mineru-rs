@@ -12,6 +12,12 @@ pub struct Fault {
     pub param: Option<String>,
 }
 
+/// Work that may panic, as a file can have what nobody thought of.
+pub fn caught<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(Fault::internal("the work ended with a panic")))
+}
+
 pub type Result<T> = std::result::Result<T, Fault>;
 
 impl Fault {

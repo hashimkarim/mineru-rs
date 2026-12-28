@@ -7,11 +7,12 @@ use std::path::Path;
 use std::time::UNIX_EPOCH;
 
 use blocks::document::{Properties, Tier};
+use pyext::log::Logger;
 use rusqlite::{OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
 use crate::Library;
-use crate::fault::{Fault, Result};
+use crate::fault::{Fault, Result, caught};
 use crate::index::{self, Entry};
 use crate::kinds;
 use crate::names::{FileStatus, ParseStatus, WatchStatus};
@@ -20,6 +21,8 @@ use crate::place::normal;
 use crate::rows::File;
 use crate::servers::rule_tier;
 use crate::store::{Stop, Store, now};
+
+const LOG: Logger = Logger("mineru.ingest");
 
 /// What a look at a file showed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -396,6 +399,26 @@ impl Library {
             Ok(())
         })?;
         self.store.file(path)
+    }
+
+    /// Reads the next file that is not read yet, and says whether there was
+    /// one.
+    pub fn ingest_next(&self) -> Result<bool> {
+        let sql = "UPDATE files SET locked_at=?1 WHERE id=(SELECT id FROM files WHERE sha256 IS NULL AND status=?2 \
+                   AND error_code IS NULL AND (locked_at IS NULL OR locked_at < ?3) ORDER BY first_seen_at LIMIT 1) \
+                   RETURNING *";
+        let values = params![now(), FileStatus::Active, now() - self.ingest_timeout];
+        let Some(file) = self.store.run_for(sql, values, File::read)? else { return Ok(false) };
+        if let Err(fault) = caught(|| self.ingest(&file.path, file.watch_id, false)) {
+            LOG.error(&format!("{} was not read: {fault}", file.path));
+            if fault.code == "file_not_found" {
+                self.refresh(&file.path, file.watch_id, false)?;
+            } else {
+                let code = if fault.code == "internal_error" { "ingest_failed" } else { &fault.code };
+                self.store.set_file_fault(&file.path, code, &fault.message)?;
+            }
+        }
+        Ok(true)
     }
 
     /// How a new document is read: with which tier, whether by the remote

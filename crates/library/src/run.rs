@@ -15,7 +15,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 
 use crate::Library;
 use crate::batches::{read_plan, remove, write_division, write_result};
-use crate::fault::{Fault, Result};
+use crate::fault::{Fault, Result, caught};
 use crate::files::About;
 use crate::index::{Entry, rank, text_of};
 use crate::kinds;
@@ -205,7 +205,11 @@ impl Library {
     /// Reads the next batch of the queue, and says whether there was one.
     pub fn read_next(&self) -> Result<bool> {
         let Some(batch) = self.store.take_batch(self.parse_timeout)? else { return Ok(false) };
-        if let Err(fault) = self.read_batch(&batch) {
+        if let Err(fault) = caught(|| self.read_batch(&batch)) {
+            if self.stop.is_asked() {
+                // The next server finds it as it is.
+                return Ok(true);
+            }
             LOG.error(&format!("batch {} of {} was not read: {fault}", batch.id, batch.sha256));
             self.store.fail(batch.id, &fault)?;
         }

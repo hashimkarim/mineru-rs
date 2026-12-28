@@ -1,6 +1,9 @@
 //! Paths as the library keeps them: the port of `utils/path_utils.py`.
 
+use std::fs;
 use std::path::{Component, Path, PathBuf};
+
+use crate::fault::Result;
 
 /// A whole path without needless parts. Links are not followed. Empty stays
 /// empty.
@@ -47,6 +50,26 @@ pub fn bounds(folder: &str) -> (String, String) {
     let first = format!("{}{separator}", folder.trim_end_matches(separator));
     let end = format!("{first}\u{10ffff}");
     (first, end)
+}
+
+/// Gives the files below a folder. Links to folders and folders that cannot
+/// be read are left out, as are hidden ones.
+pub fn each_file(folder: &Path, act: &mut dyn FnMut(&str) -> Result<()>) -> Result<()> {
+    let mut open = vec![folder.to_path_buf()];
+    while let Some(folder) = open.pop() {
+        let Ok(entries) = fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                act(&path.to_string_lossy())?;
+            } else if entry.file_type().is_ok_and(|kind| !kind.is_symlink())
+                && !entry.file_name().to_string_lossy().starts_with('.')
+            {
+                open.push(path);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether a path is like a pattern of a shell, where `*` also stands for

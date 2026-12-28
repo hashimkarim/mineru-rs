@@ -20,7 +20,7 @@ pub use morph::{dilate, open, otsu_level};
 pub use plain::{encode_bmp, encode_tiff};
 pub use resize::{resize_area, resize_linear, shrink_area, widen_linear_f32};
 pub use warp::{Border, Matrix, invert_affine, rotation_matrix, warp_affine};
-pub use webp::encode_webp;
+pub use webp::{encode_webp, encode_webp_alpha};
 
 /// A tightly packed single-channel image.
 #[derive(Clone, Debug, PartialEq, Default)]

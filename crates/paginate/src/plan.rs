@@ -56,6 +56,22 @@ impl Options {
         Self { dpi: scale * 72.0, max_page_height: self.max_page_height.map(height), ..self.clone() }
     }
 
+    /// Reads what `to_json` wrote.
+    pub fn from_json(options: &Value) -> Option<Self> {
+        let count = |key: &str| options.get(key)?.as_u64().map(|count| count as usize);
+        Some(Self {
+            target_ratio: options.get("target_aspect_ratio")?.as_f64()?,
+            dpi: options.get("dpi")?.as_f64()?,
+            max_source_pixels: count("max_source_pixels")?,
+            max_analysis_pixels: count("max_analysis_pixels")?,
+            max_candidates: count("max_candidates")?,
+            max_search_edges: count("max_search_edges")?,
+            max_pages: count("max_pages")?,
+            max_page_height: count("max_page_height_px"),
+            is_lossless: options.get("encoding")? == "lossless",
+        })
+    }
+
     fn to_json(&self) -> Value {
         json!({
             "dpi": self.dpi,

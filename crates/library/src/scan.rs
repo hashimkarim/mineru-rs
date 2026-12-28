@@ -12,7 +12,7 @@ use crate::fault::{Fault, Result};
 use crate::files::Seen;
 use crate::kinds;
 use crate::names::{FileStatus, ScanKind, ScanSource, ScanStatus, WatchStatus};
-use crate::place::{bounds, normal};
+use crate::place::{bounds, each_file, normal};
 use crate::rows::{Scan, Watch};
 use crate::store::{Store, now};
 
@@ -232,32 +232,18 @@ impl Library {
         Ok(())
     }
 
-    /// Looks at all files below a folder. Links to folders and folders that
-    /// cannot be read are left out, as are hidden ones.
+    /// Looks at all files below a folder.
     fn look_in(&self, folder: &Path, watch: Option<i64>, counts: &mut Counts) -> Result<()> {
-        let mut open = vec![folder.to_path_buf()];
-        while let Some(folder) = open.pop() {
-            let Ok(entries) = fs::read_dir(&folder) else { continue };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-                    if !is_link && !entry.file_name().to_string_lossy().starts_with('.') {
-                        open.push(path);
-                    }
-                    continue;
-                }
-                counts.seen += 1;
-                let path = path.to_string_lossy();
-                if !kinds::is_looked_for(&kinds::extension(&path)) || kinds::is_lock(&path) {
-                    counts.unsupported += 1;
-                } else if self.store.is_excluded(&path)? {
-                    counts.excluded += 1;
-                } else {
-                    self.look_at(&path, watch, counts)?;
-                }
+        each_file(folder, &mut |path| {
+            counts.seen += 1;
+            if !kinds::is_looked_for(&kinds::extension(path)) || kinds::is_lock(path) {
+                counts.unsupported += 1;
+            } else if self.store.is_excluded(path)? {
+                counts.excluded += 1;
+            } else {
+                self.look_at(path, watch, counts)?;
             }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }

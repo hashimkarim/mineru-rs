@@ -97,14 +97,16 @@ pub fn put_name(change: &Transaction, file: i64, name: &str, extension: &str) ->
 pub struct TextMatch {
     pub sha256: String,
     pub tier: Option<Tier>,
-    /// The words with their surroundings, still divided.
+    /// All of these are still divided into words.
+    pub title: String,
+    pub author: String,
+    /// The words with their surroundings.
     pub snippet: String,
 }
 
 /// A file whose name has the words.
 pub struct NameMatch {
     pub file: i64,
-    pub snippet: String,
 }
 
 impl Store {
@@ -124,7 +126,7 @@ impl Store {
             return Ok(Vec::new());
         }
         let mut sql =
-            "SELECT sha256, tier, snippet(fts_contents, 2, '<mark>', '</mark>', '...', 40) FROM fts_contents \
+            "SELECT sha256, tier, title, author, snippet(fts_contents, 2, '<mark>', '</mark>', '...', 40) FROM fts_contents \
                        WHERE fts_contents MATCH ? AND sha256 NOT IN (SELECT sha256 FROM fts_rebuild_queue)"
                 .to_string();
         let mut values: Vec<rusqlite::types::Value> = vec![words.join(" ").into()];
@@ -140,7 +142,9 @@ impl Store {
         values.push(most.into());
         let read = |row: &rusqlite::Row| {
             let tier: Option<String> = row.get(1)?;
-            Ok(TextMatch { sha256: row.get(0)?, tier: tier.and_then(|tier| Tier::named(&tier)), snippet: row.get(2)? })
+            let text = |at| Ok::<_, rusqlite::Error>(row.get::<_, Option<String>>(at)?.unwrap_or_default());
+            let tier = tier.and_then(|tier| Tier::named(&tier));
+            Ok(TextMatch { sha256: row.get(0)?, tier, title: text(2)?, author: text(3)?, snippet: text(4)? })
         };
         self.rows(&sql, params_from_iter(values), read)
     }
@@ -152,9 +156,8 @@ impl Store {
         if !last.ends_with('*') {
             last.push('*');
         }
-        let sql = "SELECT file_id, snippet(fts_filenames, 1, '<mark>', '</mark>', '...', 40) FROM fts_filenames \
-                   WHERE fts_filenames MATCH ? ORDER BY rank, file_id LIMIT ?";
-        let read = |row: &rusqlite::Row| Ok(NameMatch { file: row.get(0)?, snippet: row.get(1)? });
+        let sql = "SELECT file_id FROM fts_filenames WHERE fts_filenames MATCH ? ORDER BY rank, file_id LIMIT ?";
+        let read = |row: &rusqlite::Row| Ok(NameMatch { file: row.get(0)? });
         self.rows(sql, params![words.join(" "), most.unwrap_or(-1)], read)
     }
 

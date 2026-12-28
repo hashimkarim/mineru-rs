@@ -8,15 +8,17 @@ use native::geom;
 /// So much of a block in a group of pictures belongs to it.
 pub const IN_GROUP: f64 = 0.8;
 
-/// What `bbox` (pixels) covers of a page, turned upright.
-pub fn crop(page: &Rgb, bbox: BBox, angle: i32) -> Option<Picture> {
+/// What `bbox` (pixels) covers of a page.
+pub fn cut(page: &Rgb, bbox: BBox) -> Option<Rgb> {
     let within = |v: f64, size: usize| v.clamp(0.0, size as f64) as usize;
     let (x0, y0) = (within(bbox[0].floor(), page.w), within(bbox[1].floor(), page.h));
     let (x1, y1) = (within(bbox[2].ceil(), page.w), within(bbox[3].ceil(), page.h));
-    if x1 <= x0 || y1 <= y0 {
-        return None;
-    }
-    let image = page.crop(x0, y0, x1, y1).rot90(angle.rem_euclid(360) / 90);
+    (x0 < x1 && y0 < y1).then(|| page.crop(x0, y0, x1, y1))
+}
+
+/// What `bbox` (pixels) covers of a page, turned upright.
+pub fn crop(page: &Rgb, bbox: BBox, angle: i32) -> Option<Picture> {
+    let image = cut(page, bbox)?.rot90(angle.rem_euclid(360) / 90);
     encode_webp(&image, 90.0, 0).map(Picture::webp)
 }
 
