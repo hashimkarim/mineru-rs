@@ -66,8 +66,20 @@ def broken(say):
     task(say, "flash", [("a.pdf", PDF)], tier="flash")
 
 
+class Patient(Server):
+    def close(self):
+        """Python's server goes on with a file whose time is over, and ends after it."""
+        self.process.terminate()
+        try:
+            return self.process.wait(20)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+            return "not within 20 s"
+
+
 def servers(program, options, env=ENV):
-    return [Server(kit, 18011 + at, ["--log-level", "error", *options], env) for at, kit in enumerate(kits(program))]
+    return [Patient(kit, 18011 + at, ["--log-level", "error", *options], env) for at, kit in enumerate(kits(program))]
 
 
 def main(program, only=""):
