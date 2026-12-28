@@ -14,6 +14,7 @@ mod table;
 use blocks::block::{Block, Kind};
 use blocks::document::Document;
 use blocks::span::{self, Span};
+use pyext::url::{Local, OFFICE_LINK_SCHEMES, safe_link};
 use pyext::{log, re};
 use soup::Soup;
 use typeset::{Body, Display, Failed, Flow, Font, Fragment, Image, Info, Link, Look, Paragraph, Sheet, Style, Table};
@@ -228,6 +229,12 @@ fn without_links(spans: &[Span]) -> Vec<Span> {
     spans.iter().flat_map(flat).collect()
 }
 
+/// A link to a place in the document. Python stops at one that is not safe.
+fn link_to(place: &str, content: &[Span]) -> Result<Span> {
+    let url = safe_link(&format!("#{place}"), OFFICE_LINK_SCHEMES, Local::BELOW).ok_or_else(broken)?;
+    Ok(Span::Link { url, content: without_links(content) })
+}
+
 impl Writer<'_> {
     fn paragraph(&mut self, spans: &[Span], style: &Rc<Style>, place: Place, anchor: Option<&str>) -> Flow {
         let width = self.width;
@@ -262,7 +269,7 @@ impl Writer<'_> {
             }
             Kind::Equation => vec![self.equation(block, place)?],
             Kind::List => self.list(block, planned.page, 0),
-            Kind::Index => self.contents(block, planned.page, 0),
+            Kind::Index => self.contents(block, planned.page, 0)?,
             Kind::Image => self.figure(block, planned.page)?,
             Kind::Table => self.table(block, planned.page)?,
             Kind::Chart => self.chart(block, planned.page)?,
@@ -326,11 +333,11 @@ impl Writer<'_> {
         flows
     }
 
-    fn contents(&mut self, block: &Block, page: usize, depth: usize) -> Vec<Flow> {
+    fn contents(&mut self, block: &Block, page: usize, depth: usize) -> Result<Vec<Flow>> {
         let mut flows = Vec::new();
         for child in block.children() {
             if child.kind == Kind::Index {
-                flows.extend(self.contents(child, page, depth + 1));
+                flows.extend(self.contents(child, page, depth + 1)?);
                 continue;
             }
             let content = items::without_page(child.spans());
@@ -339,7 +346,7 @@ impl Writer<'_> {
             }
             let mut spans = vec![Span::text("• ")];
             match child.anchor.as_deref().filter(|anchor| !anchor.is_empty()) {
-                Some(anchor) => spans.push(Span::Link { url: format!("#{anchor}"), content: without_links(&content) }),
+                Some(anchor) => spans.push(link_to(anchor, &content)?),
                 None => spans.extend(content),
             }
             let style = Style {
@@ -350,7 +357,7 @@ impl Writer<'_> {
             };
             flows.push(self.paragraph(&spans, &Rc::new(style), Place::of(page, child), None));
         }
-        flows
+        Ok(flows)
     }
 
     /// The text above or below a figure or table.

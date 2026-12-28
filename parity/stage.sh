@@ -7,7 +7,7 @@ stage=$1 status=0; shift
 [[ $# -gt 0 ]] || set -- sub10 docs olmocr hostile
 export stage PY PROGRAMS here
 # The points and lines of a table, which nothing shows, are whole numbers in Python now and then.
-[[ $stage == tables || $stage == recover_made ]] && export NUMBERS=1
+[[ $stage == tables || $stage == recover || $stage == recover_made ]] && export NUMBERS=1
 
 run() { # SIDE OUTPUT-DIR < files: one result per file, or none if it stopped
   export side=$1 dir=$2

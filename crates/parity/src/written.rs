@@ -218,7 +218,7 @@ pub fn pdf(path: &str) -> Vec<Value> {
             ("reflow", parts(render(&document, None, Some(" A \u{1} title\n"), Layout::Reflow))),
             ("original", parts(render(&document, None, None, Layout::Original))),
         ];
-        let files = render::files::take_pictures(&mut document);
+        let files = render::files::move_pictures(&mut document);
         out.push(("server", parts(files.and_then(|files| render(&document, Some(&files), None, Layout::Auto)))));
         out
     })

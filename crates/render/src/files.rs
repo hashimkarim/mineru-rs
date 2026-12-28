@@ -17,12 +17,19 @@ pub type Files = BTreeMap<String, Arc<[u8]>>;
 /// number of the block in their names. Refuses documents that show files which
 /// are no pictures or are not there.
 pub fn take_pictures(document: &mut Document) -> Result<Files, String> {
+    let files = move_pictures(document)?;
+    document.pages.iter().flat_map(|page| &page.blocks).try_for_each(|block| check(block, &files))?;
+    Ok(files)
+}
+
+/// Moves all pictures of a document into files, whether or not files that it
+/// shows besides are there: `materialize_middle`.
+pub fn move_pictures(document: &mut Document) -> Result<Files, String> {
     let mut files = Files::new();
     for page in &mut document.pages {
         for block in &mut page.blocks {
             let owner = (block.kind, block.index);
             take(block, page.index, owner, &mut files);
-            check(block, &files)?;
         }
     }
     for (path, data) in &files {

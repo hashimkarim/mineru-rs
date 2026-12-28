@@ -35,7 +35,7 @@ def main(path):
         document = PDFDocument(open(path, "rb").read())
         document.page_count
     except Exception:
-        print(json.dumps({"file": path, "error": True}))
+        print(json.dumps({"error": True, "file": path}))
         return
     pages = []
     finalize, materialize = pipeline._finalize_prepared_page, pipeline._materialize_document_inline

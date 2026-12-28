@@ -10,7 +10,7 @@ use super::fonts::{place_title, plan_sizes};
 use super::inline::{Anchors, Inline};
 use super::spatial::{Spatial, place_tables};
 use super::style::Styles;
-use super::{LOG, Place, Writer, has_picture, plain_text, without_links};
+use super::{LOG, Place, Writer, has_picture, link_to, plain_text};
 use crate::anchors::{anchor, is_annotation};
 use crate::files::Files;
 use crate::plan::Planned;
@@ -387,7 +387,7 @@ impl Writer<'_> {
             Kind::Text | Kind::DocTitle | Kind::ParagraphTitle if is_entry => {
                 let mut spans = block.spans().to_vec();
                 if let Some(name) = block.anchor.as_deref().filter(|name| !name.is_empty() && !spans.is_empty()) {
-                    spans = vec![Span::Link { url: format!("#{name}"), content: without_links(&spans) }];
+                    spans = vec![link_to(name, &spans)?];
                 }
                 self.paragraph(&spans, &self.styles.body.clone(), place, None)
             }
