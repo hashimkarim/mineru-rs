@@ -289,6 +289,15 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   makes of each.
 - The name of a font in a drawing is only looked up among the fonts of the
   system. Python also opens a file of that name from the current folder.
+- A damaged PDF file that PDFium can open, but pypdf stops at with an error that
+  Python does not expect (page trees that lead back to themselves, drawings
+  whose streams have no end), is converted without what cannot be read. Python
+  gives `parse_failed` and no document (2 of 400 damaged files).
+- A damaged JPEG file with impossible values in it gets the pixels that
+  libjpeg-turbo works out without vector instructions. With them, as in Python on most
+  processors, such values overflow otherwise (640 pixels of one of 400 damaged
+  files, which changed a line of OCR text). With `JSIMD_FORCENONE=1` Python gives
+  the same pixels as the port.
 - PNG files inside of documents are packed by another library than Pillow's, so
   their bytes differ. `parity/compare.py` compares their mode, size and every
   pixel.
