@@ -24,23 +24,25 @@ def fonts(page):
     return sorted(found, key=lambda f: json.dumps(f, ensure_ascii=False, separators=(",", ":")))
 
 
+def tried(read):
+    """None in place of an error."""
+    try:
+        return read()
+    except Exception:
+        return None
+
+
 for path in sys.argv[1:]:
     try:
         reader = pypdf.PdfReader(path)
-        if reader.is_encrypted and not reader.decrypt(""):
-            raise ValueError
-        pages = list(reader.pages)
     except Exception:
         print(json.dumps({"file": path, "error": True}, separators=(",", ":")))
         continue
-    for index, page in enumerate(pages):
-        content = page.get("/Contents")
-        content = content.get_object() if content is not None else None
-        try:
-            stream = ContentStream(content, reader)
-            data, count = stream.get_data(), len(stream.operations)
-        except Exception as error:
-            data, count = b"", repr(error)
-        box = [float(v.get_object()) for v in page["/MediaBox"]]
-        print(json.dumps({"file": path, "page": index, "box": box, "content": [len(data), digest(data)],
-                          "operators": count, "fonts": fonts(page)}, ensure_ascii=False, separators=(",", ":")))
+    for index, page in enumerate(tried(lambda: list(reader.pages)) or []):
+        content = tried(lambda: ContentStream(page.get("/Contents"), reader))
+        data = content.get_data() if content is not None else None
+        print(json.dumps({"file": path, "page": index,
+                          "box": tried(lambda: [float(v.get_object()) for v in page["/MediaBox"]]),
+                          "content": data is not None and [len(data), digest(data)] or None,
+                          "operators": tried(lambda: len(content.operations)), "fonts": tried(lambda: fonts(page))},
+                         ensure_ascii=False, separators=(",", ":")))

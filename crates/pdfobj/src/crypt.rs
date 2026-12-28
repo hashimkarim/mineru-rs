@@ -1,6 +1,6 @@
 //! The standard security handler, for files that open without a password.
 
-use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::NoPadding, block_padding::Pkcs7};
+use aes::cipher::{BlockDecryptMut, BlockEncryptMut, KeyIvInit, block_padding::NoPadding};
 use md5::{Digest, Md5};
 use sha2::{Sha256, Sha384, Sha512};
 
@@ -20,7 +20,10 @@ enum Method {
 }
 
 pub struct Crypt {
-    key: Vec<u8>,
+    /// None if the file needs a password.
+    key: Option<Vec<u8>>,
+    /// How much of the key belongs to that of an object.
+    length: usize,
     strings: Method,
     streams: Method,
 }
@@ -43,18 +46,24 @@ fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+/// Data whose padding is wrong is shortened by its last byte all the same.
 fn aes(key: &[u8], data: &[u8]) -> Vec<u8> {
-    if data.len() < 32 {
-        return Vec::new();
+    let Some((iv, body)) = data.split_at_checked(16).filter(|(_, body)| !body.is_empty()) else { return Vec::new() };
+    let mut body = body.to_vec();
+    if !body.len().is_multiple_of(16) {
+        let missing = 16 - body.len() % 16;
+        body.resize(body.len() + missing, missing as u8);
     }
-    let (iv, body) = data.split_at(16);
-    let body = &body[..body.len() / 16 * 16];
     let plain = if key.len() == 16 {
-        cbc::Decryptor::<aes::Aes128>::new_from_slices(key, iv).map(|c| c.decrypt_padded_vec_mut::<Pkcs7>(body))
+        cbc::Decryptor::<aes::Aes128>::new_from_slices(key, iv).map(|c| c.decrypt_padded_vec_mut::<NoPadding>(&body))
     } else {
-        cbc::Decryptor::<aes::Aes256>::new_from_slices(key, iv).map(|c| c.decrypt_padded_vec_mut::<Pkcs7>(body))
+        cbc::Decryptor::<aes::Aes256>::new_from_slices(key, iv).map(|c| c.decrypt_padded_vec_mut::<NoPadding>(&body))
     };
-    plain.ok().and_then(Result::ok).unwrap_or_default()
+    let mut plain = plain.ok().and_then(Result::ok).unwrap_or_default();
+    let last = plain.last().copied().map_or(0, usize::from);
+    // `data[:-0]` is empty
+    plain.truncate(if last == 0 { 0 } else { plain.len().saturating_sub(last) });
+    plain
 }
 
 /// The hash of revision 6.
@@ -82,51 +91,101 @@ fn hash6(input: &[u8], salt: &[u8]) -> Vec<u8> {
 }
 
 impl Crypt {
-    /// `None` if the file cannot be read without a password.
+    /// `None` for what no reader knows; no key if the file needs a password.
     pub fn new(dict: &Dict, id: &[u8], get: impl Fn(&Dict, &str) -> Option<Object>) -> Option<Self> {
-        if !get(dict, "Filter")?.is_name("Standard") {
+        let is_known = |version: i64| (1..=5).contains(&version);
+        if !dict.raw("Filter")?.is_name("Standard") || dict.has("SubFilter") {
             return None;
         }
-        let int = |key: &str| get(dict, key).and_then(|v| v.int());
+        let version = dict.raw("V").and_then(Object::int).filter(|version| is_known(*version))?;
+        // null is as good as nothing
+        let get = |dict: &Dict, key: &str| get(dict, key).filter(|value| *value != Object::Null);
+        let int = |dict: &Dict, key: &str, default: Option<i64>| match get(dict, key) {
+            None => default,
+            Some(value) => value.number().map(|value| value as i64),
+        };
         let text = |key: &str| match get(dict, key) {
-            Some(Object::Str(value)) => Some(value),
-            _ => None,
+            None => Some(None),
+            Some(Object::Str(value)) => Some(Some(value)),
+            Some(_) => None,
         };
-        let (version, revision) = (int("V").unwrap_or(0), int("R")?);
-        let (owner, user, permissions) = (text("O")?, text("U")?, int("P")? as i32);
-        let method = |key: &str| {
-            let Some(Object::Name(name)) = get(dict, key) else { return Method::None };
-            let filter = get(dict, "CF").and_then(|f| f.dict().cloned());
-            let filter = filter.and_then(|f| get(&f, std::str::from_utf8(&name).ok()?)).and_then(|f| f.dict().cloned());
-            match filter.and_then(|f| get(&f, "CFM")).as_ref().and_then(|v| v.name()) {
-                Some(b"V2") => Method::Rc4,
-                Some(b"AESV2") => Method::Aes128,
-                Some(b"AESV3") => Method::Aes256,
-                _ => Method::None,
+        let filters = match get(dict, "CF") {
+            Some(filters) if version >= 4 => filters.dict()?.clone(),
+            _ => Dict::default(),
+        };
+        // the filter of a kind, and what its name stands for
+        let filter = |key: &str, default: Option<Object>| {
+            let Some(name) = get(dict, key).or(default) else { return Some((Method::None, None)) };
+            let name = name.name()?;
+            if name == b"Identity" {
+                return Some((Method::None, None));
             }
+            let filter = get(&filters, std::str::from_utf8(name).ok()?)?.dict()?.clone();
+            let method = match get(&filter, "CFM")?.name()? {
+                b"V2" => Method::Rc4,
+                b"AESV2" => Method::Aes128,
+                b"AESV3" => Method::Aes256,
+                b"Identity" => Method::None,
+                _ => return None,
+            };
+            Some((method, Some(filter)))
         };
-        let (strings, streams) =
-            if version >= 4 { (method("StrF"), method("StmF")) } else { (Method::Rc4, Method::Rc4) };
-        if revision >= 5 {
-            let hash = |salt: &[u8]| if revision == 5 { Sha256::digest(salt).to_vec() } else { hash6(b"", salt) };
+        let (mut strings, mut streams, mut stream_filter) = (Method::Rc4, Method::Rc4, None);
+        if version >= 4 {
+            (streams, stream_filter) = filter("StmF", None)?;
+            strings = filter("StrF", None)?.0;
+            filter("EFF", get(dict, "StmF"))?;
+        }
+        let (revision, permissions) = (int(dict, "R", None)?, int(dict, "P", None)? as i32);
+        let mut bits = int(dict, "Length", Some(40))?;
+        if version == 4
+            && streams == Method::Aes128
+            && let Some(filter) = stream_filter
+        {
+            bits = int(&filter, "Length", Some(16))? * 8;
+        }
+        let (owner, user) = (text("O")??, text("U")??);
+        let (_, sealed, _) = (text("OE")?, text("UE")?, text("Perms")?);
+        let key = Self::key(
+            dict,
+            version,
+            revision,
+            bits,
+            permissions,
+            id,
+            [&owner, &user, &sealed.unwrap_or_default()],
+            get,
+        );
+        let length = if version == 1 { 5 } else { usize::try_from(bits / 8).ok()? };
+        Some(Self { key, length, strings, streams })
+    }
+
+    /// The key of a file that opens without a password.
+    #[allow(clippy::too_many_arguments)]
+    fn key(
+        dict: &Dict,
+        version: i64,
+        revision: i64,
+        bits: i64,
+        permissions: i32,
+        id: &[u8],
+        [owner, user, sealed]: [&[u8]; 3],
+        get: impl Fn(&Dict, &str) -> Option<Object>,
+    ) -> Option<Vec<u8>> {
+        if version == 5 {
+            let hash = |salt: &[u8]| if revision < 6 { Sha256::digest(salt).to_vec() } else { hash6(b"", salt) };
             if user.len() < 48 || hash(&user[32..40]) != user[..32] {
                 return None;
             }
-            let sealed = text("UE")?;
-            let key = cbc::Decryptor::<aes::Aes256>::new_from_slices(&hash(&user[40..48]), &[0; 16])
+            return cbc::Decryptor::<aes::Aes256>::new_from_slices(&hash(&user[40..48]), &[0; 16])
                 .ok()?
-                .decrypt_padded_vec_mut::<NoPadding>(sealed.get(..32)?)
-                .ok()?;
-            return Some(Self { key, strings, streams });
+                .decrypt_padded_vec_mut::<NoPadding>(sealed)
+                .ok();
         }
-        let length = match version {
-            1 => 5,
-            4 => 16,
-            _ => (int("Length").unwrap_or(40) / 8).clamp(5, 16) as usize,
-        };
+        let length = usize::try_from(bits / 8).ok()?.min(16);
         let mut hash = Md5::new();
         hash.update(PADDING);
-        hash.update(owner.get(..32)?);
+        hash.update(owner);
         hash.update(permissions.to_le_bytes());
         hash.update(id);
         if revision >= 4 && matches!(get(dict, "EncryptMetadata"), Some(Object::Bool(false))) {
@@ -139,35 +198,38 @@ impl Crypt {
             }
         }
         key.truncate(length);
-        let expected = if revision == 2 {
-            rc4(&key, &PADDING)
-        } else {
-            let mut value = rc4(&key, &Md5::digest([&PADDING[..], id].concat()));
-            for i in 1..20u8 {
-                value = rc4(&key.iter().map(|b| b ^ i).collect::<Vec<_>>(), &value);
-            }
-            value
-        };
-        let compared = if revision == 2 { 32 } else { 16 };
-        (user.get(..compared)? == &expected[..compared]).then_some(Self { key, strings, streams })
+        if key.is_empty() {
+            return None;
+        }
+        if revision < 3 {
+            return (user == rc4(&key, &PADDING)).then_some(key);
+        }
+        let mut value = rc4(&key, &Md5::digest([&PADDING[..], id].concat()));
+        for i in 1..20u8 {
+            value = rc4(&key.iter().map(|b| b ^ i).collect::<Vec<_>>(), &value);
+        }
+        (user.get(..16)? == value).then_some(key)
+    }
+
+    /// Whether the file needs a password.
+    pub fn is_locked(&self) -> bool {
+        self.key.is_none()
     }
 
     fn undo(&self, method: Method, id: Id, data: &[u8]) -> Vec<u8> {
-        if method == Method::None {
-            return data.to_vec();
-        }
+        let Some(key) = self.key.as_deref().filter(|_| method != Method::None) else { return data.to_vec() };
         if method == Method::Aes256 {
-            return aes(&self.key, data);
+            return aes(key, data);
         }
         let mut hash = Md5::new();
-        hash.update(&self.key);
+        hash.update(&key[..key.len().min(self.length)]);
         hash.update(&id.0.to_le_bytes()[..3]);
         hash.update(id.1.to_le_bytes());
         if method == Method::Aes128 {
             hash.update(b"sAlT");
         }
         let key = hash.finalize();
-        let key = &key[..(self.key.len() + 5).min(16)];
+        let key = &key[..(self.length + 5).min(16)];
         if method == Method::Rc4 { rc4(key, data) } else { aes(key, data) }
     }
 

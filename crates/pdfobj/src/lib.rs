@@ -5,14 +5,18 @@
 use std::ops::Range;
 
 pub mod build;
+mod content;
 mod crypt;
 mod file;
 mod filters;
 mod lexer;
 mod object;
+mod parse;
 mod strings;
+mod tables;
 mod write;
 
+pub use content::{Operation, operators};
 pub use file::{File, Page};
 pub use filters::ascii85;
 pub use lexer::{Lexer, Token};

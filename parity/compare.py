@@ -74,7 +74,9 @@ def main():
     for file in files:
         name = hashlib.md5(file.encode()).hexdigest()[:12] + ".jsonl"
         try:
-            sides = [open(os.path.join(d, name), encoding="utf-8").read().removesuffix("\n").split("\n") for d in (reference, port)]
+            sides = [open(os.path.join(d, name), encoding="utf-8", newline="").read().split("\n") for d in (reference, port)]
+            # each line ends with a break; there can be none
+            sides = [side[:-1] if side[-1] == "" else side for side in sides]
         except FileNotFoundError as error:
             print("no result:", file, "in", os.path.dirname(error.filename))
             missing += 1

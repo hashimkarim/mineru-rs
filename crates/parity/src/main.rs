@@ -143,32 +143,43 @@ fn name_text(name: &[u8]) -> String {
 }
 
 /// Per page: resource fonts, the size and hash of the content and its number
-/// of operators.
+/// of operators, each null if it cannot be read.
 fn objects(path: &str) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
     let Some(file) = pdfobj::File::open(data) else { return vec![json!({"file": path, "error": true})] };
+    let fonts = |page: &pdfobj::Dict| {
+        let resources = match file.get(page, "Resources") {
+            None | Some(pdfobj::Object::Null) => return Some(Vec::new()),
+            Some(resources) => resources.dict()?.clone(),
+        };
+        let fonts = match file.get(&resources, "Font") {
+            None => return Some(Vec::new()),
+            Some(fonts) => fonts.dict()?.clone(),
+        };
+        let mut found = Vec::new();
+        for (name, font) in &fonts.0 {
+            let font = file.resolve(font).dict()?.clone();
+            let base = file.get(&font, "BaseFont").and_then(|base| base.name().map(name_text));
+            let map = match file.get(&font, "ToUnicode") {
+                Some(pdfobj::Object::Stream(map)) => Some(digest(&file.decode(&map)?)),
+                _ => None,
+            };
+            found.push(json!([name_text(name), base, map]));
+        }
+        found.sort_by_key(Value::to_string);
+        Some(found)
+    };
     let page = |(index, page): (usize, &pdfobj::Page)| {
-        let content = file.content(&page.dict).unwrap_or_default();
-        let mut operators = 0;
-        pdfobj::operations(&content, |_, _| operators += 1);
-        let resources = file.get_dict(&page.dict, "Resources").unwrap_or_default();
-        let fonts = file.get_dict(&resources, "Font").unwrap_or_default();
-        let mut fonts: Vec<Value> = fonts
-            .0
-            .iter()
-            .map(|(name, font)| {
-                let font = file.resolve(font);
-                let base = font.dict().and_then(|f| file.get(f, "BaseFont"));
-                let base = base.and_then(|b| b.name().map(name_text));
-                let map = font.dict().and_then(|f| file.get(f, "ToUnicode"));
-                let map = map.and_then(|m| m.stream().and_then(|s| file.decode(s))).map(|m| digest(&m));
-                json!([name_text(name), base, map])
-            })
-            .collect();
-        fonts.sort_by_key(Value::to_string);
+        let page = &page.dict;
+        let content = file.carefully(|file| match file.get(page, "Contents") {
+            None => Some(Vec::new()),
+            Some(_) => file.content(page),
+        });
+        let operators = content.as_deref().and_then(|data| Some(pdfobj::operators(data)?.len()));
         json!({
-            "file": path, "page": index, "box": file.numbers(&page.dict, "MediaBox"),
-            "content": [content.len(), digest(&content)], "operators": operators, "fonts": fonts,
+            "file": path, "page": index, "box": file.carefully(|file| file.numbers(page, "MediaBox")),
+            "content": content.map(|data| json!([data.len(), digest(&data)])), "operators": operators,
+            "fonts": file.carefully(|_| fonts(page)),
         })
     };
     file.pages.iter().enumerate().map(page).collect()

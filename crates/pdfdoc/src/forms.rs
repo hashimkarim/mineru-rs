@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use pdfium::{PAGEOBJ_FORM, PAGEOBJ_IMAGE, PAGEOBJ_PATH, PAGEOBJ_TEXT, Page, TextPage};
-use pdfobj::{Dict, File, Id, Object};
+use pdfobj::{Dict, File, Id, Object, Operation};
 
 use crate::geom::{self, BBox, Frame, IDENTITY, Matrix};
 use crate::objects::{self, Extents, MAX_DEPTH, Raw};
@@ -65,24 +65,20 @@ fn steps(data: &[u8]) -> Option<Vec<Step>> {
             })
             .collect();
     }
-    let mut steps = Some(Vec::new());
-    pdfobj::operations(data, |operator, operands| {
-        let step = match operator {
-            b"q" => Some(Step::Push),
-            b"Q" => Some(Step::Pop),
+    let mut steps = Vec::new();
+    for Operation { operator, operands } in &pdfobj::operators(data)? {
+        steps.push(match *operator {
+            b"q" => Step::Push,
+            b"Q" => Step::Pop,
             b"cm" => {
                 let values: Option<Vec<f64>> = operands.iter().map(Object::number).collect();
-                values.and_then(|v| v.try_into().ok()).map(Step::Turn)
+                Step::Turn(values?.try_into().ok()?)
             }
-            b"Do" => operands.first().and_then(|o| o.name()).map(|n| Step::Draw(n.to_vec())),
-            _ => return,
-        };
-        match (step, &mut steps) {
-            (Some(step), Some(steps)) => steps.push(step),
-            _ => steps = None,
-        }
-    });
-    steps
+            b"Do" => Step::Draw(operands.first()?.name()?.to_vec()),
+            _ => continue,
+        });
+    }
+    Some(steps)
 }
 
 /// The names of the objects that a content stream draws.

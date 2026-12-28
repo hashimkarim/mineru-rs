@@ -28,6 +28,10 @@ pub fn plain_name(name: &[u8]) -> String {
 
 /// `None` if a part that is needed cannot be read.
 pub fn read(file: &File, pages: &[usize]) -> Option<HashMap<usize, Fonts>> {
+    file.carefully(|file| read_pages(file, pages))
+}
+
+fn read_pages(file: &File, pages: &[usize]) -> Option<HashMap<usize, Fonts>> {
     let mut found = HashMap::new();
     for &index in pages {
         let page = &file.pages.get(index)?.dict;
@@ -217,13 +221,7 @@ fn count(file: &File, data: &[u8], resources: &Dict, inherited: Option<bool>, ac
         }
         Some(0)
     };
-    let mut total = Some(0);
-    pdfobj::operations(data, |operator, operands| {
-        if let Some(sum) = total {
-            total = step(operator, &operands).map(|n| sum + n);
-        }
-    });
-    total
+    pdfobj::operators(data)?.iter().map(|operation| step(operation.operator, &operation.operands)).sum()
 }
 
 /// Two bytes are a character.
