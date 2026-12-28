@@ -141,6 +141,13 @@ impl Element {
     }
 }
 
+/// The text of a document, without its declaration.
+pub fn text(data: &[u8]) -> Result<String> {
+    let text = decode(data)?;
+    let rest = text.strip_prefix("<?xml").and_then(|rest| rest.split_once("?>"));
+    Ok(rest.map_or(text.clone(), |(_, rest)| rest.to_string()))
+}
+
 /// Decodes a document by its byte order mark or its declaration.
 fn decode(data: &[u8]) -> Result<String> {
     let wide = |unit: fn([u8; 2]) -> u16, data: &[u8]| {

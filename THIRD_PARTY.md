@@ -26,6 +26,10 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Magika, as `mineru-magika` | 1.0.3 | Apache-2.0 | `crates/vision`: the model and its labels in `data`, part of the program |
 | olefile | 0.47 | BSD-2-Clause, with PIL's licence for older parts | `crates/pack`: which streams and properties are found |
 | CPython's `zipfile` and `csv` | 3.12 | PSF-2.0 | `crates/pack`, `crates/xml`, `crates/office` |
+| libxml2, as in lxml | 2.14.6 | MIT | `crates/markup/src/html.rs`: how wrong HTML is read |
+| lxml | 6.2.1 | BSD-3-Clause | `crates/markup`: behaviour of its trees |
+| resvg, with usvg and tiny-skia | 0.48.1 | Apache-2.0 or MIT; BSD-3-Clause | linked by `crates/media` |
+| resvg_py | 0.5.0 | MIT | `crates/media`: which options it draws with |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |

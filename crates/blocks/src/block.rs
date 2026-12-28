@@ -180,6 +180,8 @@ pub struct Hints {
     pub start: Option<i64>,
     /// Of an item of a list: its mark, if that is known.
     pub label: Option<String>,
+    /// The numbers of the elements that its text comes from.
+    pub sources: Vec<usize>,
 }
 
 /// Small pictures that stand inside a text: a stamp, a button, a symbol.

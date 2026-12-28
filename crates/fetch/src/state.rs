@@ -101,7 +101,8 @@ pub fn unready(place: &Path) -> Vec<String> {
     let list: Value = serde_json::from_slice(&text).unwrap_or_default();
     let files = list["files"].as_object().filter(|files| list["version"] == 1 && !files.is_empty());
     let file = |(name, size): (&String, &Value)| {
-        Some((name.clone(), Known { size: size.as_u64()?, digest: None })).filter(|_| is_payload(name))
+        let known = Known { size: size.as_u64()?, digest: None };
+        is_payload(name).then(|| (name.clone(), known))
     };
     let files: Option<BTreeMap<_, _>> = files.and_then(|files| files.iter().map(file).collect());
     files.map_or_else(|| vec![COMPLETE.into()], |files| missing(place, &Files(files), false))

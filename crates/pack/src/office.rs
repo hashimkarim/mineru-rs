@@ -35,7 +35,7 @@ fn large_record(data: &[u8], locator: usize, listed: u64) -> Result<usize> {
             && (at as u64 + 12).checked_add(u64_at(data, at + 4)) == Some(locator as u64)
     };
     let usual = [usize::try_from(listed).ok(), locator.checked_sub(56)];
-    for at in usual.into_iter().flatten().filter(|at| fits(at.min(&locator).to_owned())) {
+    if let Some(at) = usual.into_iter().flatten().find(|at| fits(*at.min(&locator))) {
         if u64_at(data, at + 4) > MAX_DIRECTORY {
             return Err(limit("the directory of the package is too large"));
         }

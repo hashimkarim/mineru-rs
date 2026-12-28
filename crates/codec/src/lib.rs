@@ -79,6 +79,11 @@ impl CodePage {
         self.chars(data).into_iter().collect()
     }
 
+    /// The text up to the first mistake.
+    pub fn decode_start(self, data: &[u8]) -> String {
+        self.chars(data).into_iter().map_while(|c| c).collect()
+    }
+
     /// The text with a sign for each mistake.
     pub fn decode_lossy(self, data: &[u8]) -> String {
         self.chars(data).into_iter().map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect()

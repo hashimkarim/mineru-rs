@@ -14,6 +14,7 @@ cores.workspace = true
 docvortex-core.workspace = true
 fetch.workspace = true
 imgops.workspace = true
+markup.workspace = true
 native.workspace = true
 paginate.workspace = true
 pdfdoc.workspace = true

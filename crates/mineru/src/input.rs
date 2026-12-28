@@ -1,7 +1,12 @@
 //! From a file of any kind to what the steps for its kind read: the port of
 //! `_prepare_input` in `parser/mineru_parser.py` and of `parser/pagination.py`.
 
+use std::path::Path;
+
+use blocks::block::Block;
 use blocks::document::{Divided, Document, Properties, TextSource, Tier};
+use blocks::span::{Span, Styles};
+use markup::page;
 use pack::Zip;
 use pack::ole::Ole;
 use paginate::image::{Prepared, single_page};
@@ -16,6 +21,15 @@ impl From<paginate::Error> for Error {
         match e {
             paginate::Error::Limit(why) => Self::new(Code::ResourceLimit, why),
             paginate::Error::Invalid(why) => Self::failed(why),
+        }
+    }
+}
+
+impl From<markup::Error> for Error {
+    fn from(e: markup::Error) -> Self {
+        match e {
+            markup::Error::Limit(why) => Self::new(Code::ResourceLimit, why),
+            markup::Error::Invalid(why) => Self::failed(why),
         }
     }
 }
@@ -60,7 +74,7 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
 }
 
 /// Formats without pages of a fixed size, which only have one way to be read.
-const PLAIN: &[&str] = &["csv", "tsv"];
+const PLAIN: &[&str] = &["csv", "html", "tsv"];
 
 /// What a file says about itself. Damage there does not keep it from being
 /// read.
@@ -80,15 +94,34 @@ fn properties(data: &[u8], kind: &str) -> Result<Properties> {
     }
 }
 
-fn convert_plain(data: &[u8], kind: &'static str, models: &Models, options: &Options) -> Result<Document> {
+/// Whether text is raised and lowered at once, which Python refuses.
+fn has_wrong_styles(block: &Block) -> bool {
+    fn is_wrong(span: &Span) -> bool {
+        match span {
+            Span::Text { styles, .. } => styles.has(Styles::SUPERSCRIPT.with(Styles::SUBSCRIPT)),
+            Span::Link { content, .. } => content.iter().any(is_wrong),
+            Span::Equation { .. } | Span::Code { .. } => false,
+        }
+    }
+    block.spans().iter().any(is_wrong) || block.children().iter().any(has_wrong_styles)
+}
+
+fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, options: &Options) -> Result<Document> {
     if !options.pages.is_empty() {
         return Err(Error::new(Code::PageRangeInvalid, "pages can only be chosen from PDF files"));
     }
-    let properties = properties(data, kind)?;
-    let pages = match kind {
-        "csv" | "tsv" => office::csv::convert(data, kind == "tsv")?,
+    let (properties, pages) = match kind {
+        "csv" | "tsv" => (properties(data, kind)?, office::csv::convert(data, kind == "tsv")?),
+        "html" => {
+            let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
+            let (properties, blocks) = page::convert(data, &source)?;
+            (properties, vec![blocks])
+        }
         _ => return Err(Error::failed(format!("Unsupported file type: {kind}"))),
     };
+    if pages.iter().flatten().any(has_wrong_styles) {
+        return Err(Error::failed("text cannot be both superscript and subscript"));
+    }
     let pages = pages.into_iter().enumerate().collect();
     Ok(Document {
         suffix: kind,
@@ -104,15 +137,25 @@ fn convert_plain(data: &[u8], kind: &'static str, models: &Models, options: &Opt
     })
 }
 
-/// Converts a file. `extension` is that of its name.
-pub fn convert(data: Vec<u8>, extension: &str, models: &Models, options: &Options) -> Result<Document> {
-    let kind = detect::kind(&data, &extension.to_lowercase(), &models.languages)?;
+/// The name without its extension and the extension, as Python splits them.
+pub fn split_name(path: &Path) -> (String, String) {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match name.rfind('.') {
+        Some(at) if at > 0 && at + 1 < name.len() => (name[..at].into(), name[at + 1..].into()),
+        _ => (name, String::new()),
+    }
+}
+
+/// Converts a file with this content. Its name helps to tell its kind, and a
+/// page may use files next to it.
+pub fn convert(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
+    let kind = detect::kind(&data, &split_name(path).1.to_lowercase(), &models.languages)?;
     if detect::is_image(&kind) {
         convert_image(&data, models, options)
     } else if kind == "pdf" {
         pdf::convert(data, models, options)
     } else if let Some(kind) = PLAIN.iter().find(|known| **known == kind) {
-        convert_plain(&data, kind, models, options)
+        convert_plain(&data, path, kind, models, options)
     } else {
         Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {kind}")))
     }

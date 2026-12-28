@@ -14,6 +14,7 @@ encoding_rs.workspace = true
 docvortex-core.workspace = true
 fetch.workspace = true
 imgops.workspace = true
+markup.workspace = true
 mineru.workspace = true
 mineru-cli.workspace = true
 paginate.workspace = true

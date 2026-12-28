@@ -1,0 +1,19 @@
+[package]
+name = "markup"
+description = "HTML and XHTML documents as blocks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+codec.workspace = true
+encoding_rs.workspace = true
+mathml.workspace = true
+media.workspace = true
+pyext.workspace = true
+sha2.workspace = true
+soup.workspace = true
+xml.workspace = true
+

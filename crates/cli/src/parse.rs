@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use blocks::document::{Document, Tier};
 use config::expand as expand_user;
 use mineru::error::{Code, Error, Result};
-use mineru::input;
+use mineru::input::{self, split_name};
 use mineru::models::Models;
 use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
@@ -54,7 +54,8 @@ const OPTIONS: &[Opt] = &[
 ];
 
 /// Extensions of the files that can be converted.
-const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2", "csv", "tsv"];
+const EXTENSIONS: &[&str] =
+    &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2", "csv", "tsv", "htm", "html", "shtml"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Format {
@@ -97,15 +98,6 @@ fn tier(name: &str) -> Result<Tier> {
         "standard" => Ok(Tier::Standard),
         "advanced" => Ok(Tier::Advanced),
         _ => Err(usage(format!("Unsupported tier: {name}"))),
-    }
-}
-
-/// The name without its extension and the extension, as Python splits them.
-fn split_name(path: &Path) -> (String, String) {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    match name.rfind('.') {
-        Some(at) if at > 0 && at + 1 < name.len() => (name[..at].into(), name[at + 1..].into()),
-        _ => (name, String::new()),
     }
 }
 
@@ -177,7 +169,7 @@ fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> 
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
         return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
     }
-    input::convert(fs::read(path).map_err(failed)?, &split_name(path).1, models, options)
+    input::convert(fs::read(path).map_err(failed)?, path, models, options)
 }
 
 fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) -> Result<()> {

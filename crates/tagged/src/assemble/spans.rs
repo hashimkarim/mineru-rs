@@ -12,9 +12,9 @@ use pyext::re;
 
 use super::{Assembler, Instance, Kept, Rejected};
 use crate::lines::ink;
-use crate::math::{Math, strip_delimiters};
 use crate::page::Object;
 use crate::tree::{Child, Decoration, NodeId};
+use mathml::{Math, strip_delimiters};
 
 fn styles(c: &Char) -> Styles {
     let mut styles = Styles::NONE;

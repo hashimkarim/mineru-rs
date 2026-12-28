@@ -11,6 +11,7 @@ blocks.workspace = true
 cores.workspace = true
 docvortex-core.workspace = true
 imgops.workspace = true
+mathml.workspace = true
 native.workspace = true
 pdfdoc.workspace = true
 pdfium.workspace = true

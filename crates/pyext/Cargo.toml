@@ -9,3 +9,4 @@ publish.workspace = true
 [dependencies]
 libc.workspace = true
 fancy-regex.workspace = true
+unicode-normalization.workspace = true

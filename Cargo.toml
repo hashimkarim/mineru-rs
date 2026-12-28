@@ -29,6 +29,9 @@ libc = "0.2"
 libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
+mathml = { path = "crates/mathml" }
+media = { path = "crates/media" }
+markup = { path = "crates/markup" }
 office = { path = "crates/office" }
 pack = { path = "crates/pack" }
 paginate = { path = "crates/paginate" }
@@ -40,6 +43,7 @@ pictures = { path = "crates/pictures" }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 png = "0.18"
 pyext = { path = "crates/pyext" }
+resvg = { version = "=0.48.1", default-features = false, features = ["raster-images"] }
 sha2 = "0.10"
 smol_str = "0.3"
 regex = "1"

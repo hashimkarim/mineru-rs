@@ -9,6 +9,7 @@ mod num;
 pub mod re;
 mod text;
 mod unicode_data;
+pub mod url;
 
 pub use argsort::argsort;
 pub use num::*;
@@ -63,6 +64,19 @@ pub fn decode_utf8(data: &[u8]) -> Result<&str, String> {
             _ => format!("'utf-8' codec can't decode bytes in position {at}-{}: {why}", at + len - 1),
         }
     })
+}
+
+/// `urllib.parse.quote`, which leaves `/` as it is.
+pub fn quote(text: &[u8]) -> String {
+    let mut out = String::new();
+    for byte in text {
+        if byte.is_ascii_alphanumeric() || b"_.-~/".contains(byte) {
+            out.push(*byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// `urllib.parse.unquote`

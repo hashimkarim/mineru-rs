@@ -132,7 +132,7 @@ mod tests {
             part(Kind::TableBody, [0.5; 4], Content::Plain(String::new())),
         ];
         let table = Block::new(Kind::Table, Some([0.0; 4]), Content::Blocks(children));
-        let found = serde_json::to_value(Entry(&table)).unwrap();
+        let found = serde_json::to_value(Entry(&table, &Options::default())).unwrap();
         assert_eq!(found["bbox"][0], 0.5);
         assert_eq!(found["captions"][0]["content"], "one");
         assert_eq!(found["captions"][1]["content"], "two");

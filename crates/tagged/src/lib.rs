@@ -8,7 +8,6 @@ mod assemble;
 pub mod captions;
 pub mod frames;
 mod lines;
-pub mod math;
 pub mod order;
 pub mod page;
 pub mod tree;

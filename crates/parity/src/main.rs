@@ -6,6 +6,7 @@ mod bent;
 mod cells;
 mod classify;
 mod collect;
+mod dom;
 mod early;
 mod fill;
 mod finals;
@@ -55,6 +56,7 @@ fn main() {
             "merge" => merge::lines(&path),
             "native" => native::lines(&path),
             "tables" => tables::lines(&path),
+            "dom" => dom::lines(&path),
             "tagged" => tagged::lines(&path),
             "cells" => cells::lines(&path),
             "recover" => recover::lines(&path),

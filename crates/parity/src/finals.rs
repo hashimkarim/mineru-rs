@@ -8,16 +8,12 @@ use mineru::selection::Selection;
 use render::markdown;
 use serde_json::{Value, json};
 
-fn extension(path: &str) -> &str {
-    path.rsplit_once('.').map_or("", |(_, extension)| extension)
-}
-
 /// What the program writes for a file: the Markdown with its pictures, and
 /// the middle JSON.
 pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
     let models = crate::models();
     let data = std::fs::read(path).expect("a readable file");
-    let mut document = match input::convert(data, extension(path), &models, &Options::new(tier)) {
+    let mut document = match input::convert(data, path.as_ref(), &models, &Options::new(tier)) {
         Ok(document) => document,
         Err(e) => {
             eprintln!("{e}");
@@ -29,7 +25,9 @@ pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
         block.image.inline = None;
         block.children_mut().iter_mut().for_each(forget_pictures);
     }
-    document.pages.iter_mut().flat_map(|page| &mut page.blocks).for_each(forget_pictures);
+    if document.suffix == "pdf" {
+        document.pages.iter_mut().flat_map(|page| &mut page.blocks).for_each(forget_pictures);
+    }
     vec![json!({"file": path, "middle": document}), json!({"file": path, "markdown": markdown})]
 }
 
@@ -42,7 +40,7 @@ pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
         let mut options = Options::new(tier);
         options.pages = Selection::parse(pages).expect("a valid selection");
         let data = std::fs::read(path).expect("a readable file");
-        let archive = match input::convert(data, extension(path), &models, &options) {
+        let archive = match input::convert(data, path.as_ref(), &models, &options) {
             Ok(document) => mineru_cli::output::zip(document, &Default::default()).expect("an archive"),
             Err(e) => {
                 out.push(json!({"file": path, "pages": pages, "error": e.code.name()}));
