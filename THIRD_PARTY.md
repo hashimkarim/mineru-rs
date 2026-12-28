@@ -18,6 +18,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | ONNX Runtime, through the crate `ort` 2.0.0-rc.15 (MIT or Apache-2.0) | 1.32.0 | MIT | loaded by `crates/vision` when it runs |
+| llama.cpp with ggml, as built for mineru-llama-cpp 0.2.4 | b12503 | MIT; its parts MIT, BSD and public domain; libgomp from GCC, GPL-3.0 with the GCC Runtime Library Exception ([texts](licenses/llama.cpp-b12503.txt)) | a program that is started by `crates/vlm`; packages bring it unchanged |
 | PaddleOCR, PP-OCRv6 | | Apache-2.0 | the list of characters in `crates/vision/data`; `crates/vision/src/bent.rs` |
 | LynxTSR, as changed by MinerU | 6f18fee | Apache-2.0, copyright 2026 B. Sibisrinivas; its model has parts of SLANet+ (PaddleOCR, Baidu, Apache-2.0) | `crates/tables/src/lynx` |
 | RapidDoc (RapidAI), as changed by MinerU | 0.9.13 | Apache-2.0 | `crates/tables` |

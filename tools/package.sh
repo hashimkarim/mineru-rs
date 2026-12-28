@@ -14,6 +14,11 @@ mkdir -p "$out"
 cp "$CARGO_TARGET_DIR/release/mineru-kit" "$out"
 cp -L "$PDFIUM_LIB" "$out"
 cp -L "$ORT_DYLIB_PATH" "$out/libonnxruntime.so"
+# llama.cpp for the processor, without the part for graphics cards
+llama=$(realpath "$(dirname "$MINERU_LLAMA_SERVER")/..")
+mkdir -p "$out/llama/bin"
+cp "$llama/bin/llama-server" "$llama/bin/libggml-cpu.so" "$out/llama/bin"
+cp -rL "$llama/lib" "$out/llama"
 cp -r LICENSE.md THIRD_PARTY.md licenses "$out"
 
 home=$(mktemp -d)
@@ -21,10 +26,13 @@ trap 'rm -rf "$home"' EXIT
 mkdir "$home/.mineru"
 ln -s "$MINERU_HOME/models" "$home/.mineru/models"
 pdf=$(corpus sub10 | sort | head -1)
+small=$MINERU_RS_CORPORA/sub10/12.pdf
 for tier in flash basic; do
   env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" parse "$pdf" --tier "$tier" -o "$home/$tier.md" 2> "$home/log" || { cat "$home/log"; exit 1; }
   [[ -s $home/$tier.md ]] || { echo "no Markdown with $tier"; exit 1; }
 done
+env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" parse "$small" --tier standard -o "$home/standard.md" 2> "$home/log" || { cat "$home/log"; exit 1; }
+[[ -s $home/standard.md ]] || { echo "no Markdown with standard"; exit 1; }
 kept=$(find "$home" -mindepth 1 ! -name '*.md' ! -name log ! -path "$home/.mineru*")
 [[ -z $kept ]] || { echo "left behind: $kept"; exit 1; }
 echo "PASS: $(du -sh "$out" | cut -f1) in $out"

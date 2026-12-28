@@ -134,14 +134,31 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `paginate`: long pages of PDF files (`document/{pdf_pagination,_vector_pdf,_single_image_pdf}.py`, `parser/pagination.py`) | done | `parity/stage.sh long long long-mixed`: where each new page is from, the plan, and the size, text and every drawn pixel of each page: 543 of 543 and 454 of 454 lines equal for two sets of 137 files (`make_long.py`: joined pages, vector pages, single pictures, turned, cropped, with layers, forms, patterns, damaged), whole and without their first page. The same on sub10, docs-small, docs, hostile and olmocr, where nothing is long enough to divide |
 | `paginate`: pictures as input, long ones and leaflets divided into pages (`document/{image_pagination,_wide_folds,_streaming_png}.py`), files' kinds from their content (`document/detection.py`) | done but for the kinds of packages (office files, books) | `parity/stage.sh image images made-images`: kind, plan, size and every drawn pixel of each page equal for 117 and 107 files (`make_images.py`: long, wide, turned, with profiles, damaged, over 80 million pixels), with and without dividing: 699 of 699 and 860 of 860 lines |
 | Comparison scripts (`parity/stage.sh`, `compare.py`) | in use; no self-test yet | |
-| `mineru::pdf`, `mineru-kit parse`: `flash` | done for text and scans (lines, tables' orientation, straightened pages), page ranges, zip output, long pages; the configuration file not started | `parity/stage.sh flash`: middle JSON and Markdown equal on olmocr (420 of 420 lines in 210 files), sub10 (20 of 20), docs (10 of 10 in five documents, 292 pages), docs-small (4 of 4) and hostile (10 of 10). `parity/stage.sh archive`: every file in the zip archive, with the pictures byte by byte, for all pages and for `-p 1,3-4,r2`: equal on sub10 (98 of 98 files), hostile (30 of 30) and docs-small (273 of 273) |
-| `mineru-kit parse`: `basic` | done but for what `flash` lacks too | `parity/stage.sh basic`: middle JSON and Markdown equal on sub10, hostile, docs-small (17 files) and on 8 made pages with seals (`make_seals.py`); olmocr 420 of 420 lines in 210 files; docs 10 of 10 lines in five documents (292 pages) |
+| `mineru::pdf`, `mineru-kit parse`: `flash` | done for text and scans (lines, tables' orientation, straightened pages), page ranges, zip output, long pages | `parity/stage.sh flash`: middle JSON and Markdown equal on olmocr (420 of 420 lines in 210 files), sub10 (20 of 20), docs (10 of 10 in five documents, 292 pages), docs-small (4 of 4), hostile (10 of 10), long and long-mixed (272 of 272 each). `parity/stage.sh archive`: every file in the zip archive, with the pictures byte by byte, for all pages and for `-p 1,3-4,r2`: equal on sub10 (98 of 98 files), hostile (30 of 30), docs-small (273 of 273), docs (494 of 494), long (4190 of 4190) and pictures (images 530 of 530, made-images 949 of 949) |
+| `mineru-kit parse`: `basic` | done but for what `flash` lacks too | `parity/stage.sh basic`: middle JSON and Markdown equal on sub10, hostile, docs-small (17 files) and on 8 made pages with seals (`make_seals.py`); olmocr 420 of 420 lines in 210 files; docs 10 of 10 lines in five documents (292 pages). `archive_basic`: sub10 106 of 106 files, hostile 30, docs-small 278, images 530, made-images 949, all equal |
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
-| `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off; the engines not started | with the row below |
-| `mineru::{high,review}`: the tiers `standard` and `advanced` | in progress: pages done, no engine yet | `parity/stage.sh high sub10`: middle JSON and Markdown equal, 20 of 20 lines, with the answers that the large model gave to Python (`parity/answers.py`) |
+| `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off | with the row below |
+| `mineru::{high,review}`: the tiers `standard` and `advanced` | done on the files at the right; long documents and olmocr not compared yet | `parity/stage.sh high …` and `xhigh …`, with the answers that the large model gave to Python (`parity/answers.py`): middle JSON and Markdown equal on sub10 (20 of 20 lines), docs-small (4 of 4) and hostile (10 of 10) for both tiers |
+| `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done; on graphics cards only if `MINERU_LLAMA_CPP_BACKEND=vulkan` says so | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
+| `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
+| `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
+| `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
 | Everything else | not started | |
 
 ## Deliberate differences
+
+- The large model runs in a process of its own: `llama-server`, from the same
+  build of llama.cpp that Python loads into its process. It is asked the same,
+  listens on this computer only, with a key that no other process knows, and
+  ends with the program. It gets as many threads as the program may use cores;
+  Python always takes all cores of the machine.
+- The port never writes to `config.yaml`. Python stores there which site it
+  loaded models from and whether it uses a graphics card.
+- The engines vLLM, LMDeploy and MLX, which are Python programs, and the small
+  models in PyTorch are not started by the port. A server that runs one of them
+  can be used through `model.vlm.server_url`.
+- Texts are in English only; Python has Chinese ones too.
+- Help texts are plain, without Typer's frames.
 
 - Where Python's table recovery stops with an `IndexError` (some areas that
   hold no real table), the port finds no grid. Python then does the same,
