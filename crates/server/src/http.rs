@@ -3,6 +3,7 @@
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
@@ -16,7 +17,6 @@ use flate2::write::GzEncoder;
 use http_body_util::BodyExt;
 use serde::Serialize;
 
-use crate::files::{Blob, View};
 use crate::problem::{Problem, Result};
 
 /// Shorter answers are not compressed.
@@ -230,11 +230,11 @@ enum Piece {
 }
 
 /// Sends the pieces one after another, with little in memory.
-fn stream(mut file: File, blob: Blob, pieces: Vec<Piece>) -> Body {
+fn stream(mut file: File, keeps: Box<dyn std::any::Any + Send>, pieces: Vec<Piece>) -> Body {
     let (send, receive) = tokio::sync::mpsc::channel::<io::Result<Bytes>>(2);
     tokio::task::spawn_blocking(move || {
         // It cannot be deleted while it is sent.
-        let _blob = blob;
+        let _keeps = keeps;
         let mut write = |piece| -> io::Result<()> {
             let gone = |_| io::Error::from(io::ErrorKind::BrokenPipe);
             match piece {
@@ -284,23 +284,35 @@ fn http_date(seconds: i64) -> String {
     format!("{weekday}, {day:02} {name} {year:04} {:02}:{:02}:{:02} GMT", time / 3600, time / 60 % 60, time % 60)
 }
 
+/// A file to send.
+pub struct Sent {
+    /// What the caller may call it.
+    pub name: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    /// Another one if the content is another one.
+    pub tag: String,
+    /// Dropped when the file is no longer needed.
+    pub keeps: Box<dyn std::any::Any + Send>,
+}
+
 /// Sends a result, or the parts of it that are asked for.
-pub fn download(view: &View, blob: Blob, headers: &HeaderMap) -> Result<Response> {
-    let file = File::open(&blob.path)?;
-    let (_, extension) = mineru::input::split_name(view.name.as_ref());
+pub fn download(sent: Sent, headers: &HeaderMap) -> Result<Response> {
+    let file = File::open(&sent.path)?;
+    let (_, extension) = mineru::input::split_name(sent.name.as_ref());
     let kind = match extension.to_lowercase().as_str() {
         "zip" => "application/zip",
         "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "html" => "text/html; charset=utf-8",
         _ => "application/octet-stream",
     };
-    let quoted = pyext::quote(view.name.as_bytes());
+    let quoted = pyext::quote(sent.name.as_bytes());
     let place =
-        if quoted == view.name { format!("filename=\"{quoted}\"") } else { format!("filename*=utf-8''{quoted}") };
+        if quoted == sent.name { format!("filename=\"{quoted}\"") } else { format!("filename*=utf-8''{quoted}") };
     let changed = file.metadata()?.modified()?.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let changed = http_date(changed as i64);
-    let tag = format!("\"{}\"", &blob.sha256[..32]);
-    let size = blob.bytes;
+    let tag = format!("\"{}\"", sent.tag);
+    let size = sent.bytes;
     let is_same = text(headers, header::IF_RANGE).is_none_or(|known| known == changed || known == tag);
     let parts = match text(headers, header::RANGE).filter(|_| is_same) {
         Some(asked) => match read_range(asked, size) {
@@ -341,7 +353,7 @@ pub fn download(view: &View, blob: Blob, headers: &HeaderMap) -> Result<Response
     };
     head.push((header::CONTENT_TYPE, kind));
     head.push((header::CONTENT_LENGTH, length.to_string()));
-    let mut answer = (status, stream(file, blob, pieces)).into_response();
+    let mut answer = (status, stream(file, sent.keeps, pieces)).into_response();
     for (name, value) in head {
         answer.headers_mut().insert(name, HeaderValue::from_str(&value).map_err(Problem::internal)?);
     }

@@ -80,8 +80,11 @@ def contents(data):
     """The files in an archive, or the data."""
     if data[:4] == b"\x89PNG":
         # as `parity/compare.py` does: the pixels count, not how they are packed
-        with Image.open(io.BytesIO(data)) as image:
-            return image.mode, image.size, sha(image.tobytes())
+        try:
+            with Image.open(io.BytesIO(data)) as image:
+                return image.mode, image.size, sha(image.tobytes())
+        except OSError:
+            return sha(data)
     if data[:2] != b"PK":
         return sha(data)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:

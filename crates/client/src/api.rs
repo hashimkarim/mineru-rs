@@ -24,11 +24,19 @@ const LONGEST_WAIT: Duration = Duration::from_secs(60);
 /// What is read of an answer that is no result.
 const MOST_JSON: u64 = 64 << 20;
 
+/// What was going on when a connection broke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Request,
+    Upload,
+    Download,
+}
+
 /// Why a request came to nothing.
 #[derive(Clone, Debug)]
 pub enum Error {
     /// The server cannot be reached, or the connection broke.
-    Transport(String),
+    Transport(Step, String),
     /// It refused, with this status.
     Refused { status: u16, detail: Detail },
     /// It said something that cannot be right.
@@ -44,7 +52,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::Transport(why) => write!(f, "the parse server cannot be reached: {why}"),
+            Self::Transport(Step::Request, why) => write!(f, "the parse server cannot be reached: {why}"),
+            Self::Transport(Step::Upload, why) => write!(f, "the file could not be sent: {why}"),
+            Self::Transport(Step::Download, why) => write!(f, "the result could not be loaded: {why}"),
             Self::Refused { status, detail } => write!(f, "{} (HTTP {status}, {})", detail.message, detail.code),
             Self::Protocol(why) => write!(f, "the parse server gave a wrong answer: {why}"),
             Self::Local(why) => f.write_str(why),
@@ -67,10 +77,14 @@ fn local(why: impl fmt::Display) -> Error {
 }
 
 impl Error {
+    fn during(self, step: Step) -> Self {
+        if let Self::Transport(_, why) = self { Self::Transport(step, why) } else { self }
+    }
+
     /// Whether another try may help.
     pub fn is_passing(&self) -> bool {
         match self {
-            Self::Transport(_) | Self::Damaged(_) => true,
+            Self::Transport(..) | Self::Damaged(_) => true,
             Self::Refused { status, .. } => matches!(status, 408 | 429 | 500 | 502 | 503 | 504),
             Self::Protocol(_) | Self::Local(_) | Self::Stopped => false,
         }
@@ -83,6 +97,8 @@ pub struct Limits {
     pub connect: Duration,
     /// For the answer to begin, and between its parts.
     pub answer: Duration,
+    /// The same while a file is sent or loaded.
+    pub transfer: Duration,
 }
 
 /// The scheme, the host and the port of an address. `None` if it is none of
@@ -130,7 +146,10 @@ impl Answer {
     /// The whole body.
     pub fn read(self) -> Result<Vec<u8>> {
         let mut out = Vec::new();
-        self.body.take(MOST_JSON + 1).read_to_end(&mut out).map_err(|e| Error::Transport(e.to_string()))?;
+        self.body
+            .take(MOST_JSON + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| Error::Transport(Step::Request, e.to_string()))?;
         if out.len() as u64 > MOST_JSON { Err(wrong("the answer is too long")) } else { Ok(out) }
     }
 
@@ -211,7 +230,7 @@ fn pause(wait: Duration, stop: &Stop) -> Result<()> {
 #[derive(Default)]
 pub struct Uploads {
     tries: u32,
-    is_there: bool,
+    pub is_there: bool,
 }
 
 /// A parse server.
@@ -220,6 +239,7 @@ pub struct Api {
     pub base: String,
     key: Option<String>,
     agent: Agent,
+    limits: Limits,
     /// Asked if the work is to end.
     pub stop: Stop,
     /// Sent with every request to the server.
@@ -237,15 +257,12 @@ impl Api {
             .max_redirects(0)
             .max_redirects_will_error(false)
             .timeout_connect(Some(limits.connect))
-            .timeout_recv_response(Some(limits.answer))
-            .timeout_per_read(Some(limits.answer))
-            .timeout_per_write(Some(limits.answer))
             .user_agent("mineru-rs");
         if is_near(&base) {
             config = config.proxy(None);
         }
         let key = key.filter(|key| !key.is_empty());
-        Ok(Self { base, key, agent: config.build().into(), stop: Stop::default(), headers: Vec::new() })
+        Ok(Self { base, key, agent: config.build().into(), limits, stop: Stop::default(), headers: Vec::new() })
     }
 
     /// An address that the server gave, which may be a part of one.
@@ -263,6 +280,17 @@ impl Api {
 
     /// Sends a request once.
     pub fn ask(&self, method: &str, url: &str, headers: &[(&str, &str)], send: Send) -> Result<Answer> {
+        self.ask_within(self.limits.answer, method, url, headers, send)
+    }
+
+    fn ask_within(
+        &self,
+        limit: Duration,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        send: Send,
+    ) -> Result<Answer> {
         let mut request = Request::builder().method(method).uri(url);
         for (name, value) in headers {
             request = request.header(*name, *value);
@@ -294,7 +322,10 @@ impl Api {
             }
         };
         let request = request.body(body).map_err(wrong)?;
-        let answer = self.agent.run(request).map_err(|e| Error::Transport(e.to_string()))?;
+        let request = self.agent.configure_request(request);
+        let request = request.timeout_recv_response(Some(limit)).timeout_per_read(Some(limit));
+        let request = request.timeout_per_write(Some(limit)).build();
+        let answer = self.agent.run(request).map_err(|e| Error::Transport(Step::Request, e.to_string()))?;
         let (head, body) = answer.into_parts();
         let body = Box::new(body.into_reader());
         Ok(Answer { status: head.status.as_u16(), headers: head.headers, body })
@@ -313,7 +344,7 @@ impl Api {
             let wait = match (asked, &result) {
                 _ if tries == TRIES => None,
                 (Some(wait), _) => wait,
-                (None, Err(Error::Transport(_))) => Some(usual_wait(tries)),
+                (None, Err(Error::Transport(..))) => Some(usual_wait(tries)),
                 (None, _) => None,
             };
             let Some(wait) = wait else { return result };
@@ -373,7 +404,7 @@ impl Api {
     fn send_file(&self, (url, headers): (String, Vec<(&str, &str)>), path: &Path) -> Result<()> {
         let file = File::open(path).map_err(local)?;
         let size = file.metadata().map_err(local)?.len();
-        let answer = self.ask("PUT", &url, &headers, Send::File(file, size))?;
+        let answer = self.ask_within(self.limits.transfer, "PUT", &url, &headers, Send::File(file, size))?;
         if answer.status >= 400 { answer.json().map(drop) } else { Ok(()) }
     }
 
@@ -387,7 +418,7 @@ impl Api {
                 return Err(wrong("the file was sent too often"));
             }
             uploads.tries += 1;
-            let result = self.send_file(self.check_link(&link)?, path);
+            let result = self.send_file(self.check_link(&link)?, path).map_err(|e| e.during(Step::Upload));
             uploads.is_there = result.is_ok();
             task = self.query(&task)?;
             if let Err(e) = result {
@@ -408,7 +439,7 @@ impl Api {
     fn download_once(&self, url: &str, path: &Path) -> Result<()> {
         let mut url = self.resolve(url, None)?;
         for _ in 0..6 {
-            let answer = self.ask("GET", &url, &[], Send::Nothing)?;
+            let answer = self.ask_within(self.limits.transfer, "GET", &url, &[], Send::Nothing)?;
             if matches!(answer.status, 301 | 302 | 303 | 307 | 308) {
                 let next = answer.header(header::LOCATION).ok_or_else(|| wrong("a redirect without an address"))?;
                 url = self.resolve(next, Some(&url))?;
@@ -425,7 +456,7 @@ impl Api {
                     Ok(0) => break,
                     Ok(count) => count,
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(Error::Transport(e.to_string())),
+                    Err(e) => return Err(Error::Transport(Step::Download, e.to_string())),
                 };
                 if self.stop.is_asked() {
                     return Err(Error::Stopped);
@@ -448,7 +479,10 @@ impl Api {
         for tries in 1.. {
             let url = task.file().result_url.clone().filter(|_| task.file().status == Status::Completed);
             let url = url.ok_or_else(|| wrong("the task has no result"))?;
-            let result = self.download_once(&url, path).and_then(|()| check(path).map_err(Error::Damaged));
+            let result = self
+                .download_once(&url, path)
+                .map_err(|e| e.during(Step::Download))
+                .and_then(|()| check(path).map_err(Error::Damaged));
             let Err(e) = result else { return Ok(task) };
             // whatever it was, the task may have a better address by then
             if tries == TRIES || matches!(e, Error::Local(_) | Error::Stopped) {
@@ -481,7 +515,7 @@ mod tests {
         assert_eq!(origin("http://a:b@c/"), None);
         assert_eq!(origin("ftp://a/"), None);
         assert!(is_near("http://127.0.0.1:8000") && is_near("http://192.168.0.1") && !is_near("https://mineru.net"));
-        let limits = Limits { connect: Duration::from_secs(1), answer: Duration::from_secs(1) };
+        let limits = Limits { connect: Duration::ZERO, answer: Duration::ZERO, transfer: Duration::ZERO };
         let api = Api::new("https://a.b/api/", None, limits).unwrap();
         assert_eq!(api.resolve("v1/x", None).unwrap(), "https://a.b/api/v1/x");
         assert_eq!(api.resolve("/v1/x", None).unwrap(), "https://a.b/v1/x");

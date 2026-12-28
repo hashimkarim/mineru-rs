@@ -161,6 +161,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | `server`, `mineru-kit api-server`: the parse server with tasks, uploads, files from the web, results in all formats, keys and the pages at `/docs` and `/redoc` | done; the tier `auto` does not look for graphics cards yet | `parity/api_server.py`, in a network of its own: status, headers that matter and content of the answers to 256 requests (tier `flash`), 273 (`basic`) and 15 with a key equal; results file by file, pictures by their pixels |
 | `client`, `mineru-kit parse --remote`: conversion on a parse server, with uploads, broken connections and moved results | done; never tried with the official service, as no document may go there | `parity/remote.py`, both programs with Python's server, the port's, and one that plays 39 kinds of faults: 96 of 96 results and lists of requests equal |
+| `server::file_parse`, `mineru-kit file-parse-server`: one request, with the result as the answer | done | `parity/file_parse.py`: status, headers and content of the answers, before Python's parse server and one that plays faults, with both programs killed in the middle and each going on with the folder of the other: 232 of 232 equal |
 | Everything else | not started | |
 
 ## Deliberate differences

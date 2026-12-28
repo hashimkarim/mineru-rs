@@ -32,6 +32,8 @@ ftfy = { path = "crates/ftfy" }
 getrandom = "0.4"
 http-body = "1"
 http-body-util = "0.1"
+multer = "3"
+rusqlite = { version = "0.37", features = ["bundled"] }
 httpdate = "1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
@@ -70,7 +72,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 tagged = { path = "crates/tagged" }
 tables = { path = "crates/tables" }
-tokio = { version = "1", features = ["net", "rt-multi-thread", "sync", "time", "signal"] }
+tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "sync", "time", "signal"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }

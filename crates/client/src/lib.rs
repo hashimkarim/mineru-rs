@@ -5,6 +5,6 @@ mod api;
 mod remote;
 mod wire;
 
-pub use api::{Answer, Api, Error, Limits, Send, Uploads, is_near, origin};
-pub use remote::{Failure, OFFICIAL, Order, Remote};
+pub use api::{Answer, Api, Error, Limits, Send, Step, Uploads, is_near, origin};
+pub use remote::{Failure, OFFICIAL, Order, Remote, check_archive};
 pub use wire::{Detail, FileState, Link, Parsed, Status, TaskState};

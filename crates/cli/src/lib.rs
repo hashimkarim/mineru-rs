@@ -2,6 +2,7 @@
 
 mod api_server;
 mod args;
+mod file_parse_server;
 mod models;
 mod parse;
 mod vlm_server;
@@ -22,13 +23,14 @@ Options:
   --help     Show this message and exit.
 
 Commands:
-  parse       Parse files or directories into markdown, middle JSON, or zip
-              outputs.
-  api-server  Start the self-hosted MinerU parsing API service.
-  vlm-server  Start the local VLM server with OpenAI-compatible chat
-              completions.
-  models      Download, inspect, and verify local MinerU models.
-  version     Print the version.
+  parse              Parse files or directories into markdown, middle JSON,
+                     or zip outputs.
+  api-server         Start the self-hosted MinerU parsing API service.
+  file-parse-server  Start a server that answers with the result of one file.
+  vlm-server         Start the local VLM server with OpenAI-compatible chat
+                     completions.
+  models             Download, inspect, and verify local MinerU models.
+  version            Print the version.
 ";
 
 /// Lets the allocator keep the memory of large tensors, which are made again
@@ -64,6 +66,7 @@ pub fn kit() -> ExitCode {
         }
         ["parse", ref rest @ ..] => parse::run(rest),
         ["api-server", ref rest @ ..] => api_server::run(rest),
+        ["file-parse-server", ref rest @ ..] => file_parse_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
         ["models", ref rest @ ..] => models::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),

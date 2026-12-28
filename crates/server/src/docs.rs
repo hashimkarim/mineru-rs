@@ -12,6 +12,9 @@ macro_rules! asset {
     };
 }
 
+pub const API_SERVER: &[u8] = asset!("api_server.json");
+pub const FILE_PARSE: &[u8] = asset!("file_parse.json");
+
 fn page(title: &str, head: &str, body: &str) -> Response {
     let meta = "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
     let head = format!("{meta}<link rel=\"icon\" href=\"data:,\"><title>MinerU API - {title}</title>{head}");
@@ -37,9 +40,10 @@ const REDOC: &str = "<redoc spec-url=\"/openapi.json\"></redoc>
 ";
 
 /// `None` if the path is none of these pages.
-pub fn answer(call: &Call, path: &[&str]) -> Option<Result<Response>> {
+/// `interface` describes the server in the form of OpenAPI, packed.
+pub fn answer(call: &Call, path: &[&str], interface: &'static [u8]) -> Option<Result<Response>> {
     let answer = match path {
-        ["openapi.json"] => packed("application/json", asset!("api_server.json")),
+        ["openapi.json"] => packed("application/json", interface),
         ["docs"] => page("Swagger UI", "<link rel=\"stylesheet\" href=\"/docs/assets/swagger-ui.css\">", SWAGGER),
         ["redoc"] => page("ReDoc", "<style>body { margin: 0 }</style>", REDOC),
         ["docs", "assets", "swagger-ui-bundle.js"] => packed("text/javascript", asset!("swagger-ui-bundle.js")),

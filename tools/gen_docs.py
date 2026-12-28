@@ -28,5 +28,10 @@ write("redoc.standalone.js", (static / "redoc.standalone.js").read_text().replac
 
 from mineru.parser.api_server import create_app  # noqa: E402
 
+from mineru.kit.file_parse.app import create_app as file_parse  # noqa: E402
+from mineru.kit.file_parse.settings import FileParseSettings  # noqa: E402
+
 compact = {"ensure_ascii": False, "separators": (",", ":")}
 write("api_server.json", json.dumps(create_app(tiers=("flash",)).openapi(), **compact).encode())
+settings = FileParseSettings("http://127.0.0.1:8000")
+write("file_parse.json", json.dumps(file_parse(settings).openapi(), **compact).encode())

@@ -74,11 +74,19 @@ class Faulty(http.server.BaseHTTPRequestHandler):
         if length:
             self.close_connection = True
 
-    def answer(self):
+    def split(self, body):
+        """The number of the fault, and the path below that."""
         key, _, rest = self.path[1:].partition("/")
+        return key, rest
+
+    def name(self, key):
+        return "t 1"
+
+    def answer(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        key, rest = self.split(body)
         fault, state = FAULTS[int(key)], self.state.setdefault(key, {"asked": 0, "sent": 0, "got": 0, "there": False})
         state.setdefault("requests", []).append((self.command, rest, self.headers.get("Authorization")))
-        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         base = f"http://127.0.0.1:{self.server.server_port}/{key}"
         away = f"http://localhost:{self.server.server_port}/{key}"
         error = lambda code, **more: {"error": {"code": code, "message": f"it is {code}"} | more}
@@ -152,7 +160,7 @@ class Faulty(http.server.BaseHTTPRequestHandler):
             file["upload"] = {"url": (away if fault in ("link away", "key away") else base) + "/upload", "headers": headers, "expires_at": int(time.time()) + 3600}
         if fault == "failed with code":
             file["error"] = {"code": "file_corrupted", "message": "it is damaged"}
-        task = {"task_id": "t 1", "status": file["status"], "files": [file]}
+        task = {"task_id": self.name(base.rpartition("/")[2]), "status": file["status"], "files": [file]}
         if is_new:
             return task
         file["bytes"] = entry["bytes"] + (fault == "other size")

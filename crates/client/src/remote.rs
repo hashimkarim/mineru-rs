@@ -48,7 +48,7 @@ impl From<Error> for Failure {
             Error::Refused { detail, .. } => {
                 return Self { code: detail.code, message: detail.message, param: detail.param };
             }
-            Error::Transport(_) => "remote_unavailable",
+            Error::Transport(..) => "remote_unavailable",
             Error::Protocol(_) => "invalid_response",
             Error::Damaged(_) => "invalid_zip_output",
             Error::Local(_) => "parse_failed",
@@ -87,12 +87,15 @@ fn hash(path: &Path) -> std::io::Result<String> {
     Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Whether all files in the archive can be read.
-fn check_archive(path: &Path) -> Result<(), String> {
+/// Reads all files in an archive and gives their names.
+pub fn check_archive(path: &Path) -> Result<Vec<String>, String> {
     let data = fs::read(path).map_err(|e| e.to_string())?;
     let archive = Zip::open(&data).map_err(|e| e.to_string())?;
     let names: Vec<String> = archive.entries.iter().map(|entry| entry.name.clone()).collect();
-    names.iter().try_for_each(|name| archive.read(name).map(drop).map_err(|e| e.to_string()))
+    for name in &names {
+        archive.read(name).map_err(|e| e.to_string())?;
+    }
+    Ok(names)
 }
 
 /// A folder that is deleted at the end.
@@ -120,7 +123,8 @@ impl Remote {
         let variable = |name: &str| pyext::env::var(name).filter(|value| !value.is_empty());
         let url = url.map(String::from).or_else(|| variable("MINERU_API_URL")).unwrap_or_else(|| OFFICIAL.into());
         let key = key.map(String::from).or_else(|| variable("MINERU_API_KEY"));
-        let limits = Limits { connect: Duration::from_secs(30), answer: Duration::from_secs(120) };
+        let limit = Duration::from_secs(120);
+        let limits = Limits { connect: Duration::from_secs(30), answer: limit, transfer: limit };
         Ok(Self { api: Api::new(&url, key, limits)?, most: Some(Duration::from_secs(3600)) })
     }
 
@@ -191,7 +195,7 @@ impl Remote {
         let local = |e: std::io::Error| Failure::new("parse_failed", e.to_string());
         let folder = Folder::new().map_err(local)?;
         let place = folder.0.join("result.zip");
-        let task = self.api.download(&task, &place, check_archive)?;
+        let task = self.api.download(&task, &place, |path| check_archive(path).map(drop))?;
         let document = read_archive(&fs::read(&place).map_err(local)?)?;
         Ok(Outcome { document, milliseconds: task.file().parse.as_ref().and_then(|parsed| parsed.duration_ms) })
     }

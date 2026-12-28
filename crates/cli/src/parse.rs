@@ -151,7 +151,7 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
 /// Who converts the files.
 enum Converter {
     Here { models: Box<Models>, options: Box<Options> },
-    There { server: Remote, order: Order },
+    There { server: Box<Remote>, order: Order },
 }
 
 /// Reads a file, if it is of a kind that can be converted.
@@ -238,7 +238,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         Some(url) => {
             let server = Remote::new(Some(url), args.value("--api-key")).map_err(|e| usage(e.message))?;
             let order = Order { tier: given, ocr: Some(ocr.name()), pages: pages.normalized() };
-            Converter::There { server, order }
+            Converter::There { server: Box::new(server), order }
         }
         None => {
             let mut options = settings::options(&config, given.unwrap_or(Tier::Standard))?;

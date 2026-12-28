@@ -3,6 +3,7 @@
 mod api;
 mod docs;
 mod download;
+pub mod file_parse;
 mod files;
 mod http;
 mod local;
@@ -95,18 +96,22 @@ fn clear_away(tasks: Arc<Tasks>) {
     });
 }
 
-/// Answers requests until the program is ended. `ready` is called with the
-/// address once it can be reached.
-fn answer_all<S: Service>(place: &Place, service: Arc<S>, tasks: Arc<Tasks>) -> io::Result<()> {
+/// Answers requests until the program is ended, which `close` is told.
+fn answer_all<S: Service>(
+    host: &str,
+    port: u16,
+    service: Arc<S>,
+    close: impl FnOnce() + Send + 'static,
+) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let result = runtime.block_on(async {
-        let listener = tokio::net::TcpListener::bind((place.host.as_str(), place.port)).await?;
+        let listener = tokio::net::TcpListener::bind((host, port)).await?;
         // Port 0 stands for any that is free.
         eprintln!("MinerU listens on http://{}", listener.local_addr()?);
         let end = async move {
             ended().await;
             LOG.info("the server ends");
-            tasks.close();
+            close();
             // Whoever still reads or sends has some seconds for it.
             tokio::spawn(async {
                 tokio::time::sleep(END).await;
@@ -137,7 +142,7 @@ pub fn run_api(place: &Place, settings: Settings, models: Models, loads_models: 
         started: time::stamp(),
         has_docs: has_docs(),
     };
-    let result = answer_all(place, Arc::new(server), tasks);
+    let result = answer_all(&place.host, place.port, Arc::new(server), move || tasks.close());
     local.close(END);
     files.close();
     result

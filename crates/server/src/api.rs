@@ -232,7 +232,9 @@ pub fn answer_files(files: &Arc<Files>, owner: &str, call: &Call, path: &[&str])
     let view = files.view(id).ok().filter(|view| view.is_result && view.owner == owner).ok_or_else(missing)?;
     if is_content {
         let blob = files.content(&view)?;
-        return http::download(&view, blob, &call.headers);
+        let (path, bytes, tag) = (blob.path.clone(), blob.bytes, blob.sha256[..32].into());
+        let sent = http::Sent { name: view.name, path, bytes, tag, keeps: Box::new(blob) };
+        return http::download(sent, &call.headers);
     }
     Ok(ok(&json!({
         "id": id,
@@ -374,7 +376,7 @@ impl Service for Server {
                 call.only(Method::GET)?;
                 Ok(ok(&self.usage()))
             }
-            _ if self.has_docs => docs::answer(&call, &path).unwrap_or_else(|| Err(not_found())),
+            _ if self.has_docs => docs::answer(&call, &path, docs::API_SERVER).unwrap_or_else(|| Err(not_found())),
             _ => Err(not_found()),
         }
         .map(IntoResponse::into_response)

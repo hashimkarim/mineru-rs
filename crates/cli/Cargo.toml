@@ -25,5 +25,6 @@ mineru.workspace = true
 pyext.workspace = true
 render.workspace = true
 server.workspace = true
+url.workspace = true
 vision.workspace = true
 vlm.workspace = true

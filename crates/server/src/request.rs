@@ -90,7 +90,7 @@ impl<'a> Fields<'a> {
     }
 }
 
-fn check_name(name: &str) -> std::result::Result<(), &'static str> {
+pub fn check_name(name: &str) -> std::result::Result<(), &'static str> {
     if !(1..=1024).contains(&pyext::len(name)) || name == "." || name == ".." {
         return Err("a name has 1 to 1024 characters and is not '.' or '..'");
     }
