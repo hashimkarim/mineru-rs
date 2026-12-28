@@ -42,6 +42,8 @@ pub enum Error {
     Unknown,
     /// The file is an image, but its pixels cannot be read.
     Broken(String),
+    /// It is a mistake that Pillow does not expect in a file (`ValueError`).
+    Unforeseen(String),
     /// It has more pixels than Pillow reads, or than there is memory for.
     TooLarge(String),
 }
@@ -50,7 +52,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Unknown => f.write_str("cannot identify image file"),
-            Error::Broken(why) | Error::TooLarge(why) => f.write_str(why),
+            Error::Broken(why) | Error::Unforeseen(why) | Error::TooLarge(why) => f.write_str(why),
         }
     }
 }

@@ -26,6 +26,22 @@ struct Frame {
     data: Vec<u8>,
 }
 
+/// The parts of a picture's data, joined. One that the file does not hold in
+/// full is of no use to the decoder.
+fn whole_blocks(reader: &mut Reader) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Ok(len) = reader.u8()
+        && len > 0
+    {
+        let Ok(block) = reader.take(usize::from(len)) else {
+            reader.at = reader.data.len();
+            break;
+        };
+        out.extend(block);
+    }
+    out
+}
+
 /// The data blocks up to an empty one, joined. The file may end before it.
 fn blocks(reader: &mut Reader) -> Vec<u8> {
     let mut out = Vec::new();
@@ -68,7 +84,7 @@ fn next_frame(reader: &mut Reader) -> Option<Frame> {
                 let flags = reader.u8().ok()?;
                 let table = if flags & 128 != 0 { Some(table(reader.take(6 << (flags & 7)).ok()?)) } else { None };
                 let bits = reader.u8().ok()?;
-                let data = blocks(reader);
+                let data = whole_blocks(reader);
                 return Some(Frame {
                     x,
                     y,
@@ -121,9 +137,12 @@ pub fn open(data: &[u8]) -> Result<Picture> {
         return Err(Error::Unknown);
     }
     crate::check_size(w, h)?;
+    if frame.w == 0 || frame.h == 0 {
+        return Err(Error::Unforeseen("tile cannot extend outside image".into()));
+    }
     let indexes = decode(&frame)?;
     let mut image = Gray::new(w, h, frame.transparent.unwrap_or(0));
-    for (i, row) in indexes.chunks(frame.w.max(1)).enumerate() {
+    for (i, row) in indexes.chunks(frame.w).enumerate() {
         let y = if frame.is_interlaced { interlaced(i, frame.h) } else { i };
         image.row_mut(frame.y + y)[frame.x..frame.x + frame.w].copy_from_slice(row);
     }

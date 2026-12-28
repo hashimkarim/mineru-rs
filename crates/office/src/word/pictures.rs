@@ -284,7 +284,7 @@ impl<'a> Resources<'a> {
             return Ok(Some(image::limit_placeholder()));
         }
         let (data, kind) = self.read(part)?;
-        Ok(image::convert_checked(&data, part, kind))
+        image::convert_checked(&data, part, kind)
     }
 
     /// A picture, unless it shows a formula that is known, or cannot be read.

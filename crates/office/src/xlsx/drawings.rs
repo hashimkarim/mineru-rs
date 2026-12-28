@@ -135,6 +135,10 @@ pub fn read(zip: &Zip, name: &str) -> Result<Drawings> {
             continue;
         }
         let data = zip.read(&relation.target)?;
+        // Pillow stops at a drawing (WMF) without a scale.
+        if data.starts_with(b"\xd7\xcd\xc6\x9a\0\0") && data.get(14..16) == Some(&[0, 0]) {
+            return wrong("a drawing has no scale");
+        }
         let is_known = !equations::picture::is_wmf(&data)
             && (pictures::format(&data).is_some() || crate::image::is_drawing(&data));
         if is_known {

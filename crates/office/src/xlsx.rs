@@ -141,10 +141,10 @@ impl Reader<'_> {
         Ok(out)
     }
 
-    fn show(&mut self, data: &[u8], name: &str, kind: &str) -> Option<(Option<String>, Option<Picture>)> {
+    fn show(&mut self, data: &[u8], name: &str, kind: &str) -> Result<Option<(Option<String>, Option<Picture>)>> {
         let latex = self.pictures.formula(data, name, kind).ok().flatten();
-        let picture = image::convert(data, name, kind, &mut self.pictures);
-        (latex.is_some() || picture.is_some()).then_some((latex, picture))
+        let picture = image::convert(data, name, kind, &mut self.pictures)?;
+        Ok((latex.is_some() || picture.is_some()).then_some((latex, picture)))
     }
 
     /// The pictures over a sheet, from the package itself and then as
@@ -156,7 +156,7 @@ impl Reader<'_> {
             if known.contains(&(found.at, found.data.clone())) {
                 continue;
             }
-            if let Some((latex, picture)) = self.show(&found.data, &found.part, "") {
+            if let Some((latex, picture)) = self.show(&found.data, &found.part, "")? {
                 out.push(Shown { at: found.at, latex, picture, order: found.order });
             }
             known.insert((found.at, found.data));
@@ -167,7 +167,7 @@ impl Reader<'_> {
                 continue;
             }
             let kind = pictures::format(&key.1).map(|kind| format!("image/{}", kind.to_lowercase()));
-            if let Some((latex, picture)) = self.show(&key.1, "", &kind.unwrap_or_default()) {
+            if let Ok(Some((latex, picture))) = self.show(&key.1, "", &kind.unwrap_or_default()) {
                 out.push(Shown { at: found.at, latex, picture, order: 10_000 + i });
             }
             known.insert(key);
@@ -216,8 +216,8 @@ impl Reader<'_> {
             return String::new();
         };
         let out = match self.show(&data, &name, "") {
-            Some((Some(latex), _)) if !latex.is_empty() => format!("<eq>{latex}</eq>"),
-            Some((_, Some(picture))) => img(&picture),
+            Ok(Some((Some(latex), _))) if !latex.is_empty() => format!("<eq>{latex}</eq>"),
+            Ok(Some((_, Some(picture)))) => img(&picture),
             _ => String::new(),
         };
         self.made.insert(name, out.clone());

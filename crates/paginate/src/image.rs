@@ -204,7 +204,7 @@ fn decode(data: &[u8], divisor: u32) -> Result<Picture> {
     picture.map_err(|e| match e {
         pictures::Error::TooLarge(why) => Error::Limit(why),
         pictures::Error::Unknown => Error::Invalid("Cannot identify image input".into()),
-        pictures::Error::Broken(why) => Error::Invalid(why),
+        pictures::Error::Broken(why) | pictures::Error::Unforeseen(why) => Error::Invalid(why),
     })
 }
 

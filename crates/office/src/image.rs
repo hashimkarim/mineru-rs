@@ -6,6 +6,8 @@ use equations::picture::{Pictures, is_wmf, suffix};
 use pictures::Pixels;
 use pyext::log::Logger;
 
+use crate::{Result, wrong};
+
 const LOG: Logger = Logger("office");
 
 /// What stands for a drawing (WMF, EMF) that cannot be drawn, and for a
@@ -53,10 +55,10 @@ fn png(image: &imgops::Image<[u8; 4]>) -> Option<Picture> {
 }
 
 /// The picture as JPEG, or as PNG if parts of it are transparent. `None` if it
-/// cannot be read.
-pub fn convert(data: &[u8], name: &str, media_type: &str, formulas: &mut Pictures) -> Option<Picture> {
+/// cannot be read. Python stops at a few mistakes and at far too many pixels.
+pub fn convert(data: &[u8], name: &str, media_type: &str, formulas: &mut Pictures) -> Result<Option<Picture>> {
     if formulas.formula(data, name, media_type).is_err() {
-        return Some(limit_placeholder());
+        return Ok(Some(limit_placeholder()));
     }
     convert_checked(data, name, media_type)
 }
@@ -81,25 +83,26 @@ fn drawing(data: &[u8]) -> Picture {
 }
 
 /// The same for a picture that is known to be safe.
-pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Option<Picture> {
+pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Result<Option<Picture>> {
     if is_drawing(data) {
-        return Some(drawing(data));
+        return Ok(Some(drawing(data)));
     }
     if is_drawing_part(name, media_type) {
-        return Some(drawing_placeholder());
+        return Ok(Some(drawing_placeholder()));
     }
     if plain_type(media_type) == "image/svg+xml" || suffix(name) == ".svg" || media::looks_like_svg(data) {
-        return media::svg_to_png(data, None);
+        return Ok(media::svg_to_png(data, None));
     }
     let pixels = match pictures::open(data) {
         Ok(picture) => picture.pixels,
+        Err(e @ (pictures::Error::Unforeseen(_) | pictures::Error::TooLarge(_))) => return wrong(e.to_string()),
         Err(e) => {
             LOG.warning(&format!("a picture cannot be read: {e}"));
-            return None;
+            return Ok(None);
         }
     };
     let clear = match &pixels {
-        Pixels::Rgba(image) => return png(image),
+        Pixels::Rgba(image) => return Ok(png(image)),
         Pixels::GrayAlpha(image) => {
             let data = image.data.iter().map(|&[v, a]| [v, v, v, a]).collect();
             Some(imgops::Image::from_vec(image.w, image.h, data))
@@ -107,7 +110,7 @@ pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Option<Pict
         Pixels::Indexed(..) => pictures::transparent(data, &pixels),
         _ => None,
     };
-    match clear {
+    Ok(match clear {
         Some(image) => png(&image),
         None => {
             let file = imgops::encode_jpeg(&pixels.to_rgb());
@@ -116,5 +119,5 @@ pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Option<Pict
                 None => file,
             }))
         }
-    }
+    })
 }

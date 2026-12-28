@@ -36,6 +36,7 @@ corpus() { # name: its files, one per line
     sheets) find "$B/sheets" -name '*.xlsx' ;;
     packages) find "$B/packages" -name '*.epub' ;;
     html) find "$D/files-src" "$B/html" -name '*.html' -type f ;;
+    made-xlsx) find "$D/made/$1" -type f ;; # see parity/make_xlsx.py
     made-pptx) find "$D/made/$1" -type f ;; # see parity/make_pptx.py
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py

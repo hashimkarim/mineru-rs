@@ -126,7 +126,7 @@ impl<'a> Resources<'a> {
         if let Some(known) = self.made.get(&source) {
             return Ok(known.clone());
         }
-        let made = image::convert(&self.read(source.0)?, "", source.1, &mut self.pictures);
+        let made = image::convert(&self.read(source.0)?, "", source.1, &mut self.pictures)?;
         self.made.insert(source, made.clone());
         Ok(made)
     }

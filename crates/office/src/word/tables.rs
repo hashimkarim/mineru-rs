@@ -42,7 +42,7 @@ fn address(resources: &mut Resources, data: &[u8], kind: Option<&str>) -> String
         let picture = if is_unsafe {
             Some(image::limit_placeholder())
         } else {
-            image::convert_checked(data, "", kind.unwrap_or_default())
+            image::convert_checked(data, "", kind.unwrap_or_default()).ok().flatten()
         };
         return picture.as_ref().map(Picture::uri).unwrap_or_default();
     }

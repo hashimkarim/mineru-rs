@@ -249,7 +249,7 @@ pub fn formulas(zip: &Zip, sheet: &str, objects: &mut Objects, pictures: &mut Pi
         if latex.is_none() && !is_icon && !is_linked {
             LOG.warning("a formula of another program cannot be read");
         }
-        let preview = data.and_then(|data| image::convert(&data, &name, "", pictures));
+        let preview = data.map(|data| image::convert(&data, &name, "", pictures)).transpose()?.flatten();
         if latex.is_some() || preview.is_some() {
             out.push(Formula { at: at.or(drawn_at), latex, preview, order, shape: id.map(Into::into) });
         }
