@@ -1,0 +1,21 @@
+[package]
+name = "ofd"
+description = "OFD files as blocks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+docvortex-core.workspace = true
+flate2.workspace = true
+imgops.workspace = true
+media.workspace = true
+native.workspace = true
+pack.workspace = true
+pictures.workspace = true
+png.workspace = true
+pyext.workspace = true
+ttf-parser.workspace = true
+xml.workspace = true

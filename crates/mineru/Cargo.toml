@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 office.workspace = true
+ofd.workspace = true
 pack.workspace = true
 blocks.workspace = true
 cores.workspace = true

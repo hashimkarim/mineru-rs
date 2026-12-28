@@ -38,6 +38,7 @@ media = { path = "crates/media" }
 metafile = { path = "crates/metafile" }
 markup = { path = "crates/markup" }
 office = { path = "crates/office" }
+ofd = { path = "crates/ofd" }
 pack = { path = "crates/pack" }
 paginate = { path = "crates/paginate" }
 pdfobj = { path = "crates/pdfobj" }

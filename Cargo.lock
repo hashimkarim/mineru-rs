@@ -883,6 +883,7 @@ dependencies = [
  "imgops",
  "markup",
  "native",
+ "ofd",
  "office",
  "pack",
  "paginate",
@@ -1019,6 +1020,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "ofd"
+version = "4.5.6"
+dependencies = [
+ "blocks",
+ "docvortex-core",
+ "flate2",
+ "imgops",
+ "media",
+ "native",
+ "pack",
+ "pictures",
+ "png",
+ "pyext",
+ "ttf-parser",
+ "xml",
 ]
 
 [[package]]

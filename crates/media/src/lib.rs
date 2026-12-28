@@ -150,7 +150,23 @@ pub fn svg_to_png(data: &[u8], size: Option<(i64, i64)>) -> Option<Picture> {
     }
 }
 
+/// Draws an SVG document without text on white, as PNG. `None` if nothing can be
+/// seen.
+pub fn draw_page(text: &str) -> Result<Option<Vec<u8>>, String> {
+    let pixels = paint(text, None, true)?;
+    let is_blank = pixels.pixels().iter().all(|pixel| [pixel.red(), pixel.green(), pixel.blue()] == [255; 3]);
+    if is_blank { Ok(None) } else { pixels.encode_png().map(Some).map_err(|e| e.to_string()) }
+}
+
 fn draw(text: &str, size: Option<(i64, i64)>) -> Result<Option<Vec<u8>>, String> {
+    let pixels = paint(text, size, false)?;
+    if pixels.pixels().iter().all(|pixel| pixel.alpha() == 0) {
+        return Ok(None);
+    }
+    pixels.encode_png().map(Some).map_err(|e| e.to_string())
+}
+
+fn paint(text: &str, size: Option<(i64, i64)>, is_white: bool) -> Result<resvg::tiny_skia::Pixmap, String> {
     use resvg::tiny_skia::{IntSize, Pixmap, Transform};
     use resvg::usvg::{ImageHrefResolver, Options, Size, Tree};
     let size = size.and_then(|(width, height)| IntSize::from_wh(width as u32, height as u32));
@@ -172,13 +188,13 @@ fn draw(text: &str, size: Option<(i64, i64)>) -> Result<Option<Vec<u8>>, String>
     let own = tree.size().to_int_size();
     let target = size.map_or(own, |size| own.scale_to(size));
     let mut pixels = Pixmap::new(target.width(), target.height()).ok_or("the picture is too large")?;
+    if is_white {
+        pixels.fill(resvg::tiny_skia::Color::WHITE);
+    }
     let (from, to) = (own.to_size(), target.to_size());
     let transform = Transform::from_scale(to.width() / from.width(), to.height() / from.height());
     resvg::render(&tree, transform, &mut pixels.as_mut());
-    if pixels.pixels().iter().all(|pixel| pixel.alpha() == 0) {
-        return Ok(None);
-    }
-    pixels.encode_png().map(Some).map_err(|e| e.to_string())
+    Ok(pixels)
 }
 
 #[cfg(test)]

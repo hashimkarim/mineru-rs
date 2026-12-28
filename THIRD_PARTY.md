@@ -40,6 +40,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | metafile-render | 0.4.2 | MIT | `crates/metafile`, `crates/glyphs/src/find.rs`: drawings in WMF and EMF |
 | resvg, with usvg and tiny-skia | 0.48.1 | Apache-2.0 or MIT; BSD-3-Clause | linked by `crates/media` |
 | resvg_py | 0.5.0 | MIT | `crates/media`: which options it draws with |
+| fontTools | 4.69.1 | MIT | `crates/ofd/src/font`: which fonts are refused, characters and boxes of glyphs |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |
