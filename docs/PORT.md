@@ -148,6 +148,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
 | `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
 | `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done but for one kind of file | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): 995 of 996 lines equal. The other one is a file with a password, which Python gives to its DOC reader |
+| `office::slides`: PowerPoint files (PPTX) with titles, lists, tables, charts, pictures, formulas and notes, and the repair of damaged ones | done | `parity/stage.sh flash pptx` (336 files): 658 of 658 lines equal; `flash made-pptx` (800 made by `make_pptx.py`: nested groups, places in layouts and masters, lists, links, tables, lost parts, the strict form): 1,528 of 1,528 |
 | `metafile`: drawings in WMF, EMF and EMF+ as SVG with a picture inside, or as PNG (`metafile-render`) | done | `parity/stage.sh drawing drawings`: 8,178 of 8,180 lines equal in 2,045 files (177 out of office files, 1,200 made by `make_drawings.py` and 668 damaged ones), the SVG letter by letter and the pictures pixel by pixel. The other two are of one file, which is under "Deliberate differences" |
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | Everything else | not started | |
@@ -166,6 +167,9 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   can be used through `model.vlm.server_url`.
 - A drawing (SVG) inside a document never loads another file; Python's library
   would read any path that the drawing names.
+- A formula on a slide that the first converter of LaTeX cannot turn into
+  anything, though it has text, shows that text. Python then asks a second
+  converter, out of python-pptx. No file that was compared has one.
 - Texts are in English only; Python has Chinese ones too.
 - Help texts are plain, without Typer's frames.
 

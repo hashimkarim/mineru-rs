@@ -54,15 +54,22 @@ const STRICT: &[(&str, &str)] = &[
 
 /// What is repaired in the packages of a format.
 pub struct Rules {
+    /// Whether the strict form is turned into the usual one.
+    pub translates: bool,
+    /// Whether relations to parts that are not there are left out, where the
+    /// reader of the format would stop.
+    pub drops_lost: bool,
+    /// Changes the text of a part before it is read.
+    pub prepare: fn(Vec<u8>) -> Vec<u8>,
     /// More namespaces of the strict form.
     pub strict: &'static [(&'static str, &'static str)],
     /// The type of a part by the last word of the relation to it.
     pub types: &'static [(&'static str, &'static str)],
     /// Changes a part before it is used.
     pub repair: fn(Element) -> Element,
-    /// Whether a part that cannot be read is left out. The set has the parts
-    /// that something refers to, if this is known for all.
-    pub is_optional: fn(&str, Option<&HashSet<String>>) -> bool,
+    /// Whether a part that cannot be read for this reason is left out. The set
+    /// has the parts that something refers to, if this is known for all.
+    pub is_optional: fn(&str, &Error, Option<&HashSet<String>>) -> bool,
 }
 
 /// Where a relation leads to.
@@ -160,7 +167,7 @@ impl<'a> Package<'a> {
         let known = out.connected()?;
         for entry in &zip.entries {
             if let Err(error) = zip.read_entry(entry) {
-                if matches!(error, Error::Limit(_)) || !(rules.is_optional)(&entry.name, known.as_ref()) {
+                if matches!(error, Error::Limit(_)) || !(rules.is_optional)(&entry.name, &error, known.as_ref()) {
                     return Err(error);
                 }
                 out.skipped.insert(entry.name.clone());
@@ -208,7 +215,7 @@ impl<'a> Package<'a> {
         }
         let mut data = self.zip.read(name)?;
         let is_xml = name.ends_with(".xml") || name.ends_with(".rels");
-        if is_xml && find(&data, b"http://purl.oclc.org/ooxml/").is_some() {
+        if is_xml && self.rules.translates && find(&data, b"http://purl.oclc.org/ooxml/").is_some() {
             for (from, to) in STRICT.iter().chain(self.rules.strict) {
                 data = replace(data, from, to);
             }
@@ -224,7 +231,11 @@ impl<'a> Package<'a> {
     /// The same, with or without entities in place of their values.
     pub fn xml_with(&self, name: &str, keeps_entities: bool) -> Result<Element> {
         let options = xml::Options { keeps_entities, ..xml::Options::default() };
-        let mut root = xml::read(&self.read(name)?, options).map_err(Error::Corrupted)?.root;
+        let mut data = self.read(name)?;
+        if name.ends_with(".xml") {
+            data = (self.rules.prepare)(data);
+        }
+        let mut root = xml::read(&data, options).map_err(Error::Corrupted)?.root;
         if name.ends_with(".xml") {
             root = (self.rules.repair)(root);
         }
@@ -261,7 +272,11 @@ impl<'a> Package<'a> {
             };
             Relation { id: text("Id"), kind: text("Type"), target }
         };
-        Ok(root.all(RELATIONS_NS, "Relationship").map(read).collect())
+        let mut out: Vec<Relation> = root.all(RELATIONS_NS, "Relationship").map(read).collect();
+        if self.rules.drops_lost {
+            out.retain(|relation| relation.part().is_none_or(|part| self.has(&part[1..])));
+        }
+        Ok(out)
     }
 
     /// The types that parts should have by the relations to them.
@@ -447,6 +462,19 @@ impl Parts {
     }
 }
 
+/// `posixpath.relpath` for whole paths.
+pub fn relative(name: &str, folder: &str) -> String {
+    if folder == "/" {
+        return name[1..].to_string();
+    }
+    let parts = |path: &'_ str| path.split('/').filter(|part| !part.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    let (name, folder) = (parts(name), parts(folder));
+    let common = name.iter().zip(&folder).take_while(|(a, b)| a == b).count();
+    let up = folder[common..].iter().map(|_| "..".to_string());
+    let out: Vec<String> = up.chain(name[common..].iter().cloned()).collect();
+    if out.is_empty() { ".".into() } else { out.join("/") }
+}
+
 impl Relation {
     pub fn is(&self, kind: &str) -> bool {
         self.kind.strip_prefix(OFFICE) == Some(kind)
@@ -454,5 +482,17 @@ impl Relation {
 
     pub fn part(&self) -> Option<&str> {
         if let Target::Part(name) = &self.target { Some(name) } else { None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_paths() {
+        assert_eq!(relative("/word/media/a.png", "/word"), "media/a.png");
+        assert_eq!(relative("/docs/a.xml", "/word"), "../docs/a.xml");
+        assert_eq!(relative("/docs/a.xml", "/"), "docs/a.xml");
     }
 }

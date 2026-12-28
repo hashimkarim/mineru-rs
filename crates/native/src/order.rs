@@ -6,7 +6,7 @@ mod panels;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use cut::{sort_boxes, sort_boxes_with};
+pub use cut::{sort_boxes, sort_boxes_with, sort_shapes};
 
 use crate::block::Block;
 use crate::formulas;

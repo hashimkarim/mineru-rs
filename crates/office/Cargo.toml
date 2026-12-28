@@ -17,6 +17,7 @@ imgops.workspace = true
 mammoth.workspace = true
 media.workspace = true
 metafile.workspace = true
+native.workspace = true
 pack.workspace = true
 pictures.workspace = true
 png.workspace = true

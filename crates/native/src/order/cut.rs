@@ -18,6 +18,8 @@ struct Boxes<'a> {
     all: &'a [BBox],
     /// The least gap between columns.
     column_gap: f64,
+    /// How often the usual width a box must have to span columns.
+    wide: f64,
 }
 
 impl Boxes<'_> {
@@ -71,7 +73,7 @@ impl Boxes<'_> {
         let usual = usual.filter(|usual| *usual > 0.0).unwrap_or_else(|| geom::median(ids.iter().map(width)));
         let spans = |i: &usize| {
             let shares = |j: &&usize| *j != i && geom::overlap_x(&self.all[*i], &self.all[**j]) >= 0.1;
-            width(i) >= 1.3 * usual && ids.iter().filter(shares).nth(1).is_some()
+            width(i) >= self.wide * usual && ids.iter().filter(shares).nth(1).is_some()
         };
         ids.iter().copied().filter(spans).collect()
     }
@@ -131,12 +133,22 @@ pub fn sort_boxes(boxes: &[BBox], usual: Option<f64>) -> Vec<usize> {
 
 /// The same with another least gap between columns.
 pub fn sort_boxes_with(boxes: &[BBox], usual: Option<f64>, column_gap: f64) -> Vec<usize> {
+    sort(&Boxes { all: boxes, column_gap, wide: 1.3 }, usual)
+}
+
+/// The same for the shapes of a slide, which only span others if they have
+/// twice the usual width.
+pub fn sort_shapes(boxes: &[BBox]) -> Vec<usize> {
+    sort(&Boxes { all: boxes, column_gap: LEAST_GAP, wide: 2.0 }, None)
+}
+
+fn sort(boxes: &Boxes, usual: Option<f64>) -> Vec<usize> {
     let is_valid = |i: &usize| {
-        let b = &boxes[*i];
+        let b = &boxes.all[*i];
         b.iter().all(|v| v.is_finite()) && b[2] > b[0] && b[3] > b[1]
     };
-    let (valid, invalid): (Vec<usize>, Vec<usize>) = (0..boxes.len()).partition(is_valid);
-    let mut sorted = Boxes { all: boxes, column_gap }.sort(valid, usual);
+    let (valid, invalid): (Vec<usize>, Vec<usize>) = (0..boxes.all.len()).partition(is_valid);
+    let mut sorted = boxes.sort(valid, usual);
     sorted.extend(invalid);
     sorted
 }

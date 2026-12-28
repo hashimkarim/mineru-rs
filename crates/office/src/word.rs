@@ -15,8 +15,8 @@ use pack::path;
 use xml::tree::Tree;
 use xml::{Element, Node};
 
-use crate::package::{Package, Parts, Relations, Rules, Target};
-use crate::{Error, Pages, Result};
+use crate::package::{Package, Parts, Relations, Rules, Target, relative};
+use crate::{Error, Pages, Result, int, wrong};
 use styles::Styles;
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -45,6 +45,9 @@ const READ: &[&str] = &[
 ];
 
 static RULES: Rules = Rules {
+    translates: true,
+    drops_lost: false,
+    prepare: std::convert::identity,
     strict: &[("http://purl.oclc.org/ooxml/wordprocessingml/main", W)],
     types: &[
         ("officeDocument", MAIN),
@@ -62,18 +65,10 @@ static RULES: Rules = Rules {
     is_optional,
 };
 
-fn is_optional(name: &str, known: Option<&HashSet<String>>) -> bool {
+fn is_optional(name: &str, _: &Error, known: Option<&HashSet<String>>) -> bool {
     name.starts_with("word/media/")
         || name.replace('\\', "/").starts_with("word/embeddings/")
         || known.is_some_and(|known| !known.contains(name))
-}
-
-fn wrong<T>(what: impl Into<String>) -> Result<T> {
-    Err(Error::Unusable(what.into()))
-}
-
-fn int(text: &str) -> Option<i64> {
-    pyext::strip(text).parse().ok()
 }
 
 /// Puts text with its pronunciation above it (`w:ruby`) in place as normal
@@ -167,22 +162,9 @@ impl<'a> File<'a> {
     fn address(&self, part: &str, id: &str) -> Option<String> {
         Some(match &self.relations(part)?.get(id)?.target {
             Target::External(address) => address.clone().unwrap_or_else(|| "None".into()),
-            Target::Part(name) => {
-                let folder = path::folder(part);
-                if folder == "/" { name[1..].to_string() } else { relative(name, folder) }
-            }
+            Target::Part(name) => relative(name, path::folder(part)),
         })
     }
-}
-
-/// `posixpath.relpath` for whole paths.
-fn relative(name: &str, folder: &str) -> String {
-    let parts = |path: &'_ str| path.split('/').filter(|part| !part.is_empty()).map(str::to_string).collect::<Vec<_>>();
-    let (name, folder) = (parts(name), parts(folder));
-    let common = name.iter().zip(&folder).take_while(|(a, b)| a == b).count();
-    let up = folder[common..].iter().map(|_| "..".to_string());
-    let out: Vec<String> = up.chain(name[common..].iter().cloned()).collect();
-    if out.is_empty() { ".".into() } else { out.join("/") }
 }
 
 /// The blocks of each section.
@@ -209,11 +191,5 @@ mod tests {
         let root = without_ruby(root.unwrap());
         assert_eq!((root.elements().count(), root.full_text().as_str()), (3, "abc"));
         assert!(root.elements().last().unwrap().child(W, "rPr").is_some());
-    }
-
-    #[test]
-    fn relative_paths() {
-        assert_eq!(relative("/word/media/a.png", "/word"), "media/a.png");
-        assert_eq!(relative("/docs/a.xml", "/word"), "../docs/a.xml");
     }
 }
