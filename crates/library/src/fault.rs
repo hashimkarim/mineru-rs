@@ -39,9 +39,19 @@ impl Fault {
     pub fn status(&self) -> u16 {
         match (self.code.as_str(), self.kind()) {
             (
-                "file_not_found" | "asset_not_available" | "block_not_found" | "doc_not_found" | "job_not_found"
-                | "model_not_found" | "not_cached" | "page_not_cached" | "rule_not_found" | "scan_not_found"
-                | "tier_not_cached" | "upload_not_found" | "watch_not_found",
+                "file_not_found"
+                | "asset_not_available"
+                | "block_not_found"
+                | "doc_not_found"
+                | "job_not_found"
+                | "model_not_found"
+                | "not_cached"
+                | "page_not_cached"
+                | "rule_not_found"
+                | "scan_not_found"
+                | "tier_not_cached"
+                | "upload_not_found"
+                | "watch_not_found",
                 _,
             ) => 404,
             ("remote_timeout" | "remote_unreachable" | "server_busy", _) => 503,
@@ -63,26 +73,66 @@ impl Fault {
 
 fn kind(code: &str) -> &'static str {
     match code {
-        "invalid_request" | "unsupported_output_format" | "unsupported_source" | "page_range_invalid"
-        | "file_type_unsupported" | "parse_not_required" | "file_encrypted" | "file_corrupted" | "file_too_large"
-        | "resource_limit" | "file_not_found" | "file_permission_denied" | "file_hash_mismatch"
-        | "image_output_extension_unsupported" | "bytes_mismatch" | "upload_not_found" | "upload_not_ready"
-        | "upload_expired" | "job_not_found" | "job_already_terminal" | "model_not_found" | "not_cached"
-        | "no_accessible_file" | "asset_not_available" | "block_not_found" | "doc_not_found" | "page_not_cached"
-        | "parse_server_dependency_missing" | "parse_server_model_not_ready" | "tier_not_cached"
-        | "bbox_not_available" | "context_not_applicable" | "format_not_supported" | "invalid_config_key"
-        | "invalid_config_value" | "invalid_locator" | "multi_page_image_not_supported" | "rule_not_found"
-        | "scan_not_found" | "stat_failed" | "remote_unsupported_for_file_type" | "tier_mismatch"
-        | "tier_unsupported_for_file_type" | "tier_unsupported_for_remote" | "watch_not_found" => {
-            "invalid_request_error"
-        }
+        "invalid_request"
+        | "unsupported_output_format"
+        | "unsupported_source"
+        | "page_range_invalid"
+        | "file_type_unsupported"
+        | "parse_not_required"
+        | "file_encrypted"
+        | "file_corrupted"
+        | "file_too_large"
+        | "resource_limit"
+        | "file_not_found"
+        | "file_permission_denied"
+        | "file_hash_mismatch"
+        | "image_output_extension_unsupported"
+        | "bytes_mismatch"
+        | "upload_not_found"
+        | "upload_not_ready"
+        | "upload_expired"
+        | "job_not_found"
+        | "job_already_terminal"
+        | "model_not_found"
+        | "not_cached"
+        | "no_accessible_file"
+        | "asset_not_available"
+        | "block_not_found"
+        | "doc_not_found"
+        | "page_not_cached"
+        | "parse_server_dependency_missing"
+        | "parse_server_model_not_ready"
+        | "tier_not_cached"
+        | "bbox_not_available"
+        | "context_not_applicable"
+        | "format_not_supported"
+        | "invalid_config_key"
+        | "invalid_config_value"
+        | "invalid_locator"
+        | "multi_page_image_not_supported"
+        | "rule_not_found"
+        | "scan_not_found"
+        | "stat_failed"
+        | "remote_unsupported_for_file_type"
+        | "tier_mismatch"
+        | "tier_unsupported_for_file_type"
+        | "tier_unsupported_for_remote"
+        | "watch_not_found" => "invalid_request_error",
         "invalid_api_key" | "invalid_doclib_token" => "authentication_error",
         "feature_requires_api_key" | "list_requires_api_key" | "quota_exceeded" => "permission_error",
         "rate_limit_exceeded" => "rate_limit_error",
-        "no_engine" | "engine_unavailable" | "engine_dead" | "parse_empty" | "parse_failed"
-        | "parse_page_remap_failed" | "parse_timeout" | "quality_tier_unavailable"
-        | "model_preload_dependency_missing" | "model_preload_files_missing"
-        | "model_preload_device_unavailable" | "model_preload_failed" => "engine_error",
+        "no_engine"
+        | "engine_unavailable"
+        | "engine_dead"
+        | "parse_empty"
+        | "parse_failed"
+        | "parse_page_remap_failed"
+        | "parse_timeout"
+        | "quality_tier_unavailable"
+        | "model_preload_dependency_missing"
+        | "model_preload_files_missing"
+        | "model_preload_device_unavailable"
+        | "model_preload_failed" => "engine_error",
         "parse_wait_timeout" => "timeout_error",
         "internal_error" | "cli_internal_error" => "internal_error",
         _ => "api_error",

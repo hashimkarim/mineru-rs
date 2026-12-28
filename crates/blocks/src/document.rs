@@ -40,6 +40,22 @@ pub struct Properties {
     /// What is counted: `physical`, `declared`, `slide`, `sheet`, …
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page_count_kind: Option<&'static str>,
+    /// What could not be read.
+    #[serde(skip)]
+    pub damage: Vec<String>,
+}
+
+impl Properties {
+    /// Reads a date, and notes if it is none.
+    pub fn date(&mut self, value: &str) -> Option<String> {
+        let read = date(value);
+        if read.is_none()
+            && let Some(value) = text(value)
+        {
+            self.damage.push(format!("not a date: {}", pyext::slice(&value, 0, 120)));
+        }
+        read
+    }
 }
 
 /// A text without spaces around it; `None` if nothing is left.

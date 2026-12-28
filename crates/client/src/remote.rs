@@ -79,6 +79,8 @@ pub struct Remote {
     pub api: Api,
     /// The longest time for a file. `None` for ever.
     pub most: Option<Duration>,
+    /// Whether the pictures are part of the result.
+    pub with_pictures: bool,
 }
 
 fn hash(path: &Path) -> std::io::Result<String> {
@@ -125,7 +127,7 @@ impl Remote {
         let key = key.map(String::from).or_else(|| variable("MINERU_API_KEY"));
         let limit = Duration::from_secs(120);
         let limits = Limits { connect: Duration::from_secs(30), answer: limit, transfer: limit };
-        Ok(Self { api: Api::new(&url, key, limits)?, most: Some(Duration::from_secs(3600)) })
+        Ok(Self { api: Api::new(&url, key, limits)?, most: Some(Duration::from_secs(3600)), with_pictures: true })
     }
 
     pub fn stopped_by(mut self, stop: Stop) -> Self {
@@ -196,7 +198,7 @@ impl Remote {
         let folder = Folder::new().map_err(local)?;
         let place = folder.0.join("result.zip");
         let task = self.api.download(&task, &place, |path| check_archive(path).map(drop))?;
-        let document = read_archive(&fs::read(&place).map_err(local)?)?;
+        let document = read_archive(&fs::read(&place).map_err(local)?, self.with_pictures)?;
         Ok(Outcome { document, milliseconds: task.file().parse.as_ref().and_then(|parsed| parsed.duration_ms) })
     }
 }
@@ -208,8 +210,8 @@ pub struct Outcome {
     pub milliseconds: Option<u64>,
 }
 
-/// Reads an archive of the format `default`, with its pictures.
-pub fn read_archive(data: &[u8]) -> Result<Document, Failure> {
+/// Reads an archive of the format `default`.
+pub fn read_archive(data: &[u8], with_pictures: bool) -> Result<Document, Failure> {
     let archive = Zip::open(data).map_err(|e| Failure::new("invalid_zip_output", e.to_string()))?;
     let name = ["middle_json.json", "layout.json"].into_iter().find(|name| archive.has(name));
     let name = name.ok_or_else(|| Failure::new("missing_middle_json_output", "the archive has no middle JSON"))?;
@@ -217,7 +219,8 @@ pub fn read_archive(data: &[u8]) -> Result<Document, Failure> {
     let text = archive.read(name).map_err(|e| wrong(e.to_string()))?;
     let text = String::from_utf8(text).map_err(|e| wrong(e.to_string()))?;
     let mut document = read::document(&text).map_err(|e| wrong(e.to_string()))?;
-    for block in document.pages.iter_mut().flat_map(|page| &mut page.blocks) {
+    let blocks = document.pages.iter_mut().flat_map(|page| &mut page.blocks);
+    for block in blocks.filter(|_| with_pictures) {
         put_pictures(block, &archive).map_err(|why| Failure::new("invalid_image_sidecar", why))?;
     }
     document.divided = read_divided(&archive).map_err(|why| Failure::new("invalid_pagination_sidecar", why))?;

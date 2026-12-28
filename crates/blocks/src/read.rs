@@ -176,6 +176,7 @@ pub fn value(value: Value) -> Result<Document> {
 fn properties(raw: RawProperties) -> Result<Properties> {
     let list = |all: Vec<String>| values(all.iter().map(String::as_str));
     Ok(Properties {
+        damage: Vec::new(),
         title: raw.title,
         authors: list(raw.authors),
         subject: raw.subject,

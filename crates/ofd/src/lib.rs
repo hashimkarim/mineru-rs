@@ -15,7 +15,7 @@ mod text;
 mod vector;
 
 use blocks::block::{Block, Picture};
-use blocks::document::{Properties, date, values};
+use blocks::document::{Properties, values};
 use pyext::log::Logger;
 
 pub use pack::{Error, Result};
@@ -83,12 +83,14 @@ pub fn properties(data: &[u8]) -> Result<Properties> {
         }
     }
     let all = |value: Option<String>| values(value.as_deref());
-    let when = |name| first(name).and_then(|value| date(&value));
+    let mut out = Properties::default();
+    let mut when = |name| first(name).and_then(|value| out.date(&value));
     let clean = |name| first(name).and_then(|value| blocks::document::text(&value));
     let creator = first("Creator").map(|creator| match first("CreatorVersion") {
         Some(version) => format!("{creator} {version}"),
         None => creator,
     });
+    let (created_at, modified_at) = (when("CreationDate"), when("ModDate"));
     Ok(Properties {
         page_count: Some(page_count),
         page_count_kind: Some("physical"),
@@ -99,8 +101,8 @@ pub fn properties(data: &[u8]) -> Result<Properties> {
         description: clean("Abstract"),
         identifiers: all(first("DocID")),
         creator_application: creator.and_then(|creator| blocks::document::text(&creator)),
-        created_at: when("CreationDate"),
-        modified_at: when("ModDate"),
-        ..Properties::default()
+        created_at,
+        modified_at,
+        ..out
     })
 }

@@ -1,7 +1,7 @@
 //! What Office files say about themselves: the port of
 //! `analyzers/native/office/metadata.py`.
 
-use blocks::document::{Properties, date, text, values};
+use blocks::document::{Properties, text, values};
 use pack::ole::{self, Ole, Value};
 use pack::{Zip, path};
 use xml::Element;
@@ -60,8 +60,12 @@ pub fn of_package(package: &Zip, kind: &str) -> Result<Properties> {
     if !package.has(&main) {
         return Err(Error::Corrupted(format!("Missing OOXML document part: {main}")));
     }
-    // Damaged properties are the same as none.
-    let [core, extended] = parts.map(|name| part(package, &name).ok().flatten());
+    let [core, extended] = parts.map(|name| {
+        part(package, &name).unwrap_or_else(|e| {
+            out.damage.push(format!("{name}: {e}"));
+            None
+        })
+    });
     let find = |root: &Option<Element>, ns: &str, name: &str| {
         let mut found = root.iter().flat_map(Element::descendants).filter(|e| e.is(ns, name));
         found.find_map(|e| text(&e.full_text()))
@@ -74,8 +78,8 @@ pub fn of_package(package: &Zip, kind: &str) -> Result<Properties> {
     out.keywords = find_all(CORE, "keywords");
     out.languages = find_all(DC, "language");
     out.identifiers = find_all(DC, "identifier");
-    out.created_at = find(&core, TERMS, "created").and_then(|value| date(&value));
-    out.modified_at = find(&core, TERMS, "modified").and_then(|value| date(&value));
+    out.created_at = find(&core, TERMS, "created").and_then(|value| out.date(&value));
+    out.modified_at = find(&core, TERMS, "modified").and_then(|value| out.date(&value));
     out.creator_application = find(&extended, EXTENDED, "Application");
     if kind == "docx" {
         out.page_count = find(&extended, EXTENDED, "Pages").and_then(|value| count(&value));
@@ -139,12 +143,14 @@ pub fn of_compound(file: &Ole, kind: &str) -> Result<Properties> {
         _ => None,
     };
     let named = |id| words(get(&summary, id), own);
-    let moment = |id| match get(&summary, id) {
+    let mut out = Properties::default();
+    let mut moment = |id| match get(&summary, id) {
         // The year 10000 is one too many for Python.
         Some(Value::Time(tenths)) if tenths < 2_650_467_744_000_000_000 => Some(time(tenths)),
-        Some(value) => words(Some(value), own).and_then(|value| date(&value)),
+        Some(value) => words(Some(value), own).and_then(|value| out.date(&value)),
         None => None,
     };
+    let (created_at, modified_at) = (moment(12), moment(13));
     let pages = if kind == "ppt" { get(&more, 7) } else { get(&summary, 14) };
     let pages = match pages {
         Some(Value::Number(pages)) => usize::try_from(pages).ok(),
@@ -158,11 +164,11 @@ pub fn of_compound(file: &Ole, kind: &str) -> Result<Properties> {
         description: named(6),
         creator_application: named(18),
         languages: words(get(&more, 27), page(&more).unwrap_or(own)).into_iter().collect(),
-        created_at: moment(12),
-        modified_at: moment(13),
+        created_at,
+        modified_at,
         page_count: pages,
         page_count_kind: pages.map(|_| "declared"),
-        ..Properties::default()
+        ..out
     })
 }
 

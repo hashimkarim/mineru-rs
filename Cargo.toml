@@ -63,6 +63,7 @@ pyext = { path = "crates/pyext" }
 resvg = { version = "=0.48.1", default-features = false, features = ["raster-images"] }
 sha1 = "0.10"
 sha2 = "0.10"
+blake2 = "0.10"
 smol_str = "0.3"
 regex = "1"
 render = { path = "crates/render" }

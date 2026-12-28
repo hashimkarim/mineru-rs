@@ -36,14 +36,14 @@ pub fn convert(data: &[u8]) -> Result<Pages> {
     Ok(vec![convert::page(&parser::parse(data, &prelude)?)?])
 }
 
-fn date(group: &[u8]) -> Option<String> {
+fn date(group: &[u8], properties: &mut Properties) -> Option<String> {
     let last = |name| Some(after(group, name).filter_map(|rest| leading_number(rest, false)).last()?.0);
     let mut out = format!("{:04}", last("yr")?);
     for (before, name) in [("-", "mo"), ("-", "dy"), ("T", "hr"), (":", "min"), (":", "sec")] {
         let Some(value) = last(name) else { break };
         out += &format!("{before}{value:02}");
     }
-    document::date(&out)
+    properties.date(&out)
 }
 
 /// What a file says about itself.
@@ -58,8 +58,8 @@ pub fn properties(data: &[u8]) -> Result<Properties> {
     };
     if let Some(info) = named_groups(data, "info")?.first() {
         let first = |name| Ok(named_groups(info, name)?.first().copied());
-        out.created_at = first("creatim")?.and_then(date);
-        out.modified_at = first("revtim")?.and_then(date);
+        out.created_at = first("creatim")?.and_then(|group| date(group, &mut out));
+        out.modified_at = first("revtim")?.and_then(|group| date(group, &mut out));
         if let Some(comment) = first("doccomm")? {
             out.description = document::text(&text_of(comment, page)?);
         }

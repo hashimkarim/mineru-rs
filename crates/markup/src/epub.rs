@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use blocks::block::{Block, Content, Kind, Picture};
-use blocks::document::{Properties, date, text};
+use blocks::document::{Properties, text};
 use blocks::span::{self, Span};
 use pyext::log::Logger;
 use pyext::url::{LINK_SCHEMES, Local, safe_link};
@@ -314,7 +314,8 @@ fn properties(package: &Package) -> Properties {
     const DC: &str = "http://purl.org/dc/elements/1.1/";
     let mut out =
         Properties { page_count: Some(package.spine.len()), page_count_kind: Some("spine"), ..Properties::default() };
-    let read_date = |value: Option<String>| value.as_deref().and_then(date);
+    let mut damage = Properties::default();
+    let mut read_date = |value: Option<String>| value.and_then(|value| damage.date(&value));
     for element in package.opf.descendants() {
         let value = text(&element.full_text());
         if element.ns.as_deref() == Some(DC) {
@@ -350,7 +351,13 @@ fn properties(package: &Package) -> Properties {
             }
         }
     }
+    out.damage = damage.damage;
     out
+}
+
+/// What a book says about itself.
+pub fn describe(data: &[u8]) -> Result<Properties> {
+    Ok(properties(&Package::open(data)?))
 }
 
 /// Reads a book: what it says about itself, and the blocks of each file.

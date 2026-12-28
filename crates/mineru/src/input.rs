@@ -90,16 +90,19 @@ fn open_document(kind: &str) -> std::result::Result<office::odf::Suffix, pack::E
     office::odf::Suffix::named(kind).ok_or_else(|| pack::Error::Unusable(format!("{kind} is no OpenDocument file")))
 }
 
-fn properties(data: &[u8], kind: &str) -> Result<Properties> {
-    let read = || match kind {
+fn read_properties(data: &[u8], kind: &str) -> std::result::Result<Properties, pack::Error> {
+    match kind {
         "docx" | "pptx" | "xlsx" => office::properties::of_package(&Zip::open(data)?, kind),
         "odt" | "ods" | "odp" => office::odf::properties(data, open_document(kind)?),
         "ofd" => ofd::properties(data),
         "rtf" => office::rtf::properties(data),
         "doc" | "ppt" | "xls" => office::properties::of_compound(&Ole::open(data)?, kind),
         _ => Ok(Properties { page_count: Some(1), page_count_kind: Some("logical"), ..Properties::default() }),
-    };
-    match read() {
+    }
+}
+
+fn properties(data: &[u8], kind: &str) -> Result<Properties> {
+    match read_properties(data, kind) {
         Err(e @ pack::Error::Limit(_)) => Err(e.into()),
         Err(e) => {
             pyext::log::Logger("mineru").warning(&format!("the properties of the file cannot be read: {e}"));
@@ -107,6 +110,48 @@ fn properties(data: &[u8], kind: &str) -> Result<Properties> {
         }
         Ok(properties) => Ok(properties),
     }
+}
+
+/// The largest file whose properties are read, other than packages of Office.
+const MOST_DESCRIBED: usize = 512 << 20;
+
+/// The kind of a file, and what it says about itself.
+pub fn describe(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+    let run = std::panic::AssertUnwindSafe(|| describe_known(data, path, models));
+    std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
+}
+
+/// The kind of a file, named by its usual extension.
+pub fn kind(data: &[u8], path: &Path, models: &Models) -> Result<String> {
+    let run =
+        std::panic::AssertUnwindSafe(|| detect::kind(data, &split_name(path).1.to_lowercase(), &models.languages));
+    std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
+}
+
+/// Whether a kind is one of pictures.
+pub fn is_picture(kind: &str) -> bool {
+    detect::is_image(kind)
+}
+
+fn describe_known(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+    let extension = split_name(path).1.to_lowercase();
+    let is_office = |kind: &str| ["docx", "pptx", "xlsx"].contains(&kind);
+    let kind = if is_office(&extension) { extension } else { detect::kind(&data, &extension, &models.languages)? };
+    if !is_office(&kind) && data.len() > MOST_DESCRIBED {
+        return Err(Error::new(Code::ResourceLimit, "the file is too large to read its properties"));
+    }
+    let properties = match &*kind {
+        "pdf" => crate::properties::read(&pdfdoc::Document::open(data.into())?),
+        "html" => {
+            let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
+            page::describe(&data, &source)?
+        }
+        "mhtml" => markup::mhtml::describe(&data)?,
+        "epub" => markup::epub::describe(&data)?,
+        kind if PLAIN.contains(&kind) => read_properties(&data, kind)?,
+        _ => return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {kind}"))),
+    };
+    Ok((kind, properties))
 }
 
 /// Whether text is raised and lowered at once, which Python refuses.

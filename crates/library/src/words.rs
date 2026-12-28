@@ -208,7 +208,13 @@ fn script(c: char, last: Option<Script>) -> Option<Script> {
         0xac00..=0xd7a3 | 0x1100..=0x11ff | 0x3130..=0x318f | 0xa960..=0xa97f | 0xd7b0..=0xd7ff => Hangul,
         0x3041..=0x3096 | 0x309d..=0x309f => Hiragana,
         // The signs of a long vowel.
-        0x30fc | 0xff70 => if last == Some(Hiragana) { Hiragana } else { Katakana },
+        0x30fc | 0xff70 => {
+            if last == Some(Hiragana) {
+                Hiragana
+            } else {
+                Katakana
+            }
+        }
         0x30a1..=0x30fa | 0x30fd..=0x30ff | 0x31f0..=0x31ff | 0xff66..=0xff6f | 0xff71..=0xff9f => Katakana,
         0x3400..=0x4dbf | 0x9fd6..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af => Rare,
         _ if !is_alnum(c) => return None,

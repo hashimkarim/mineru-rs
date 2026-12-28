@@ -7,7 +7,7 @@ mod table;
 mod text;
 
 use blocks::block::{Block, Content, Kind};
-use blocks::document::{Properties, date, text, values};
+use blocks::document::{Properties, text, values};
 use pyext::strip;
 use xml::Element;
 
@@ -343,8 +343,11 @@ pub fn properties(data: &[u8], suffix: Suffix) -> Result<Properties> {
     let mut styles = StyleSheet::default();
     common.iter().chain([&content]).for_each(|root| styles.add(root));
     let body = body(&content, suffix)?;
-    // Damaged properties are the same as none.
-    let meta = package.xml("meta.xml").ok().flatten();
+    let mut out = Properties::default();
+    let meta = package.xml("meta.xml").unwrap_or_else(|e| {
+        out.damage.push(format!("meta.xml: {e}"));
+        None
+    });
     let all = |ns: &str, name: &str| -> Vec<String> {
         let found = meta.iter().flat_map(Element::descendants).filter(|e| e.is(ns, name));
         values(found.map(|e| e.full_text()).collect::<Vec<_>>().iter().map(String::as_str))
@@ -364,6 +367,8 @@ pub fn properties(data: &[u8], suffix: Suffix) -> Result<Properties> {
         Suffix::Ods => (Some(body.all(TABLE, "table").filter(|sheet| styles.shows_table(sheet)).count()), "sheet"),
     };
     let authors = all(DC, "creator");
+    let created_at = first(META, "creation-date").and_then(|value| out.date(&value));
+    let modified_at = first(DC, "date").and_then(|value| out.date(&value));
     Ok(Properties {
         title: first(DC, "title"),
         authors: if authors.is_empty() { all(META, "initial-creator") } else { authors },
@@ -373,11 +378,12 @@ pub fn properties(data: &[u8], suffix: Suffix) -> Result<Properties> {
         languages: all(DC, "language"),
         identifiers: all(DC, "identifier"),
         publisher: first(DC, "publisher"),
-        created_at: first(META, "creation-date").and_then(|value| date(&value)),
-        modified_at: first(DC, "date").and_then(|value| date(&value)),
+        created_at,
+        modified_at,
         creator_application: first(META, "generator"),
         producer_application: None,
         page_count,
         page_count_kind: page_count.map(|_| unit),
+        damage: out.damage,
     })
 }

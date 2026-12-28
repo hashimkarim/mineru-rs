@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use blocks::block::{Block, Content, Kind};
-use blocks::document::{Properties, date, text};
+use blocks::document::{Properties, text};
 use blocks::span::{self, Styles};
 
 use crate::anchors::{Anchors, Html};
@@ -134,6 +134,10 @@ fn properties(tree: &Tree, root: Id) -> Properties {
     let first = |names: &[&str]| all(names).into_iter().next();
     let language = ["lang", XML_LANG].into_iter().filter_map(|name| tree.attr(root, name));
     let language = language.into_iter().find(|language| !language.is_empty());
+    let mut out = Properties::default();
+    let mut when = |names: &[&str]| first(names).and_then(|value| out.date(&value));
+    let created_at = when(&["dcterms.created", "dc.date.created"]);
+    let modified_at = when(&["dcterms.modified", "dc.date.modified", "article:modified_time"]);
     Properties {
         title: title.or_else(|| first(&["dc.title", "dcterms.title", "og:title"])),
         authors: all(&["author", "dc.creator", "dcterms.creator", "article:author"]),
@@ -146,14 +150,12 @@ fn properties(tree: &Tree, root: Id) -> Properties {
         ),
         identifiers: all(&["dc.identifier", "dcterms.identifier", "og:url"]),
         publisher: first(&["publisher", "dc.publisher", "dcterms.publisher"]),
-        created_at: first(&["dcterms.created", "dc.date.created"]).as_deref().and_then(date),
-        modified_at: first(&["dcterms.modified", "dc.date.modified", "article:modified_time"])
-            .as_deref()
-            .and_then(date),
+        created_at,
+        modified_at,
         creator_application: first(&["generator"]),
         page_count: Some(1),
         page_count_kind: Some("logical"),
-        ..Properties::default()
+        ..out
     }
 }
 
@@ -348,6 +350,12 @@ fn output_size(blocks: &[Block]) -> usize {
         content + block.image.inline.as_ref().map_or(0, |picture| picture.data.len().div_ceil(3) * 4)
     };
     blocks.iter().map(size).sum()
+}
+
+/// What a page says about itself.
+pub fn describe(data: &[u8], source: &Source) -> Result<Properties> {
+    let (tree, root) = parse(data, source.encoding.as_deref())?;
+    Ok(properties(&tree, root))
 }
 
 /// Reads a page: what it says about itself and its blocks.

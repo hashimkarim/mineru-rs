@@ -261,6 +261,19 @@ impl<'a> Archive<'a> {
 
 /// Reads a saved page: what it says about itself and its blocks.
 pub fn convert(data: &[u8]) -> Result<(Properties, Vec<Block>)> {
+    with_page(data, |page, source, archive, subject| page::convert_saved(page, source, Some(archive), subject))
+}
+
+/// What the page says about itself, and the subject of the message.
+pub fn describe(data: &[u8]) -> Result<Properties> {
+    with_page(data, |page, source, _, subject| {
+        let mut out = page::describe(page, source)?;
+        out.title = out.title.or(subject);
+        Ok(out)
+    })
+}
+
+fn with_page<T>(data: &[u8], act: impl Fn(&[u8], &Source, &Archive, Option<String>) -> Result<T>) -> Result<T> {
     if data.len() > MAX_BYTES {
         return Err(Error::Limit("the web archive is too large".into()));
     }
@@ -273,5 +286,5 @@ pub fn convert(data: &[u8]) -> Result<(Properties, Vec<Block>)> {
     let subject = pyext::strip(&message.text("subject")).to_string();
     let uri = Some(archive.uri.clone()).filter(|uri| !uri.is_empty());
     let source = Source { uri, folder: None, encoding: archive.root.charset() };
-    page::convert_saved(&page, &source, Some(&archive), Some(subject).filter(|subject| !subject.is_empty()))
+    act(&page, &source, &archive, Some(subject).filter(|subject| !subject.is_empty()))
 }

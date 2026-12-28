@@ -1,7 +1,7 @@
 //! What a PDF says about itself: the port of DocVortex's
 //! `document/pdf/metadata.py`.
 
-use blocks::document::{Properties, date, text, values};
+use blocks::document::{Properties, text, values};
 use pdfdoc::Document;
 use pdfobj::Object;
 use pyext::log::Logger;
@@ -26,15 +26,18 @@ pub fn read(document: &Document) -> Properties {
         authors: values([info("Author").as_str()]),
         subject: text(&info("Subject")),
         keywords: values([info("Keywords").as_str()]),
-        created_at: date(&info("CreationDate")),
-        modified_at: date(&info("ModDate")),
         creator_application: text(&info("Creator")),
         producer_application: text(&info("Producer")),
         page_count: Some(document.page_count()),
         page_count_kind: Some("physical"),
         ..Properties::default()
     };
-    let Some(file) = document.file() else { return properties };
+    properties.created_at = properties.date(&info("CreationDate"));
+    properties.modified_at = properties.date(&info("ModDate"));
+    let Some(file) = document.file() else {
+        properties.damage.push("the objects of the file cannot be read".into());
+        return properties;
+    };
     let Some(root) = file.get_dict(&file.trailer, "Root") else { return properties };
     properties.languages = match root.raw("Lang") {
         Some(Object::Array(items)) => {
@@ -48,7 +51,10 @@ pub fn read(document: &Document) -> Properties {
     let Some(data) = file.decode(&stream).filter(|data| data.len() <= MOST_XMP) else { return properties };
     match xml::parse(&data) {
         Ok(xmp) => fill(&mut properties, &xmp),
-        Err(e) => LOG.warning(&format!("the XMP of the file cannot be read: {e}")),
+        Err(e) => {
+            LOG.warning(&format!("the XMP of the file cannot be read: {e}"));
+            properties.damage.push(format!("XMP: {e}"));
+        }
     }
     properties
 }
@@ -182,12 +188,16 @@ fn fill(properties: &mut Properties, root: &Element) {
     p.publisher = list("publisher", &["Bag"]).into_iter().next();
     p.creator_application = p.creator_application.take().or_else(|| single(XMP, "CreatorTool"));
     p.producer_application = p.producer_application.take().or_else(|| single(PDF, "Producer"));
-    let first_date = |name: &str| {
+    let first_date = |p: &mut Properties, name: &str| {
         all.iter().find_map(|element| {
             let value = if element.is(XMP, name) { element.text() } else { None };
-            date(value.as_deref().or(element.attr_ns(XMP, name))?)
+            p.date(value.as_deref().or(element.attr_ns(XMP, name))?)
         })
     };
-    p.created_at = p.created_at.take().or_else(|| first_date("CreateDate"));
-    p.modified_at = p.modified_at.take().or_else(|| first_date("ModifyDate"));
+    if p.created_at.is_none() {
+        p.created_at = first_date(p, "CreateDate");
+    }
+    if p.modified_at.is_none() {
+        p.modified_at = first_date(p, "ModifyDate");
+    }
 }
