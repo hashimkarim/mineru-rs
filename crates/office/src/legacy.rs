@@ -9,7 +9,7 @@ use crate::{Error, Result};
 /// How many records a file may have.
 const MAX_RECORDS: u32 = 16_000_000;
 
-fn bytes_at<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
+pub fn bytes_at<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
     data.get(at..)?.first_chunk().copied()
 }
 
@@ -44,7 +44,11 @@ pub struct Counter(Cell<u32>);
 
 impl Counter {
     pub fn count(&self) -> Result<()> {
-        self.0.set(self.0.get() + 1);
+        self.add(1)
+    }
+
+    pub fn add(&self, more: usize) -> Result<()> {
+        self.0.set(self.0.get().saturating_add(u32::try_from(more).unwrap_or(u32::MAX)));
         if self.0.get() > MAX_RECORDS {
             return limit(format!("a file has more than {MAX_RECORDS} records"));
         }

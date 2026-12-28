@@ -123,6 +123,7 @@ pub enum Format {
     Bmp,
     Emf,
     Wmf,
+    Gif,
 }
 
 impl Format {
@@ -135,6 +136,7 @@ impl Format {
             Self::Bmp => ("picture.bmp", "image/bmp"),
             Self::Emf => ("picture.emf", "image/emf"),
             Self::Wmf => ("picture.wmf", "image/wmf"),
+            Self::Gif => ("picture.gif", "image/gif"),
         }
     }
 }
@@ -149,7 +151,14 @@ pub struct Blip {
     size: Option<[i32; 2]>,
 }
 
+/// What tells pictures apart.
+pub type Identity = ([u8; 32], Option<[i32; 2]>);
+
 impl Blip {
+    pub fn new(data: &[u8], format: Format) -> Self {
+        Self { data: Some(data.into()), format, size: None }
+    }
+
     /// The formula that the picture shows.
     pub fn formula(&self, pictures: &mut Pictures) -> Option<String> {
         let (name, kind) = self.format.names();
@@ -240,12 +249,18 @@ pub struct Budget {
 impl Budget {
     /// Leaves out the picture if there is no room for it, or if a formula in
     /// it is not safe.
-    pub fn admit(&mut self, mut blip: Blip, pictures: Option<&mut Pictures>) -> Blip {
-        let Some(data) = blip.data.take() else { return blip };
+    pub fn admit(&mut self, blip: Blip, pictures: Option<&mut Pictures>) -> Blip {
+        self.identify(blip, pictures).1
+    }
+
+    /// The same with what tells the picture apart.
+    pub fn identify(&mut self, mut blip: Blip, pictures: Option<&mut Pictures>) -> (Identity, Blip) {
+        let Some(data) = blip.data.take() else { return (([0; 32], blip.size), blip) };
         let digest = Sha256::digest(&data).into();
+        let identity = (digest, blip.size);
         if let Some(known) = self.known.get(&digest) {
             blip.data = known.clone();
-            return blip;
+            return (identity, blip);
         }
         let (name, kind) = blip.format.names();
         let is_good = self.used + data.len() <= MAX_PICTURES
@@ -257,7 +272,7 @@ impl Budget {
             LOG.warning("a picture is left out: the pictures of the file are too large");
         }
         self.known.insert(digest, blip.data.clone());
-        blip
+        (identity, blip)
     }
 }
 
@@ -277,6 +292,18 @@ fn entry(body: &[u8], delayed: Option<&[u8]>, counter: &Counter) -> Result<Optio
         }
     }
     Ok(found.and_then(|record| blip(&record)))
+}
+
+/// The first picture in some records.
+pub fn first(data: &[u8], counter: &Counter) -> Result<Option<Blip>> {
+    for record in Descendants::new(data, counter) {
+        let record = record?;
+        let found = if record.kind == STORE_ENTRY { entry(record.data, None, counter)? } else { None };
+        if let Some(found) = found.or_else(|| blip(&record)) {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
 }
 
 /// The pictures of a store by their numbers, counted from 1.

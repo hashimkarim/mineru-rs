@@ -3,9 +3,11 @@
 
 mod chart;
 pub mod csv;
+pub mod doc;
 mod grid;
 pub mod image;
 mod legacy;
+mod markers;
 pub mod odf;
 pub mod package;
 pub mod properties;

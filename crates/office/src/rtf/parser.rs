@@ -8,8 +8,9 @@ use codec::CodePage;
 
 use super::lexer::{Halves, Lexer, Skip, Token, byte, named_groups, skipped_after, special};
 use super::math;
-use super::prelude::{LAST_LEVEL, Level, Look, Marker, Prelude, Style};
+use super::prelude::{LAST_LEVEL, Level, Look, Prelude, Style};
 use super::tables::{Builder, Table};
+use crate::markers::Marker;
 use crate::{Result, rich, wrong};
 
 /// How deep tables may be inside each other.
@@ -764,7 +765,12 @@ impl Parser<'_> {
         *number += 1;
         let is_bullet = label.as_ref().is_some_and(|label| label == "o" || BULLETS.contains(&label.as_str()));
         let is_ordered = level.marker.is_ordered();
-        let label = label.or_else(|| is_ordered.then(|| format!("{}.", level.marker.show(*number))));
+        let shown = match level.marker {
+            // The largest Roman number.
+            Marker::Roman { .. } if *number > 3999 => number.to_string(),
+            marker => marker.show(*number),
+        };
+        let label = label.or_else(|| is_ordered.then(|| format!("{shown}.")));
         Some(ListItem { list, level: place, is_ordered: is_ordered && !is_bullet, start: level.start, label })
     }
 
