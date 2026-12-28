@@ -56,6 +56,17 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl From<pack::Error> for Error {
+    fn from(e: pack::Error) -> Self {
+        let code = match &e {
+            pack::Error::Limit(_) => Code::ResourceLimit,
+            pack::Error::Corrupted(_) => Code::FileCorrupted,
+            pack::Error::Unusable(_) => Code::ParseFailed,
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
 impl From<pdfium::Error> for Error {
     fn from(e: pdfium::Error) -> Self {
         // `FPDF_ERR_FORMAT` and `FPDF_ERR_PASSWORD`

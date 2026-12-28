@@ -14,6 +14,7 @@ publish = false
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
 clipper = { path = "crates/clipper" }
+codec = { path = "crates/codec" }
 config = { path = "crates/config" }
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
@@ -28,6 +29,8 @@ libc = "0.2"
 libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
+office = { path = "crates/office" }
+pack = { path = "crates/pack" }
 paginate = { path = "crates/paginate" }
 pdfobj = { path = "crates/pdfobj" }
 mineru = { path = "crates/mineru" }

@@ -15,7 +15,7 @@ export MODELS=$D/mineru-home/models/MinerU-4.5_models_onnx
 export PYTHONHASHSEED=0 MINERU_MODEL_ONNX_DEVICE=cpu
 export PDFIUM_LIB=${PDFIUM_LIB:-$D/envs/mineru/lib/python3.12/site-packages/pypdfium2_raw/libpdfium.so}
 
-corpus() { # name: its PDF files, one per line
+corpus() { # name: its files, one per line
   case $1 in
     upstream-tables) find "$D/made/$1" -name "*.jsonl" ;; # see parity/upstream
     latex) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_latex.py
@@ -24,6 +24,15 @@ corpus() { # name: its PDF files, one per line
     images) find "$B/images" -type f ;;
     long | long-mixed) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_long.py
     made-images) find "$D/made/$1" -type f ;; # see parity/make_images.py
+    csv) find "$D/files-src" "$D/made/csv" -name "*.[ct]sv" ;; # see parity/fetch_files.sh, parity/make_csv.py
+    mhtml) find "$D/files-src" -name "*.mht*" ;;
+    doc | xls | ppt | rtf | odt | ods | odp | ofd) find "$D/files-src" -name "*.$1" -type f ;;
+    docx | pptx | xlsx | epub) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f ;;
+    sheets) find "$B/sheets" -name '*.xlsx' ;;
+    packages) find "$B/packages" -name '*.epub' ;;
+    html) find "$D/files-src" "$B/html" -name '*.html' -type f ;;
+    web | weasy) find "$B/$1" -name '*.html' ;;
+    broken-zips) find "$B/$1" -type f ;;
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;
     *) find "$B/$1" -name '*.pdf' ;;
   esac | sort

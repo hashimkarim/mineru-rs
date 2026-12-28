@@ -173,6 +173,13 @@ pub struct Hints {
     pub inline_images: Option<Box<InlineImages>>,
     /// It comes from the structure that the PDF itself has.
     pub structure: Option<Box<Structure>>,
+    /// Of a heading: whether its style numbers it.
+    pub is_numbered: Option<bool>,
+    /// Of a list: whether its items have numbers, and the first one.
+    pub is_ordered: bool,
+    pub start: Option<i64>,
+    /// Of an item of a list: its mark, if that is known.
+    pub label: Option<String>,
 }
 
 /// Small pictures that stand inside a text: a stamp, a button, a symbol.

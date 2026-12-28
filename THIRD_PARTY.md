@@ -9,7 +9,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `ftfy`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup`, `xml`; the sessions in `vision` |
 | mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
 | Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, part of the program |
-| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup` |
+| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec` |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |
 | NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |
@@ -24,6 +24,8 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | RapidDoc (RapidAI), as changed by MinerU | 0.9.13 | Apache-2.0 | `crates/tables` |
 | Clipper, as in pyclipper 1.4.0 (MIT) | 6.4.2 | BSL-1.0 ([licence](vendor/clipper/LICENSE.txt)) | `vendor/clipper` as published, with an own `offset.cpp`; `crates/clipper` |
 | Magika, as `mineru-magika` | 1.0.3 | Apache-2.0 | `crates/vision`: the model and its labels in `data`, part of the program |
+| olefile | 0.47 | BSD-2-Clause, with PIL's licence for older parts | `crates/pack`: which streams and properties are found |
+| CPython's `zipfile` and `csv` | 3.12 | PSF-2.0 | `crates/pack`, `crates/xml`, `crates/office` |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |

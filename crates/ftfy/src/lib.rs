@@ -116,10 +116,16 @@ fn is_control(c: char) -> bool {
     matches!(c, '\0'..='\x08' | '\x0b' | '\x0e'..='\x1f' | '\x7f' | '\u{206a}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffc}')
 }
 
+static BADNESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(data::BADNESS).unwrap());
+
 /// Whether the text looks like it was decoded with the wrong encoding.
 pub fn is_bad(text: &str) -> bool {
-    static BADNESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(data::BADNESS).unwrap());
     BADNESS.is_match(text)
+}
+
+/// `ftfy.badness.badness`: how many places look like text in a wrong encoding.
+pub fn badness(text: &str) -> usize {
+    BADNESS.find_iter(text).count()
 }
 
 struct Encoding {

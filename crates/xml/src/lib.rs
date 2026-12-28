@@ -10,8 +10,18 @@ pub enum Node {
     Element(Element),
     Text(String),
     CData(String),
+    /// A reference to an entity that was not replaced, by its name.
+    Entity(String),
     /// A comment or a processing instruction.
     Other,
+}
+
+/// A document with what is known of its type.
+pub struct Document {
+    pub root: Element,
+    pub has_doctype: bool,
+    /// Whether the document itself declares entities.
+    pub has_entities: bool,
 }
 
 pub struct Element {
@@ -61,6 +71,35 @@ impl Element {
     /// Whether an element of this name is anywhere inside.
     pub fn has_descendant(&self, ns: &str, name: &str) -> bool {
         self.elements().any(|e| e.is(ns, name) || e.has_descendant(ns, name))
+    }
+
+    /// The element and all elements in it, in order.
+    pub fn descendants(&self) -> impl Iterator<Item = &Element> {
+        let mut stack = vec![self];
+        std::iter::from_fn(move || {
+            let next = stack.pop()?;
+            let from = stack.len();
+            stack.extend(next.elements());
+            stack[from..].reverse();
+            Some(next)
+        })
+    }
+
+    /// All text in the element.
+    pub fn full_text(&self) -> String {
+        fn collect(element: &Element, out: &mut String) {
+            for node in &element.children {
+                match node {
+                    Node::Element(e) => collect(e, out),
+                    Node::Text(t) | Node::CData(t) => out.push_str(t),
+                    Node::Entity(name) => out.extend(["&", name, ";"]),
+                    Node::Other => {}
+                }
+            }
+        }
+        let mut out = String::new();
+        collect(self, &mut out);
+        out
     }
 
     /// The value of an attribute without a namespace.
@@ -116,13 +155,19 @@ fn decode(data: &[u8]) -> Result<String> {
         [0, b'<', ..] => return wide(u16::from_be_bytes, data),
         _ => {}
     }
-    let start = &data[..data.len().min(200)];
-    let declaration = String::from_utf8_lossy(start).to_lowercase();
-    let declaration = declaration.split("?>").next().unwrap_or_default();
-    let is_latin = declaration.starts_with("<?xml")
-        && declaration.contains("encoding")
-        && ["iso-8859-1", "latin", "windows-1252"].iter().any(|n| declaration.contains(n));
-    if is_latin { Ok(data.iter().map(|b| *b as char).collect()) } else { utf8(data) }
+    let start = String::from_utf8_lossy(&data[..data.len().min(200)]);
+    let declaration = start.strip_prefix("<?xml").and_then(|rest| rest.split("?>").next()).unwrap_or_default();
+    let name = declaration.split_once("encoding").map_or("", |(_, rest)| rest.trim_ascii_start());
+    let name = name.strip_prefix('=').unwrap_or_default().trim_ascii_start();
+    let name = name.get(1..).and_then(|rest| rest.split(['"', '\'']).next()).unwrap_or_default();
+    if name.is_empty() || name.eq_ignore_ascii_case("utf-8") {
+        return utf8(data);
+    }
+    let encoding = encoding_rs::Encoding::for_label(name.as_bytes()).ok_or("unknown encoding: line 1, column 0")?;
+    match encoding.decode_without_bom_handling_and_without_replacement(data) {
+        Some(text) => Ok(text.into_owned()),
+        None => Err("not well-formed (invalid token): line 1, column 0".into()),
+    }
 }
 
 fn utf8(data: &[u8]) -> Result<String> {
@@ -148,24 +193,70 @@ struct Parser<'a> {
     at: usize,
     names: HashMap<&'a str, Rc<str>>,
     entities: HashMap<String, String>,
+    options: Options,
+    has_doctype: bool,
+    has_entities: bool,
+    /// Whether entities may be declared elsewhere.
+    has_outer_type: bool,
+}
+
+/// How a document is read.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
     /// Whether to go on after mistakes, as far as possible.
-    is_lenient: bool,
+    pub is_lenient: bool,
+    /// Whether entities stay as they are, like in `lxml` without
+    /// `resolve_entities`.
+    pub keeps_entities: bool,
 }
 
 /// Reads a document. Mistakes are errors.
 pub fn parse(data: &[u8]) -> Result<Element> {
-    parse_with(data, false)
+    Ok(read(data, Options::default())?.root)
 }
 
 /// Reads a document and repairs what it can.
 pub fn parse_lenient(data: &[u8]) -> Result<Element> {
-    parse_with(data, true)
+    Ok(read(data, Options { is_lenient: true, ..Options::default() })?.root)
 }
 
-fn parse_with(data: &[u8], is_lenient: bool) -> Result<Element> {
+/// The namespace and the name of the outermost element, even if there are
+/// mistakes in what follows.
+pub fn root(data: &[u8]) -> Result<(Option<Rc<str>>, Rc<str>)> {
     let text = decode(data)?;
-    let mut parser = Parser { text: &text, at: 0, names: HashMap::new(), entities: HashMap::new(), is_lenient };
-    parser.document()
+    let mut end = 0;
+    // A document of just the first start tag that is no declaration.
+    while let Some(at) = text[end..].find('<').map(|at| end + at) {
+        end = at + 1;
+        let rest = &text[end..];
+        let close =
+            ["!--", "?", "!DOCTYPE"].into_iter().zip(["-->", "?>", ">"]).find(|(open, _)| rest.starts_with(open));
+        if let Some((_, close)) = close {
+            end += rest.find(close).map_or(rest.len(), |n| n + close.len());
+            continue;
+        }
+        let tag = &text[at..end + rest.find('>').map_or(rest.len(), |n| n + 1)];
+        let tag = if tag.ends_with("/>") { tag.to_string() } else { format!("{}/>", tag.trim_end_matches('>')) };
+        let element = parse(tag.as_bytes())?;
+        return Ok((element.ns, element.name));
+    }
+    Err("no element found: line 1, column 0".into())
+}
+
+pub fn read(data: &[u8], options: Options) -> Result<Document> {
+    let text = decode(data)?;
+    let mut parser = Parser {
+        text: &text,
+        at: 0,
+        names: HashMap::new(),
+        entities: HashMap::new(),
+        options,
+        has_doctype: false,
+        has_entities: false,
+        has_outer_type: false,
+    };
+    let root = parser.document()?;
+    Ok(Document { root, has_doctype: parser.has_doctype, has_entities: parser.has_entities })
 }
 
 /// How many elements may be in each other. What reads the tree calls itself for
@@ -175,6 +266,11 @@ const MAX_DEPTH: usize = 10_000;
 
 fn is_name_end(c: char) -> bool {
     c.is_ascii_whitespace() || matches!(c, '/' | '>' | '=' | '<' | '"' | '\'' | '&' | '?')
+}
+
+/// Characters that no document may have.
+fn is_forbidden(c: char) -> bool {
+    matches!(c, '\0'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f' | '\u{fffe}' | '\u{ffff}')
 }
 
 impl<'a> Parser<'a> {
@@ -198,7 +294,7 @@ impl<'a> Parser<'a> {
                 self.at += n + end.len();
                 Ok(&rest[..n])
             }
-            None if self.is_lenient => {
+            None if self.options.is_lenient => {
                 self.at = self.text.len();
                 Ok(rest)
             }
@@ -224,13 +320,22 @@ impl<'a> Parser<'a> {
             let Some(markup) = rest.strip_prefix('<') else {
                 let end = rest.find('<').unwrap_or(rest.len());
                 let Some(open) = stack.last_mut() else {
-                    if !rest[..end].trim_ascii().is_empty() && !self.is_lenient {
+                    if !rest[..end].trim_ascii().is_empty() && !self.options.is_lenient {
                         return self.error(if root.is_some() { "junk after document element" } else { "syntax error" });
                     }
                     self.at += end;
                     continue;
                 };
-                let text = self.unescape(&rest[..end], false)?;
+                let mut raw = &rest[..end];
+                while let Some((before, name)) = self.kept_entity(raw) {
+                    let text = self.unescape(before, false)?;
+                    if !text.is_empty() {
+                        open.element.children.push(Node::Text(text));
+                    }
+                    open.element.children.push(Node::Entity(name.to_string()));
+                    raw = &raw[before.len() + name.len() + 2..];
+                }
+                let text = self.unescape(raw, false)?;
                 self.at += end;
                 match open.element.children.last_mut() {
                     Some(Node::Text(last)) => last.push_str(&text),
@@ -258,12 +363,12 @@ impl<'a> Parser<'a> {
             } else if markup.starts_with('/') {
                 self.at += 2;
                 let name = self.until(">")?.trim_ascii_end();
-                if self.is_lenient && !stack.iter().any(|o| o.qualified == name) {
+                if self.options.is_lenient && !stack.iter().any(|o| o.qualified == name) {
                     continue;
                 }
                 while let Some(open) = stack.pop() {
                     let is_match = open.qualified == name;
-                    if !is_match && !self.is_lenient {
+                    if !is_match && !self.options.is_lenient {
                         return self.error("mismatched tag");
                     }
                     if stack.is_empty() {
@@ -277,7 +382,7 @@ impl<'a> Parser<'a> {
                 }
             } else {
                 if stack.is_empty() && root.is_some() {
-                    if self.is_lenient {
+                    if self.options.is_lenient {
                         break;
                     }
                     return self.error("junk after document element");
@@ -296,7 +401,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        if !stack.is_empty() && !self.is_lenient {
+        if !stack.is_empty() && !self.options.is_lenient {
             return self.error("no element found");
         }
         while let Some(open) = stack.pop() {
@@ -351,14 +456,14 @@ impl<'a> Parser<'a> {
                     let value = self.unescape(value, true)?;
                     self.at = end;
                     if raw.iter().any(|(n, _)| *n == name) {
-                        if !self.is_lenient {
+                        if !self.options.is_lenient {
                             return self.error("duplicate attribute");
                         }
                     } else {
                         raw.push((name, value));
                     }
                 }
-                _ if self.is_lenient && self.at < self.text.len() => {
+                _ if self.options.is_lenient && self.at < self.text.len() => {
                     self.at += self.rest().chars().next().map_or(0, char::len_utf8);
                 }
                 _ => return self.error("not well-formed (invalid token)"),
@@ -394,15 +499,35 @@ impl<'a> Parser<'a> {
         };
         match scope.find(Some(prefix)).cloned() {
             Some(ns) => Ok((Some(ns), self.name(local))),
-            None if self.is_lenient => Ok((None, self.name(qualified))),
+            None if self.options.is_lenient => Ok((None, self.name(qualified))),
             None => self.error("unbound prefix"),
         }
     }
 
+    /// The first reference to an entity that is to stay as it is, and the text
+    /// before it.
+    fn kept_entity<'t>(&self, raw: &'t str) -> Option<(&'t str, &'t str)> {
+        if !self.options.keeps_entities {
+            return None;
+        }
+        let is_kept = |name: &str| {
+            let is_named = !name.is_empty() && !name.contains(|c: char| is_name_end(c) || c == '#');
+            let is_usual = ["lt", "gt", "amp", "quot", "apos"].contains(&name);
+            is_named && !is_usual && (self.has_outer_type || self.entities.contains_key(name))
+        };
+        raw.match_indices('&').find_map(|(at, _)| {
+            let name = raw[at + 1..].split(';').next()?;
+            (at + 1 + name.len() < raw.len() && is_kept(name)).then_some((&raw[..at], name))
+        })
+    }
+
     /// Reads the document type and the entities it declares.
     fn doctype(&mut self) -> Result<()> {
+        self.has_doctype = true;
         let rest = self.rest();
         let end = rest.find('>').unwrap_or(rest.len());
+        let head = rest[..end].split('[').next().unwrap_or_default();
+        self.has_outer_type = head.contains("SYSTEM") || head.contains("PUBLIC");
         let Some(open) = rest[..end].find('[') else {
             self.at = (self.at + end + 1).min(self.text.len());
             return Ok(());
@@ -419,6 +544,7 @@ impl<'a> Parser<'a> {
                 && let Some(end) = rest[1..].find(quote)
             {
                 let value = self.unescape(&rest[1..1 + end], false)?;
+                self.has_entities = true;
                 self.entities.entry(name.to_string()).or_insert(value);
             }
             declarations = rest;
@@ -430,6 +556,9 @@ impl<'a> Parser<'a> {
     /// Resolves references and normalises line ends (and, in attributes, all
     /// white space).
     fn unescape(&self, raw: &str, is_attribute: bool) -> Result<String> {
+        if !self.options.is_lenient && (raw.contains(is_forbidden) || !is_attribute && raw.contains("]]>")) {
+            return self.error("not well-formed (invalid token)");
+        }
         if !raw.contains(['&', '\r', '\n', '\t']) {
             return Ok(raw.to_string());
         }
@@ -446,7 +575,7 @@ impl<'a> Parser<'a> {
                     let rest = &raw[i + 1..];
                     let name = rest.find(';').map(|n| &rest[..n]);
                     let Some(value) = name.and_then(|n| self.reference(n)) else {
-                        if self.is_lenient {
+                        if self.options.is_lenient {
                             if let Some(name) = name.filter(|n| n.len() < 32 && !n.contains(['<', ' ', '&'])) {
                                 chars.by_ref().take(name.chars().count() + 1).for_each(drop);
                             }
@@ -477,7 +606,7 @@ impl<'a> Parser<'a> {
                 Some(hex) => u32::from_str_radix(hex, 16),
                 None => number.parse(),
             };
-            return char::from_u32(code.ok()?).map(String::from);
+            return char::from_u32(code.ok()?).filter(|c| !is_forbidden(*c)).map(String::from);
         }
         let known = match name {
             "lt" => "<",
@@ -508,6 +637,7 @@ mod tests {
 3">t&co;&lt;<!-- c -->u<p:b y='&quot;'/><![CDATA[<&]]></a>"#;
         let a = parse(doc).unwrap();
         assert!(a.is("u", "a"));
+        assert_eq!(root(doc).unwrap(), (Some("u".into()), "a".into()));
         assert_eq!(a.attr_ns("v", "x"), Some("1\n2 3"));
         assert_eq!(a.text().as_deref(), Some("tQA<"));
         assert_eq!(a.child("v", "b").unwrap().attr("y"), Some("\""));
@@ -529,5 +659,26 @@ mod tests {
         let a = parse_lenient(b"<a>x&nbsp;y<b></a>").unwrap();
         assert_eq!(a.text().as_deref(), Some("xy"));
         assert_eq!(a.elements().count(), 1);
+        for bad in ["<a>\u{1}</a>", "<a>&#1;</a>", "<a>]]></a>", "<a x='1' x='2'/>"] {
+            assert!(parse(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn entities_that_stay() {
+        let options = Options { keeps_entities: true, ..Options::default() };
+        let read = |text: &[u8]| read(text, options);
+        let a = read(b"<!DOCTYPE a SYSTEM 'x'><a>1&nbsp;2&amp;<!--c-->3</a>").unwrap();
+        assert!(a.has_doctype && !a.has_entities);
+        assert_eq!(a.root.full_text(), "1&nbsp;2&3");
+        assert_eq!(a.root.text().as_deref(), Some("1"));
+        assert!(read(b"<a>1&nbsp;2</a>").is_err());
+    }
+
+    #[test]
+    fn encodings() {
+        let a = parse(b"<?xml version='1.0' encoding = 'GB2312'?><a>\xc4\xe3</a>").unwrap();
+        assert_eq!(a.full_text(), "\u{4f60}");
+        assert!(parse(b"<?xml version='1.0' encoding='foo'?><a/>").is_err());
     }
 }

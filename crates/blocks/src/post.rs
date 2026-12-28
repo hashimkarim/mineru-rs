@@ -2,6 +2,7 @@
 //! their items, figures and tables their captions, and text knows where it
 //! goes on. The port of `postprocess/{pages,page_blocks,content,lists}.py`.
 
+mod flow;
 mod paragraphs;
 mod structured;
 mod visual;
@@ -110,14 +111,14 @@ fn list_items(blocks: &[Block]) -> Vec<Option<usize>> {
 }
 
 /// A list with its items: text before references.
-fn fill_list(mut list: Block, mut items: Vec<Block>) -> Option<Block> {
+fn fill_list(mut list: Block, mut items: Vec<Block>) -> Block {
     items.sort_by_key(|item| item.kind == Kind::RefText);
-    let first = items.first()?.kind;
+    let first = items[0].kind;
     let count = items.iter().filter(|item| item.kind == first).count();
     let kind = if count * 2 >= items.len() { first } else { Kind::RefText };
     list.sub_type = Some(kind.name().to_string());
     list.content = Content::Blocks(items);
-    Some(list)
+    list
 }
 
 /// The entries of a table of contents, one per line.
@@ -161,6 +162,16 @@ fn arrange(blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
     arrange_plain(blocks, guess)
 }
 
+/// The same for blocks that only have an order.
+fn arrange_flow(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
+    blocks.iter_mut().enumerate().for_each(|(index, block)| normalize(index, block));
+    flow::find_captions(&mut blocks);
+    let all: Vec<usize> = (0..blocks.len()).collect();
+    let owners = visual::owners(&blocks, &all, false);
+    blocks.iter_mut().filter(|b| b.kind == Kind::List).for_each(flow::mark_items);
+    group(blocks, &owners, guess)
+}
+
 /// The same for blocks of which no structure of the file knows.
 fn arrange_plain(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
     blocks.iter_mut().enumerate().for_each(|(index, block)| normalize(index, block));
@@ -176,17 +187,25 @@ fn arrange_plain(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
     let has_items = |list: usize| lists.contains(&Some(list));
     let is_related = |i: usize| !seals[i] && (blocks[i].kind != Kind::List || has_items(i));
     let related: Vec<usize> = (0..blocks.len()).filter(|i| is_related(*i)).collect();
-    let owners = visual::owners(&blocks, &related);
+    let owners = visual::owners(&blocks, &related, true);
+    let owners: Vec<Option<usize>> = lists.iter().zip(owners).map(|(list, owner)| list.or(owner)).collect();
+    let mut out = group(blocks, &owners, guess);
+    out.retain(|block| block.kind != Kind::List || !block.children().is_empty());
+    out.iter_mut().filter(|block| block.kind == Kind::Index).for_each(split_index);
+    out
+}
+
+/// Puts blocks into those that they belong to.
+fn group(blocks: Vec<Block>, owners: &[Option<usize>], guess: GuessLanguage) -> Vec<Block> {
     let mut parts: Vec<Vec<Block>> = blocks.iter().map(|_| Vec::new()).collect();
     let mut rest: Vec<Option<Block>> = Vec::new();
-    for (index, mut block) in blocks.into_iter().enumerate() {
-        let is_part = visual::part(block.kind).is_some();
-        if let Some(owner) = lists[index].or(owners[index]) {
-            parts[owner].push(block);
+    for (mut block, owner) in blocks.into_iter().zip(owners) {
+        if let Some(owner) = owner {
+            parts[*owner].push(block);
             rest.push(None);
             continue;
         }
-        if is_part {
+        if visual::part(block.kind).is_some() {
             block.kind = Kind::Text;
         }
         rest.push(Some(block));
@@ -194,39 +213,45 @@ fn arrange_plain(mut blocks: Vec<Block>, guess: GuessLanguage) -> Vec<Block> {
     let mut out = Vec::new();
     for (block, parts) in rest.into_iter().zip(parts) {
         let Some(mut block) = block else { continue };
-        match block.kind {
-            Kind::List => out.extend(fill_list(block, parts)),
-            Kind::Index => {
-                split_index(&mut block);
-                out.push(block);
+        if block.kind == Kind::List && !parts.is_empty() {
+            block = fill_list(block, parts);
+        } else if visual::whole(block.kind).is_some() {
+            block = visual::group(block, parts);
+            if block.kind == Kind::Code {
+                finish_code(&mut block, guess);
             }
-            _ if visual::whole(block.kind).is_some() => {
-                let mut block = visual::group(block, parts);
-                if block.kind == Kind::Code {
-                    finish_code(&mut block, guess);
-                }
-                out.push(block);
-            }
-            _ => out.push(block),
         }
+        out.push(block);
     }
     out
 }
 
-fn forget_hints(block: &mut Block) {
+/// Forgets what only these steps needed, and joins what looks the same.
+fn finish(block: &mut Block) {
     block.hints = Hints::default();
-    block.children_mut().iter_mut().for_each(forget_hints);
+    if let Content::Spans(spans) = &mut block.content {
+        *spans = span::normalize(std::mem::take(spans));
+    }
+    block.children_mut().iter_mut().for_each(finish);
 }
 
 /// The pages of a document from the blocks found on them, each with its number.
-pub fn pages(found: Vec<(usize, Vec<Block>)>, guess: GuessLanguage) -> Vec<Page> {
+pub fn pages(mut found: Vec<(usize, Vec<Block>)>, guess: GuessLanguage) -> Vec<Page> {
+    let has_boxes = found.iter().flat_map(|(_, blocks)| blocks).any(|block| block.bbox.is_some());
+    if !has_boxes {
+        flow::number_titles(&mut found);
+        flow::point_entries(&mut found);
+    }
+    let arrange = if has_boxes { arrange } else { arrange_flow };
     let arranged = found.into_iter().map(|(index, blocks)| (index, arrange(blocks, guess)));
     let mut pages: Vec<(usize, Vec<Block>)> = arranged.collect();
-    paragraphs::mark_continued(&mut pages);
-    table::mark_continued(&mut pages);
-    structured::mark_continued(&mut pages);
+    if has_boxes {
+        paragraphs::mark_continued(&mut pages);
+        table::mark_continued(&mut pages);
+        structured::mark_continued(&mut pages);
+    }
     for block in pages.iter_mut().flat_map(|(_, blocks)| blocks) {
-        forget_hints(block);
+        finish(block);
         if block.kind.parts().is_some() {
             block.bbox = block.enclosing();
         }

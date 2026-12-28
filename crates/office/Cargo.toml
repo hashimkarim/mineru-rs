@@ -1,0 +1,16 @@
+[package]
+name = "office"
+description = "Office files, tables and rich text as blocks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+codec.workspace = true
+encoding_rs.workspace = true
+ftfy.workspace = true
+pack.workspace = true
+pyext.workspace = true
+xml.workspace = true

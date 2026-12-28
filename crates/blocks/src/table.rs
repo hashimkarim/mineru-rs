@@ -358,13 +358,18 @@ pub fn mark_continued(pages: &mut [(usize, Vec<Block>)]) {
     }
 }
 
+/// What makes a line the title of a table in English: `Table 1`, `Tab. IV`.
+pub fn english_title_prefix(text: &str) -> Option<&str> {
+    let re = re!(concat!(
+        r"^(?i:table|tab\.?)(?:\s*(?P<colon>[:：])|\s+(?:\d+[A-Z]?(?:[.\-]\d+[A-Z]?)*",
+        r"|[IVXLCDM]+(?:[.\-]\d+[A-Z]?)*|[A-Z](?:[.\-]?\d+[A-Z]?(?:[.\-]\d+[A-Z]?)*)?)(?=$|[\s:：.\-—]))"
+    ));
+    re.find(text).map(|found| &text[found])
+}
+
 /// Whether a line of text looks like the title of a table.
 pub fn has_title_prefix(text: &str) -> bool {
     let text = pyext::strip(text);
     re!(r"^表(?:\s*[\d一二三四五六七八九十百千IVXLCDM]+|\s+\S|[:：])").is_match(text)
-        || re!(concat!(
-            r"^(?i:table|tab\.?)(?:\s*(?P<colon>[:：])|\s+(?:\d+[A-Z]?(?:[.\-]\d+[A-Z]?)*",
-            r"|[IVXLCDM]+(?:[.\-]\d+[A-Z]?)*|[A-Z](?:[.\-]?\d+[A-Z]?(?:[.\-]\d+[A-Z]?)*)?)(?=$|[\s:：.\-—]))"
-        ))
-        .is_match(text)
+        || english_title_prefix(text).is_some()
 }

@@ -70,7 +70,7 @@ fn is_note(text: &str) -> bool {
     .is_match(pyext::strip(text))
 }
 
-fn is_unit(text: &str) -> bool {
+pub fn is_unit(text: &str) -> bool {
     let text = pyext::strip(text);
     (1..=40).contains(&pyext::len(text))
         && !text.contains('\n')
@@ -285,6 +285,8 @@ fn overlap(a: &BBox, b: &BBox) -> bool {
 struct Order<'a> {
     blocks: &'a [Block],
     used: &'a [usize],
+    /// Whether the blocks have a place on the page.
+    has_boxes: bool,
 }
 
 impl Order<'_> {
@@ -305,6 +307,12 @@ impl Order<'_> {
         let kind = self.part(own);
         if kind == Some(Part::Note) && own < main {
             return false;
+        }
+        if !self.has_boxes {
+            return (own.min(main) + 1..own.max(main)).all(|place| {
+                let between = self.part(place);
+                between == Some(Part::Caption) || between.is_some() && kind == Some(Part::Note)
+            });
         }
         let (a, b) = (self.bbox(own), self.bbox(main));
         let gap = if a[3] <= b[1] {
@@ -378,10 +386,41 @@ impl Order<'_> {
         bbox
     }
 
+    /// Whether a row of tables with only captions between them has one at its
+    /// end, above or below.
+    fn is_titled(&self, table: usize, is_above: bool) -> bool {
+        let next = |place: usize| {
+            let next = if is_above { place.checked_sub(1) } else { Some(place + 1) };
+            next.filter(|place| *place < self.used.len())
+        };
+        let is_caption = |place: usize| {
+            self.part(place) == Some(Part::Caption)
+                && wanted(self.block(place).kind).is_none_or(|kind| kind == Kind::Table)
+        };
+        let mut table = table;
+        loop {
+            let mut place = next(table);
+            if !place.is_some_and(is_caption) {
+                return false;
+            }
+            let mut last = table;
+            while let Some(at) = place.filter(|at| is_caption(*at)) {
+                (last, place) = (at, next(at));
+            }
+            let Some(end) = place else { return true };
+            match whole(self.block(end).kind) {
+                Some(Kind::Table) => table = end,
+                // A caption right below another figure is of that one.
+                Some(_) if is_above => return wanted(self.block(last).kind) == Some(Kind::Table),
+                _ => return true,
+            }
+        }
+    }
+
     /// The figure, table, chart or listing that a caption or note belongs to.
     fn owner(&self, own: usize, mains: &[usize]) -> Option<usize> {
         let mains: Vec<usize> = mains.iter().copied().filter(|main| self.are_neighbours(own, *main)).collect();
-        if let Some(owner) = self.block(own).hints.owner {
+        if let Some(owner) = self.block(own).hints.owner.filter(|_| self.has_boxes) {
             let mut matches = mains.iter().filter(|main| is_owner(&owner, self.block(**main)));
             if let (Some(only), None) = (matches.next(), matches.next()) {
                 return Some(*only);
@@ -394,6 +433,13 @@ impl Order<'_> {
         }
         let is_caption = self.part(own) == Some(Part::Caption);
         let is_between_tables = is_caption && mains.iter().all(|main| self.block(*main).kind == Kind::TableBody);
+        if !self.has_boxes {
+            let (first, last) = (mains.iter().min().copied()?, mains.iter().max().copied()?);
+            if is_between_tables && (self.is_titled(first, true) || !self.is_titled(last, false)) {
+                return Some(last);
+            }
+            return mains.iter().filter(|main| **main < own).max().copied().or(Some(first));
+        }
         let bbox = if is_between_tables { self.whole_caption(own, &mains) } else { self.bbox(own) };
         let distances: Vec<f64> = mains.iter().map(|main| distance(&bbox, &self.bbox(*main))).collect();
         let first_min = |keys: Vec<f64>| {
@@ -437,8 +483,8 @@ fn distance(a: &BBox, b: &BBox) -> f64 {
 
 /// For each block the figure, table, chart or listing that it is a caption
 /// or note of. `used` are the blocks that take part, in order.
-pub fn owners(blocks: &[Block], used: &[usize]) -> Vec<Option<usize>> {
-    let order = Order { blocks, used };
+pub fn owners(blocks: &[Block], used: &[usize], has_boxes: bool) -> Vec<Option<usize>> {
+    let order = Order { blocks, used, has_boxes };
     let mains: Vec<usize> = (0..used.len()).filter(|place| whole(order.block(*place).kind).is_some()).collect();
     let mut out = vec![None; blocks.len()];
     for own in (0..used.len()).filter(|place| order.part(*place).is_some()) {
