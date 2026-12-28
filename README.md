@@ -6,7 +6,9 @@ structured JSON and other formats.
 
 Status: all parts are ported and compared with Python, tier by tier; an
 independent review is still to come. [docs/PORT.md](docs/PORT.md) has the
-comparisons, the cost, and every known difference.
+comparisons, the cost, and every known difference. On four cores without a
+graphics card it takes between a sixth and nine tenths of Python's time, and
+`basic` needs about 2.8 GB of memory instead of 4.6.
 
 ```sh
 source env.sh

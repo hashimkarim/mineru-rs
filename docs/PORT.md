@@ -175,6 +175,49 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
 | Accuracy (olmOCR-Bench, the sample of 210 pages) | equal in all tiers | `parity/score.sh <side> <stage>`, Python and the port: `flash` 44.5 and 44.5, `basic` 73.3 and 73.3, `standard` 80.0 and 80.0, `advanced` 79.0 and 79.0, with the same count in every group of tests |
 
+## Cost
+
+`parity/cost.py`, the port and Python in turns on the same files, on a Ryzen 7
+3700X (8 cores, 16 threads) with no graphics card visible. Each cell is wall
+time in seconds / CPU time in seconds / peak memory of all processes in MB,
+the median of three runs (`standard` and `advanced`: one run). `sub10` is ten
+PDFs of one page, `resnet` a paper of 12 pages with text, `naca` 12 scanned
+pages. Loading the models is included.
+
+Four cores and at most 8 GB of memory without swap (`--limit 3 0-3`). No run
+of either program was stopped by the limit:
+
+| Tier | Files | Python | Port | Wall time |
+| --- | --- | --- | --- | --- |
+| `flash` | sub10 | 8.12 / 17.6 / 1,296 | 4.85 / 10.6 / 1,027 | 1.7 times as fast |
+| `flash` | resnet | 7.17 / 8.1 / 514 | 1.16 / 2.1 / 374 | 6.2 |
+| `flash` | naca | 25.40 / 86.4 / 2,310 | 19.06 / 68.6 / 1,478 | 1.3 |
+| `basic` | sub10 | 53.13 / 179.9 / 4,571 | 47.70 / 161.0 / 2,841 | 1.1 |
+| `basic` | resnet | 28.36 / 77.9 / 4,246 | 19.23 / 61.4 / 2,418 | 1.5 |
+| `basic` | naca | 111.19 / 403.8 / 4,234 | 99.61 / 343.7 / 2,789 | 1.1 |
+| `standard` | sub10 | 844.27 / 2,947.6 / 3,488 | 733.87 / 2,887.3 / 3,293 | 1.15 |
+| `advanced` | sub10 | 1,464.02 / 5,207.1 / 3,392 | 1,283.04 / 5,059.0 / 3,255 | 1.14 |
+
+All cores, no limit (`3 0-15`):
+
+| Tier | Files | Python | Port | Wall time |
+| --- | --- | --- | --- | --- |
+| `flash` | sub10 | 7.86 / 19.4 / 1,302 | 4.21 / 11.7 / 1,051 | 1.9 times as fast |
+| `flash` | resnet | 7.05 / 9.7 / 508 | 1.12 / 2.3 / 553 | 6.3 |
+| `flash` | naca | 22.76 / 86.8 / 2,290 | 15.51 / 81.5 / 1,306 | 1.5 |
+| `basic` | sub10 | 51.14 / 179.5 / 4,588 | 35.59 / 171.6 / 3,146 | 1.4 |
+| `basic` | resnet | 27.94 / 80.3 / 4,293 | 14.77 / 68.4 / 2,943 | 1.9 |
+| `basic` | naca | 107.43 / 400.9 / 4,188 | 72.57 / 426.0 / 3,491 | 1.5 |
+
+Where the models do nearly all the work, both programs run the same models in
+the same ONNX Runtime and llama.cpp, so the gain is small. The port takes more
+than Python in two places, both with all cores: memory for `flash` on resnet,
+and CPU time for `basic` on naca.
+
+What the port writes does not depend on the number of cores:
+`parity/cores.py` with 1, 2, 3, 4 and 6 cores gave equal results for 56 of 56
+files in `flash` and 10 of 10 (sub10) in `basic`.
+
 ## Deliberate differences
 
 - The large model runs in a process of its own: `llama-server`, from the same
