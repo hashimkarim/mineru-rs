@@ -8,6 +8,7 @@ mod classify;
 mod collect;
 mod dom;
 mod early;
+mod equations;
 mod fill;
 mod finals;
 mod formulas;
@@ -65,6 +66,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
+            "equations" => self::equations::lines(path.as_ref()),
             "bent" => bent::lines(&path),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),

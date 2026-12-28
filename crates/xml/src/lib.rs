@@ -1,5 +1,7 @@
 //! A small XML reader: a tree of elements with resolved namespaces.
 
+pub mod tree;
+
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -22,6 +24,7 @@ pub struct Document {
     pub has_doctype: bool,
     /// Whether the document itself declares entities.
     pub has_entities: bool,
+    pub has_comments: bool,
 }
 
 pub struct Element {
@@ -203,6 +206,7 @@ struct Parser<'a> {
     options: Options,
     has_doctype: bool,
     has_entities: bool,
+    has_comments: bool,
     /// Whether entities may be declared elsewhere.
     has_outer_type: bool,
 }
@@ -260,10 +264,16 @@ pub fn read(data: &[u8], options: Options) -> Result<Document> {
         options,
         has_doctype: false,
         has_entities: false,
+        has_comments: false,
         has_outer_type: false,
     };
     let root = parser.document()?;
-    Ok(Document { root, has_doctype: parser.has_doctype, has_entities: parser.has_entities })
+    Ok(Document {
+        root,
+        has_doctype: parser.has_doctype,
+        has_entities: parser.has_entities,
+        has_comments: parser.has_comments,
+    })
 }
 
 /// How many elements may be in each other. What reads the tree calls itself for
@@ -352,6 +362,7 @@ impl<'a> Parser<'a> {
                 continue;
             };
             if markup.starts_with("!--") {
+                self.has_comments = true;
                 self.at += 4;
                 self.until("-->")?;
                 push(&mut stack, Node::Other);
