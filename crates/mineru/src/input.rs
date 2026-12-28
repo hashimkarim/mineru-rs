@@ -64,6 +64,20 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
     Ok(out)
 }
 
+/// Extensions of the pictures that can be converted.
+pub const PICTURES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2"];
+
+/// Those of the files that only have one way to be read.
+pub const FLASH_ONLY: &[&str] = &[
+    "csv", "doc", "docx", "epub", "htm", "html", "mht", "mhtml", "odp", "ods", "odt", "ofd", "ppt", "pptx", "rtf",
+    "shtml", "tsv", "xls", "xlsx",
+];
+
+/// Whether files with this extension, in lower case, can be converted.
+pub fn is_convertible(extension: &str) -> bool {
+    extension == "pdf" || PICTURES.contains(&extension) || FLASH_ONLY.contains(&extension)
+}
+
 /// Formats without pages of a fixed size, which only have one way to be read.
 const PLAIN: &[&str] = &[
     "csv", "doc", "docx", "epub", "html", "mhtml", "odp", "ods", "odt", "ofd", "ppt", "pptx", "rtf", "tsv", "xls",

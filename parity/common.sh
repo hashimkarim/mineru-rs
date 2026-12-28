@@ -47,6 +47,7 @@ corpus() { # name: its files, one per line
     made-ppt) find "$D/made/$1" -type f ;; # see parity/make_ppt.py
     made-ofd) find "$D/made/$1" -type f ;; # see parity/make_ofd.py
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
+    made-wire) find "$D/made/$1" -type f ;; # see parity/make_wire.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py
     made-mhtml) find "$D/made/$1" -type f ;; # see parity/make_mhtml.py
     # What Python wrote for the files of another corpus with the tier `flash` or `basic`.

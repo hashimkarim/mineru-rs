@@ -28,7 +28,7 @@ impl Numbering {
 }
 
 /// `int(text)`, which may have a sign and `_` between digits.
-fn whole_number(text: &str) -> Option<i64> {
+pub(crate) fn whole_number(text: &str) -> Option<i64> {
     let text = pyext::strip(text);
     let (sign, digits) = match text.strip_prefix('-') {
         Some(rest) => (-1, rest),

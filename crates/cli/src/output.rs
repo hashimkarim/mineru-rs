@@ -1,6 +1,6 @@
 //! What the programs write.
 
-use std::io::{self, Write};
+use std::io;
 
 use blocks::block::Block;
 use blocks::document::Document;
@@ -9,7 +9,6 @@ use render::files::take_pictures;
 use render::structured::Structured;
 use serde::Serialize;
 use serde_json::ser::{Formatter, PrettyFormatter};
-use zip::write::SimpleFileOptions;
 
 /// JSON as Python's `json.dumps(…, ensure_ascii=False, indent=2)` writes it.
 #[derive(Default)]
@@ -72,12 +71,11 @@ pub fn zip(mut document: Document, delimiters: &Delimiters) -> io::Result<Vec<u8
     add("markdown.md", markdown(&document, delimiters));
     add("structured_content.json", python_json(&Structured { document: &document, options: &options })?);
     add("middle_json.json", middle_json(document)?);
-    let mut archive = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    let mut archive = pack::Writer::new(None);
     for (name, data) in &files {
-        archive.start_file(name.as_str(), SimpleFileOptions::default())?;
-        archive.write_all(data)?;
+        archive.add(name, data);
     }
-    Ok(archive.finish()?.into_inner())
+    Ok(archive.finish())
 }
 
 #[cfg(test)]

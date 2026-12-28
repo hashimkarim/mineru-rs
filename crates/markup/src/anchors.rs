@@ -93,6 +93,11 @@ impl Anchors {
         out
     }
 
+    /// Names that are known already.
+    pub fn known(targets: HashMap<String, String>) -> Self {
+        Self { targets, ..Self::default() }
+    }
+
     fn own(&self, id: Id) -> Option<&str> {
         self.headings.get(&id).or_else(|| self.notes.get(&id)).map(String::as_str)
     }

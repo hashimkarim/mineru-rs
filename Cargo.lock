@@ -1113,13 +1113,13 @@ dependencies = [
  "fetch",
  "libc",
  "mineru",
+ "pack",
  "pyext",
  "render",
  "serde",
  "serde_json",
  "vision",
  "vlm",
- "zip",
 ]
 
 [[package]]

@@ -260,7 +260,8 @@ impl Parser {
         self.has_encoding = true;
     }
 
-    fn start_element(&mut self, name: &Arc<str>, attrs: Vec<(Arc<str>, String)>) {
+    fn start_element(&mut self, tag: Tag) {
+        let name = &tag.full;
         self.has_head |= &**name == "head";
         self.has_body |= &**name == "body";
         self.names.push(name.clone());
@@ -268,7 +269,7 @@ impl Parser {
             self.is_stopped = true;
             return;
         }
-        let id = self.tree.add(Kind::Element(Tag { attrs, ..Tag::new(name.clone()) }));
+        let id = self.tree.add(Kind::Element(tag));
         match self.open.last() {
             Some(parent) => self.tree.append(*parent, id),
             None => self.root = self.root.or(Some(id)),
@@ -304,20 +305,20 @@ impl Parser {
             return;
         }
         if self.names.is_empty() {
-            self.start_element(&"html".into(), Vec::new());
+            self.start_element(Tag::new("html"));
         }
         if new == "body" || new == "head" {
             return;
         }
         if self.names.len() <= 1 && ["script", "style", "meta", "link", "title", "base"].contains(&new) {
             if !self.has_head && !self.has_body {
-                self.start_element(&"head".into(), Vec::new());
+                self.start_element(Tag::new("head"));
             }
         } else if !["noframes", "frame", "frameset"].contains(&new)
             && !self.has_body
             && !self.names.iter().any(|name| ["body", "head"].contains(&&**name))
         {
-            self.start_element(&"body".into(), Vec::new());
+            self.start_element(Tag::new("body"));
         }
     }
 
@@ -430,9 +431,9 @@ impl Parser {
         self.read_data(|rest| (rest[0] == quote).then_some(1), true)
     }
 
-    /// The attributes of a tag, up to its end.
-    fn read_attributes(&mut self) -> Vec<(Arc<str>, String)> {
-        let mut out: Vec<(Arc<str>, String)> = Vec::new();
+    /// The rest of a tag with this name, up to its end.
+    fn read_attributes(&mut self, name: Arc<str>) -> Tag {
+        let mut out = Tag::new(name);
         let mut known = std::collections::HashSet::new();
         self.skip_blanks();
         while !self.is_end() && self.peek(0) != b'>' && (self.peek(0) != b'/' || self.peek(1) != b'>') {
@@ -448,9 +449,11 @@ impl Parser {
                 self.at += 1;
                 self.skip_blanks();
                 value = self.read_value();
+            } else if value.is_empty() && !known.contains(&name) {
+                out.bare.push(name.clone());
             }
             if known.insert(name.clone()) {
-                out.push((name, value));
+                out.attrs.push((name, value));
             }
             self.skip_blanks();
         }
@@ -493,15 +496,15 @@ impl Parser {
             is_left_out |= count > 0;
             self.left_out += count;
         }
-        let attrs = self.read_attributes();
+        let tag = self.read_attributes(name.clone());
         if self.at >= self.data.len() {
             return;
         }
-        if &*name == "meta" && !attrs.is_empty() {
-            self.read_meta(&attrs);
+        if &*name == "meta" && !tag.attrs.is_empty() {
+            self.read_meta(&tag.attrs);
         }
         if !is_left_out {
-            self.start_element(&name, attrs);
+            self.start_element(tag);
         }
     }
 
@@ -536,7 +539,7 @@ impl Parser {
             return self.read_wrong_comment();
         }
         let name = self.read_name(b' ');
-        self.read_attributes();
+        self.read_attributes(name.clone());
         match (self.peek(0), self.peek(1)) {
             (b'>', _) => self.at += 1,
             (b'/', b'>') => self.at += 2,
@@ -746,14 +749,32 @@ fn find(data: &[u8], part: &[u8]) -> Option<usize> {
 /// Writes an element and the text after it, as libxml2 does. Of elements in
 /// `opened` only what is in them is written.
 pub fn write(tree: &Tree, id: Id, opened: &[Id], out: &mut String) {
-    let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let escape = |text: &str| {
+        let mut out = String::with_capacity(text.len());
+        for c in text.chars() {
+            match c {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '\r' => out.push_str("&#13;"),
+                '\0'..' ' if c != '\t' && c != '\n' => {}
+                _ => out.push(c),
+            }
+        }
+        out
+    };
     let name = tree.tag(id).map_or("", |tag| &tag.full);
     let is_whole = tree.is_element(id) && !opened.contains(&id);
     if is_whole {
         out.extend(["<", name]);
+        let tag = name;
         for (name, value) in tree.attrs(id) {
+            if IS_SET.contains(&&**name) || tree.tag(id).is_some_and(|tag| tag.bare.contains(name)) {
+                out.extend([" ", name]);
+                continue;
+            }
             let mut value = escape(value);
-            if matches!(&**name, "href" | "src" | "action") {
+            if matches!(&**name, "href" | "src" | "action") || **name == *"name" && tag == "a" {
                 value = value.trim_start_matches([' ', '\t', '\n', '\r']).into();
                 if value.contains(|c: char| !c.is_ascii_graphic()) {
                     let code = |byte: u8| {
@@ -771,7 +792,9 @@ pub fn write(tree: &Tree, id: Id, opened: &[Id], out: &mut String) {
     }
     out.push_str(&escape(tree.text(id)));
     tree.nodes(id).for_each(|child| write(tree, child, opened, out));
-    if is_whole && !EMPTY.contains(&name) {
+    // An item needs no end, but libxml2 only leaves it out if nothing is in it.
+    let is_open = name == "li" && tree.text(id).is_empty() && tree.nodes(id).next().is_none();
+    if is_whole && !is_open && !EMPTY.contains(&name) {
         out.extend(["</", name, ">"]);
     }
     out.push_str(&escape(tree.tail(id)));

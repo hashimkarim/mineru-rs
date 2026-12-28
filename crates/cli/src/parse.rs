@@ -53,12 +53,6 @@ const OPTIONS: &[Opt] = &[
     Opt { names: &["--help"], has_value: false },
 ];
 
-/// Extensions of the files that can be converted.
-const EXTENSIONS: &[&str] = &[
-    "pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2", "csv", "tsv", "docx", "epub", "htm", "html",
-    "shtml", "mht", "mhtml",
-];
-
 #[derive(Clone, Copy, PartialEq)]
 enum Format {
     Markdown,
@@ -116,7 +110,7 @@ fn expand(inputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
         children.sort();
         children.retain(|child| {
             // One that cannot be looked at is reported later.
-            EXTENSIONS.contains(&split_name(child).1.to_lowercase().as_str())
+            input::is_convertible(&split_name(child).1.to_lowercase())
                 && fs::metadata(child).map_or(true, |data| data.is_file())
         });
         out.extend(children);
@@ -167,7 +161,7 @@ fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> 
         };
         Error::new(code, format!("{}: {e}", path.display()))
     };
-    let is_known = EXTENSIONS.contains(&split_name(path).1.to_lowercase().as_str());
+    let is_known = input::is_convertible(&split_name(path).1.to_lowercase());
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
         return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
     }

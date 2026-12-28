@@ -17,6 +17,8 @@ pub struct Tag {
     pub name: Arc<str>,
     /// Attributes, named in the same way.
     pub attrs: Vec<(Arc<str>, String)>,
+    /// Attributes that stand there without a value, not even an empty one.
+    pub bare: Vec<Arc<str>>,
 }
 
 impl Tag {
@@ -28,7 +30,7 @@ impl Tag {
         };
         let folded = pyext::casefold(bare);
         let name = if folded == *full { full.clone() } else { folded.into() };
-        Self { full, name, attrs: Vec::new() }
+        Self { full, name, attrs: Vec::new(), bare: Vec::new() }
     }
 }
 
@@ -132,7 +134,8 @@ impl Tree {
 
     pub fn rename(&mut self, id: Id, name: &str) {
         if let Kind::Element(tag) = &mut self.at_mut(id).kind {
-            *tag = Tag { attrs: std::mem::take(&mut tag.attrs), ..Tag::new(name) };
+            let (attrs, bare) = (std::mem::take(&mut tag.attrs), std::mem::take(&mut tag.bare));
+            *tag = Tag { attrs, bare, ..Tag::new(name) };
         }
     }
 
@@ -146,6 +149,7 @@ impl Tree {
 
     pub fn set(&mut self, id: Id, name: &str, value: impl Into<String>) {
         let Kind::Element(tag) = &mut self.at_mut(id).kind else { return };
+        tag.bare.retain(|known| **known != *name);
         match tag.attrs.iter_mut().find(|(known, _)| **known == *name) {
             Some((_, old)) => *old = value.into(),
             None => tag.attrs.push((name.into(), value.into())),

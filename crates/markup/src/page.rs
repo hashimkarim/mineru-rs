@@ -11,11 +11,11 @@ use crate::anchors::{Anchors, Html};
 use crate::encoding::Coding;
 use crate::formula::{self, Formula, is_tex_script, words};
 use crate::mhtml::Archive;
-use crate::project::{Projector, XML_LANG};
+use crate::project::{Context, Projector, XML_LANG};
 use crate::resources::Resources;
 use crate::style::Stylesheet;
 use crate::tree::{Id, Kind as Node, Tree, is_text};
-use crate::{Error, Result, html, select};
+use crate::{Error, Result, html, select, wire};
 
 const MAX_BYTES: usize = 128 << 20;
 const MAX_NODES: usize = 2_000_000;
@@ -316,7 +316,7 @@ fn mark_formulas(tree: &mut Tree, root: Id) -> Result<()> {
     Ok(())
 }
 
-fn put_in_place(tree: &mut Tree, old: Id, new: Id) {
+pub(crate) fn put_in_place(tree: &mut Tree, old: Id, new: Id) {
     if tree.parent(old).is_some() {
         let tail = tree.tail(old).to_string();
         tree.set_tail(new, tail);
@@ -382,6 +382,39 @@ pub(crate) fn convert_saved(
     if let Some(archive) = archive {
         archive.choose_pictures(&mut tree, body, head.base.as_deref().unwrap_or_default());
     }
+    let blocks = match wire::read(&mut tree, body) {
+        Some(mut page) => {
+            resources.set_anchors(Anchors::known(std::mem::take(&mut page.targets)));
+            let sheet = Stylesheet::default();
+            let mut projector = Projector::new(&tree, &resources, &sheet);
+            let blocks = page.blocks(&mut projector)?;
+            check_styles(&projector)?;
+            blocks
+        }
+        None => page_blocks(&mut tree, body, &head, source, &mut resources)?,
+    };
+    resources.check()?;
+    if output_size(&blocks) > MAX_OUTPUT {
+        return Err(Error::Unusable("the blocks of the page are too large".into()));
+    }
+    Ok((properties, blocks))
+}
+
+fn check_styles<C: Context>(projector: &Projector<'_, C>) -> Result<()> {
+    if projector.has_wrong_styles.get() {
+        return Err(Error::Unusable("text cannot be both superscript and subscript".into()));
+    }
+    Ok(())
+}
+
+/// The blocks of a page that someone else made.
+fn page_blocks(
+    tree: &mut Tree,
+    body: Id,
+    head: &Head,
+    source: &Source,
+    resources: &mut Resources<'_>,
+) -> Result<Vec<Block>> {
     let mut sheet = Stylesheet::default();
     for css in &head.css {
         match css {
@@ -392,18 +425,15 @@ pub(crate) fn convert_saved(
             Css::Link(href) => resources.stylesheet(href)?.iter().for_each(|css| sheet.add(css)),
         }
     }
-    let selected = select::main_text(&mut tree, body, &sheet)?;
-    let selected = select::with_notes(&mut tree, selected, body, &sheet, |href| resources.fragment(href));
+    let selected = select::main_text(tree, body, &sheet)?;
+    let selected = select::with_notes(tree, selected, body, &sheet, |href| resources.fragment(href));
     tree.detach(selected);
     let key = source.uri.as_deref().filter(|uri| !uri.is_empty()).unwrap_or("html");
-    resources.set_anchors(Anchors::new::<Html>(&tree, selected, &sheet, key));
-    let mut projector = Projector::new(&tree, &resources, &sheet);
+    resources.set_anchors(Anchors::new::<Html>(tree, selected, &sheet, key));
+    let mut projector = Projector::new(tree, resources, &sheet);
     projector.has_one_title = true;
     let mut blocks = projector.convert(selected);
-    if projector.has_wrong_styles.get() {
-        return Err(Error::Unusable("text cannot be both superscript and subscript".into()));
-    }
-    resources.check()?;
+    check_styles(&projector)?;
     if !blocks.iter().any(|block| block.kind == Kind::DocTitle)
         && let Some(title) = head.page_title()
     {
@@ -411,8 +441,5 @@ pub(crate) fn convert_saved(
         span::push_text(&mut spans, &title, Styles::NONE);
         blocks.insert(0, Block { level: Some(1), ..Block::new(Kind::DocTitle, None, Content::Spans(spans)) });
     }
-    if output_size(&blocks) > MAX_OUTPUT {
-        return Err(Error::Unusable("the blocks of the page are too large".into()));
-    }
-    Ok((properties, blocks))
+    Ok(blocks)
 }

@@ -13,6 +13,7 @@ mod resources;
 mod select;
 mod style;
 pub mod tree;
+mod wire;
 
 pub use pack::{Error, Result};
 pub use project::{Context, Found, Projector};

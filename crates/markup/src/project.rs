@@ -3,6 +3,8 @@
 mod list;
 mod table;
 
+pub(crate) use list::whole_number;
+
 use std::cell::Cell;
 
 use blocks::block::{Block, Content, Hints, Image, Kind, Picture};
@@ -282,6 +284,16 @@ impl<'a, C: Context> Projector<'a, C> {
         let mut blocks = if self.is_figure(root) { self.figure(root, look) } else { self.contents(root, look) };
         self.note_container(root, &mut blocks, look);
         blocks
+    }
+
+    /// The text in an element, or `None` if there are blocks in it.
+    pub fn line(&mut self, id: Id) -> Option<Vec<Span>> {
+        let look = self.look(id, Look::default());
+        if look.is_gone {
+            return Some(Vec::new());
+        }
+        let (text, blocks) = divide(self.inline_contents(id, look));
+        blocks.is_empty().then(|| span::strip(&text.spans))
     }
 
     /// The text and pictures of a file that is a drawing.
