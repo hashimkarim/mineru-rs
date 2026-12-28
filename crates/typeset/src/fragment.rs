@@ -97,6 +97,23 @@ impl Fragment {
         Fragment { look, kind: Kind::Text, text: text.into() }
     }
 
+    pub fn line_end(look: Rc<Look>) -> Fragment {
+        Fragment { look, kind: Kind::Break, text: String::new() }
+    }
+
+    pub fn picture(look: Rc<Look>, picture: Picture) -> Fragment {
+        Fragment { look, kind: Kind::Picture(picture), text: String::new() }
+    }
+
+    /// A place that links lead to.
+    pub fn anchor(look: Rc<Look>, name: String) -> Fragment {
+        Fragment { look, kind: Kind::Anchor(name), text: String::new() }
+    }
+
+    pub fn is_picture(&self) -> bool {
+        matches!(self.kind, Kind::Picture(_))
+    }
+
     pub(crate) fn with_text(&self, text: impl Into<String>) -> Fragment {
         Fragment { text: text.into(), ..self.clone() }
     }
@@ -114,7 +131,7 @@ impl Fragment {
         matches!(self.kind, Kind::Picture(_) | Kind::Anchor(_))
     }
 
-    pub(crate) fn picture(&self) -> Option<&Picture> {
+    pub(crate) fn as_picture(&self) -> Option<&Picture> {
         match &self.kind {
             Kind::Picture(picture) if picture.width != 0.0 => Some(picture),
             _ => None,
@@ -133,7 +150,7 @@ impl Fragment {
     /// How far it reaches above and below the line. Pictures count only in
     /// lines whose height follows what is in them.
     pub(crate) fn reach(&self, has_pictures: bool) -> (f64, f64) {
-        match self.picture() {
+        match self.as_picture() {
             Some(picture) if has_pictures => (picture.shift + picture.height, picture.shift),
             _ => self.look.font.reach(self.look.size),
         }

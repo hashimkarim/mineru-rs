@@ -8,6 +8,7 @@ use soup::{Id, Soup};
 use super::inline::Paragraph;
 use super::{Error, Result, WIDTH_TWIPS, Writer, picture};
 use crate::grid::{self, Grid, Size};
+use crate::prepared;
 
 /// The empty space at the left and the right in a cell, together.
 const MARGINS: i64 = 240;
@@ -207,7 +208,7 @@ impl Tables<'_, '_> {
             self.spans(&[Span::Link { url, content: vec![Span::text(name)] }], cell);
             return Ok(());
         }
-        let prepared = picture::at(address, self.writer.files)?;
+        let prepared = prepared::at(address, self.writer.files)?;
         cell.paragraph.is_centered = true;
         let name = if name.is_empty() { "table image" } else { name };
         cell.paragraph.content += &self.writer.show(prepared, None, cell.width, name)?;

@@ -1774,6 +1774,7 @@ dependencies = [
  "encoding_rs",
  "equations",
  "fetch",
+ "flate2",
  "glyphs",
  "imgops",
  "library",
@@ -2118,6 +2119,7 @@ dependencies = [
  "ammonia",
  "blocks",
  "imgops",
+ "mathdraw",
  "media",
  "pack",
  "pictures",
@@ -2128,6 +2130,7 @@ dependencies = [
  "sha2",
  "soup",
  "texmath",
+ "typeset",
  "xml",
 ]
 

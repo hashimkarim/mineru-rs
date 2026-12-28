@@ -33,10 +33,10 @@ pub fn mathml(latex: &str, is_block: bool) -> Result<String> {
 /// Characters stand as references in it.
 pub fn drawable(latex: &str, is_block: bool) -> Result<String> {
     let latex = source(latex)?;
-    let latex = pyext::re!(r"\\binom\{(.+?)\}\{(.+?)\}").sub_with(&latex, |found| {
-        format!(r"\left( {} \atop {} \right)", &found[1], &found[2])
-    });
-    let latex = pyext::re!(r"\\mathrm\{(.+?)\}").sub_with(&latex, |found| format!(r"\mathrm {{{}}}", &found[1])).into_owned();
+    let latex = pyext::re!(r"\\binom\{(.+?)\}\{(.+?)\}")
+        .sub_with(&latex, |found| format!(r"\left( {} \atop {} \right)", &found[1], &found[2]));
+    let latex =
+        pyext::re!(r"\\mathrm\{(.+?)\}").sub_with(&latex, |found| format!(r"\mathrm {{{}}}", &found[1])).into_owned();
     let latex = latex.replace("||", "‖").replace(r"\begin{aligned}", r"\begin{align*}");
     let latex = latex.replace(r"\end{aligned}", r"\end{align*}");
     let math = build::formula(&latex, is_block)?.to_string();

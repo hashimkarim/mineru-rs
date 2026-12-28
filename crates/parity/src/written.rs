@@ -202,3 +202,101 @@ pub fn formulas(path: &str) -> Vec<Value> {
     });
     lines.collect()
 }
+
+/// PDF files, object by object: see `parity/to_pdf.py`.
+pub fn pdf(path: &str) -> Vec<Value> {
+    use render::pdf::{Layout, render};
+    let parts = |written: Result<Vec<u8>, String>| match written {
+        Ok(data) => pdf_parts(&data),
+        Err(why) => {
+            eprintln!("{why}");
+            json!("error")
+        }
+    };
+    each(path, |mut document| {
+        let mut out = vec![
+            ("reflow", parts(render(&document, None, Some(" A \u{1} title\n"), Layout::Reflow))),
+            ("original", parts(render(&document, None, None, Layout::Original))),
+        ];
+        let files = render::files::take_pictures(&mut document);
+        out.push(("server", parts(files.and_then(|files| render(&document, Some(&files), None, Layout::Auto)))));
+        out
+    })
+}
+
+fn latin(data: &[u8]) -> String {
+    data.iter().map(|&byte| char::from(byte)).collect()
+}
+
+fn position(data: &[u8], part: &[u8]) -> Option<usize> {
+    data.windows(part.len()).position(|window| window == part)
+}
+
+fn pdf_parts(data: &[u8]) -> Value {
+    let mut out = Vec::new();
+    let mut rest = data;
+    while let Some(at) = position(rest, b" 0 obj") {
+        let start = rest[..at].iter().rposition(|byte| !byte.is_ascii_digit()).map_or(0, |i| i + 1);
+        let Ok(number) = latin(&rest[start..at]).parse::<usize>() else { break };
+        let body = rest[at + 6..].trim_ascii_start();
+        let end = position(body, b"endobj").expect("an end of the object");
+        out.push(json!([number, pdf_object(body[..end].trim_ascii_end())]));
+        rest = &body[end + 6..];
+    }
+    let trailer = data.windows(7).rposition(|window| window == b"trailer").expect("a trailer");
+    let trailer = latin(&data[trailer..]);
+    let trailer = trailer.split("startxref").next().unwrap_or_default();
+    out.push(json!(pyext::re!(r"\[<\w+><\w+>\]").sub("[]", trailer)));
+    json!(out)
+}
+
+fn pdf_object(body: &[u8]) -> Value {
+    use std::io::Read;
+    let Some(at) = position(body, b"stream") else { return json!(latin(body)) };
+    let head = latin(&body[..at]);
+    let data = body[at + 6..].strip_suffix(b"endstream").expect("an end of the stream");
+    let data = data.strip_prefix(b"\r").unwrap_or(data);
+    let mut data = data.strip_prefix(b"\n").unwrap_or(data).to_vec();
+    if head.contains("/ASCII85Decode") {
+        data = from_ascii85(&data);
+    }
+    if head.contains("/FlateDecode") {
+        let mut plain = Vec::new();
+        flate2::read::ZlibDecoder::new(&data[..]).read_to_end(&mut plain).expect("packed data");
+        data = plain;
+    }
+    let head = pyext::re!(r"/Length \d+").sub("/Length", &head).into_owned();
+    if head.contains("/Subtype /Image") || head.contains("/Length1") {
+        return json!([head, data.len(), &crate::hex(&Sha256::digest(&data))[..16]]);
+    }
+    json!([head, latin(&data)])
+}
+
+fn from_ascii85(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut digits: Vec<u32> = Vec::new();
+    let mut word = |digits: &mut Vec<u32>, count: usize| {
+        let value = digits.iter().fold(0u32, |value, digit| value.wrapping_mul(85).wrapping_add(*digit));
+        out.extend_from_slice(&value.to_be_bytes()[..count]);
+        digits.clear();
+    };
+    for &byte in text.iter().filter(|byte| !byte.is_ascii_whitespace()) {
+        match byte {
+            b'~' => break,
+            b'z' => {
+                digits.push(0);
+                word(&mut digits, 4);
+            }
+            _ => digits.push(u32::from(byte - b'!')),
+        }
+        if digits.len() == 5 {
+            word(&mut digits, 4);
+        }
+    }
+    if digits.len() > 1 {
+        let count = digits.len() - 1;
+        digits.resize(5, 84);
+        word(&mut digits, count);
+    }
+    out
+}

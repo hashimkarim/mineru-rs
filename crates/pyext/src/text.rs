@@ -245,3 +245,27 @@ mod tests {
         assert_eq!(slice("abc", 2, 1), "");
     }
 }
+
+/// `str.expandtabs`: blanks up to the next multiple of `size` for each tab.
+pub fn expand_tabs(text: &str, size: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut column = 0;
+    for c in text.chars() {
+        match c {
+            '\t' => {
+                let count = size - column % size;
+                out.extend(std::iter::repeat_n(' ', count));
+                column += count;
+            }
+            '\n' | '\r' => {
+                out.push(c);
+                column = 0;
+            }
+            _ => {
+                out.push(c);
+                column += 1;
+            }
+        }
+    }
+    out
+}

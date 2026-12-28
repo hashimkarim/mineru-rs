@@ -130,7 +130,8 @@ impl Operator {
     fn read(element: &Element) -> Operator {
         let form = element.attr("form").unwrap_or("infix");
         let forms = if form == "none" { &[][..] } else { &[form, "infix", "postfix", "prefix"][..] };
-        let mut operator = forms.iter().find_map(|form| OPERATORS.get(&(element.text(), *form))).cloned().unwrap_or_default();
+        let mut operator =
+            forms.iter().find_map(|form| OPERATORS.get(&(element.text(), *form))).cloned().unwrap_or_default();
         for (name, value) in &element.attrs {
             match name.as_str() {
                 "lspace" => operator.left = value.clone(),
@@ -185,7 +186,10 @@ enum Kind {
     Text,
     Operator(Operator),
     Script,
-    Over { is_accent: bool, base_advance: f64 },
+    Over {
+        is_accent: bool,
+        base_advance: f64,
+    },
     Under,
     Other,
 }
@@ -476,7 +480,8 @@ impl Layout<'_> {
     /// Numbers and names.
     fn characters(&self, element: &Element, parent: &Open, given: Given) -> Result<Node> {
         let is_name = element.tag == "mi";
-        let (mut node, mut style) = self.empty(element, parent, if is_name { Kind::Identifier } else { Kind::Number })?;
+        let (mut node, mut style) =
+            self.empty(element, parent, if is_name { Kind::Identifier } else { Kind::Number })?;
         let mut text = element.text().to_owned();
         if is_name {
             if pyext::len(&text) == 1 {
@@ -635,7 +640,11 @@ impl Layout<'_> {
         if element.children.iter().any(is_break) {
             let mut lines = vec![Vec::new()];
             for child in std::mem::take(&mut element.children) {
-                if is_break(&child) { lines.push(Vec::new()) } else { lines.last_mut().expect("starts with one").push(child) }
+                if is_break(&child) {
+                    lines.push(Vec::new())
+                } else {
+                    lines.last_mut().expect("starts with one").push(child)
+                }
             }
             return self.lines(lines, node, &style, &tag, len, parent);
         }
@@ -650,7 +659,8 @@ impl Layout<'_> {
         (ymin, ymax) = (9999.0, -9999.0);
         let (mut x, mut xmin, mut xmax) = (0.0, f64::INFINITY, 0.0f64);
         for child in element.children.iter_mut().filter(|child| !is_nothing(child)) {
-            let open = Open { parent: Some(parent), style: &style, tag: &tag, len, parts: &node.parts, size: node.size };
+            let open =
+                Open { parent: Some(parent), style: &style, tag: &tag, len, parts: &node.parts, size: node.size };
             let part = self.node(child, &open, given)?;
             let bounds = part.bounds;
             (xmin, xmax) = (xmin.min(x + bounds.xmin), xmax.max(x + bounds.xmax));
@@ -755,13 +765,20 @@ impl Layout<'_> {
             None => bar,
         };
         let (up, down, gap_above, gap_below) = if style.is_display {
-            (Length::NumeratorUpDisplay, Length::DenominatorDownDisplay, Length::NumeratorGapDisplay, Length::DenominatorGapDisplay)
+            (
+                Length::NumeratorUpDisplay,
+                Length::DenominatorDownDisplay,
+                Length::NumeratorGapDisplay,
+                Length::DenominatorGapDisplay,
+            )
         } else {
             (Length::NumeratorUp, Length::DenominatorDown, Length::NumeratorGap, Length::DenominatorGap)
         };
         let axis = self.font.length(Length::Axis);
         let axis = if parent.tag == "mrow" { axis * (parent.size / UNITS) } else { node.units(axis) };
-        let up = node.units(-self.font.length(up)).min(-(axis + self.unit(&node, gap_above) - above.bounds.ymin + bar / 2.0));
+        let up = node
+            .units(-self.font.length(up))
+            .min(-(axis + self.unit(&node, gap_above) - above.bounds.ymin + bar / 2.0));
         let down = self.unit(&node, down).max(-axis + self.unit(&node, gap_below) + below.bounds.ymax + bar / 2.0);
         let thin = length("thinmathspace", node.size);
         let x = match parent.last().map(|last| matches!(last.kind, Kind::Fraction)) {
@@ -797,7 +814,8 @@ impl Layout<'_> {
         let gap = self.unit(&node, if style.is_display { Length::RadicalGapDisplay } else { Length::RadicalGap });
         let rule = self.font.length(Length::RadicalRule);
         let (raise, bounds) = (self.font.length(Length::DegreeRaise), sign.bounds);
-        let is_low = base.bounds.ymax > node.units(bounds.ymax) - gap || base.bounds.ymin <= node.units(bounds.ymin + rule);
+        let is_low =
+            base.bounds.ymax > node.units(bounds.ymax) - gap || base.bounds.ymin <= node.units(bounds.ymin + rule);
         let (y, mut degree_y) = if is_low {
             let y = -(base.bounds.ymax + gap + node.units(rule) - node.units(bounds.ymax));
             let bottom = y - node.units(bounds.ymin);
@@ -914,7 +932,14 @@ impl Layout<'_> {
         if element.children.len() != 1 + usize::from(has_sub) + usize::from(has_super) {
             return Err(Failed);
         }
-        let open = Open { parent: Some(parent), style: &style, tag: &tag, len: element.children.len(), parts: &[], size: node.size };
+        let open = Open {
+            parent: Some(parent),
+            style: &style,
+            tag: &tag,
+            len: element.children.len(),
+            parts: &[],
+            size: node.size,
+        };
         let mut children = element.children.iter_mut();
         let mut next = || children.next().ok_or(Failed);
         let base = self.node(next()?, &open, given)?;
@@ -1107,7 +1132,8 @@ impl Layout<'_> {
         let left = [over_at, under_at].into_iter().flatten().map(|at| at.0).fold(f64::INFINITY, f64::min);
         let base_x = if left < 0.0 { -left } else { 0.0 };
         let shifted = |x: f64| if left < 0.0 { x - left } else { x };
-        let mut bounds = Bounds::new(base_x + base.bounds.xmin, base_x + base.bounds.xmax, base.bounds.ymin, base.bounds.ymax);
+        let mut bounds =
+            Bounds::new(base_x + base.bounds.xmin, base_x + base.bounds.xmax, base.bounds.ymin, base.bounds.ymax);
         let advance = base_x + base.advance;
         node.push(base, (base_x, 0.0));
         if let (Some(over), Some((x, y))) = (over, over_at) {
@@ -1143,9 +1169,16 @@ impl Layout<'_> {
             if spaces.is_empty() { vec![length("0.3em", node.size)] } else { spaces }
         };
         let (row_spaces, column_spaces) = (spaces("rowspacing"), spaces("columnspacing"));
-        let has_places = element.children.first().ok_or(Failed)?.children.first().is_some_and(|cell| cell.attr("columnalign").is_some());
+        let has_places = element
+            .children
+            .first()
+            .ok_or(Failed)?
+            .children
+            .first()
+            .is_some_and(|cell| cell.attr("columnalign").is_some());
         let is_display = element.attr("displaystyle") == Some("true");
-        let (equal_rows, equal_columns) = (element.attr("equalrows") == Some("true"), element.attr("equalcolumns") == Some("true"));
+        let (equal_rows, equal_columns) =
+            (element.attr("equalrows") == Some("true"), element.attr("equalcolumns") == Some("true"));
         let usual = element.attr("columnalign").unwrap_or("center").to_owned();
         let len = element.children.len();
         let open = Open { parent: Some(parent), style: &style, tag: "mtable", len, parts: &[], size: node.size };
@@ -1169,7 +1202,8 @@ impl Layout<'_> {
         let most = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::NEG_INFINITY, f64::max);
         let least = |values: &mut dyn Iterator<Item = f64>| values.fold(f64::INFINITY, f64::min);
         let mut tops: Vec<f64> = rows.iter().map(|row| most(&mut row.iter().map(|cell| cell.0.bounds.ymax))).collect();
-        let mut bottoms: Vec<f64> = rows.iter().map(|row| least(&mut row.iter().map(|cell| cell.0.bounds.ymin))).collect();
+        let mut bottoms: Vec<f64> =
+            rows.iter().map(|row| least(&mut row.iter().map(|cell| cell.0.bounds.ymin))).collect();
         let gaps: Vec<f64> = (0..rows.len()).map(|i| row_spaces[i % row_spaces.len()]).collect();
         let mut widths = vec![0.0f64; rows.iter().map(Vec::len).max().unwrap_or(0)];
         for (c, (cell, _)) in rows.iter().flat_map(|row| row.iter().enumerate()) {
@@ -1192,8 +1226,10 @@ impl Layout<'_> {
             lines.push(y + top);
             y += top - bottom + gap;
         }
-        let is_after_fence = parent.last().and_then(|last| last.text.as_deref()).is_some_and(|text| LEFT_FENCES.contains(&text));
-        let indent = if is_after_fence && !is_display && has_places { length("mediummathspace", node.size) } else { 0.0 };
+        let is_after_fence =
+            parent.last().and_then(|last| last.text.as_deref()).is_some_and(|text| LEFT_FENCES.contains(&text));
+        let indent =
+            if is_after_fence && !is_display && has_places { length("mediummathspace", node.size) } else { 0.0 };
         let last = lines[lines.len() - 1];
         let ymin = least(&mut rows[rows.len() - 1].iter().map(|cell| cell.0.bounds.ymin - last));
         let ymax = most(&mut rows[0].iter().map(|cell| -lines[0] + cell.0.bounds.ymax));
@@ -1234,7 +1270,15 @@ impl Layout<'_> {
         let bottom = -ymax + height - pad;
         let mut x = pad;
         // These lines cannot be made within something that says how wide it is.
-        let is_sized = has(&["box", "circle", "roundedbox", "updiagonalstrike", "downdiagonalstrike", "phasorangle", "updiagonalarrow"]);
+        let is_sized = has(&[
+            "box",
+            "circle",
+            "roundedbox",
+            "updiagonalstrike",
+            "downdiagonalstrike",
+            "phasorangle",
+            "updiagonalarrow",
+        ]);
         if is_sized && given.width.is_some() {
             return Err(Failed);
         }
@@ -1322,7 +1366,11 @@ impl Layout<'_> {
             Kind::Horizontal(line) => out.push(rect(x, y, width, *line, filled(color))?),
             Kind::Vertical(line) => out.push(rect(x - line / 2.0, y, *line, height, filled(color))?),
             Kind::Box(line) => {
-                let paint = Paint { fill: Some(node.background.clone()), stroke: Some(node.color.clone()), width: short(*line) };
+                let paint = Paint {
+                    fill: Some(node.background.clone()),
+                    stroke: Some(node.color.clone()),
+                    width: short(*line),
+                };
                 out.push(rect(x, y - height, width, height, paint)?);
             }
             Kind::Diagonal(line) => {
@@ -1336,7 +1384,15 @@ impl Layout<'_> {
             Kind::Unsupported => return Err(Failed),
             _ => {}
         }
-        if matches!(node.kind, Kind::Glyph(..) | Kind::Horizontal(_) | Kind::Vertical(_) | Kind::Box(_) | Kind::Diagonal(_) | Kind::Unsupported) {
+        if matches!(
+            node.kind,
+            Kind::Glyph(..)
+                | Kind::Horizontal(_)
+                | Kind::Vertical(_)
+                | Kind::Box(_)
+                | Kind::Diagonal(_)
+                | Kind::Unsupported
+        ) {
             return Ok(());
         }
         if node.background != "none" {

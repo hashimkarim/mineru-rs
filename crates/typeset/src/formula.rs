@@ -55,7 +55,8 @@ impl Formula {
 
     pub fn scaled(&self, factor: f64) -> Formula {
         let mut scaled = self.clone();
-        for value in [&mut scaled.width, &mut scaled.height, &mut scaled.ascent, &mut scaled.descent, &mut scaled.axis] {
+        for value in [&mut scaled.width, &mut scaled.height, &mut scaled.ascent, &mut scaled.descent, &mut scaled.axis]
+        {
             *value *= factor;
         }
         scaled

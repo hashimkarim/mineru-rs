@@ -88,7 +88,10 @@ mod tests {
         let size = |latex: &str| draw(&font, latex, false, 10.5, "black").map(|d| (d.width, d.height));
         assert!(size("x^2").is_ok());
         assert_eq!(size(r"\text{}"), Err(Failed));
-        assert!(draw(&font, r"\begin{aligned}a&=\sum_{i=1}^n\frac{1}{i}\\b&=\sqrt[3]{2}\end{aligned}", true, 12.0, "red").is_ok());
+        assert!(
+            draw(&font, r"\begin{aligned}a&=\sum_{i=1}^n\frac{1}{i}\\b&=\sqrt[3]{2}\end{aligned}", true, 12.0, "red")
+                .is_ok()
+        );
         // Many groups in one another would take time without end.
         assert_eq!(size(&format!("{}x{}", "{".repeat(60), "}".repeat(60))), Err(Failed));
     }

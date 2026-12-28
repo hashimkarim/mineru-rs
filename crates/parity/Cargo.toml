@@ -19,6 +19,7 @@ docvortex-core.workspace = true
 equations.workspace = true
 fetch.workspace = true
 glyphs.workspace = true
+flate2.workspace = true
 imgops.workspace = true
 mathdraw.workspace = true
 markup.workspace = true

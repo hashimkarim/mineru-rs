@@ -337,14 +337,7 @@ impl Canvas {
 }
 
 fn product([a0, b0, c0, d0, e0, f0]: [f64; 6], [a, b, c, d, e, f]: [f64; 6]) -> [f64; 6] {
-    [
-        a0 * a + c0 * b,
-        b0 * a + d0 * b,
-        a0 * c + c0 * d,
-        b0 * c + d0 * d,
-        a0 * e + c0 * f + e0,
-        b0 * e + d0 * f + f0,
-    ]
+    [a0 * a + c0 * b, b0 * a + d0 * b, a0 * c + c0 * d, b0 * c + d0 * d, a0 * e + c0 * f + e0, b0 * e + d0 * f + f0]
 }
 
 impl Paint {

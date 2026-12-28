@@ -187,7 +187,8 @@ fn characters() -> HashMap<u32, u16> {
         (0, encoding) => encoding != 5,
         _ => false,
     };
-    let start = entries.filter(is_unicode).last().map(|at| u32_at(cmap, at + 4) as usize).expect("a table of characters");
+    let start =
+        entries.filter(is_unicode).last().map(|at| u32_at(cmap, at + 4) as usize).expect("a table of characters");
     let groups = &cmap[start..];
     assert_eq!(u16_at(groups, 0), 12, "the font of this crate has such a table");
     let mut glyphs = HashMap::new();

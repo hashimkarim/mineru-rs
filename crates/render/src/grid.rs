@@ -56,7 +56,7 @@ impl Grid {
     }
 }
 
-fn parent_table(soup: &Soup, id: Id) -> Option<Id> {
+pub fn parent_table(soup: &Soup, id: Id) -> Option<Id> {
     std::iter::successors(soup.parent(id), |id| soup.parent(*id)).find(|id| soup.name(*id) == Some("table"))
 }
 

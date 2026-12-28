@@ -53,7 +53,11 @@ enum Content {
 
 #[derive(Clone, Debug)]
 enum Lines {
-    Plain { look: Rc<Fragment>, lines: Vec<PlainLine>, reach: (f64, f64) },
+    Plain {
+        look: Rc<Fragment>,
+        lines: Vec<PlainLine>,
+        reach: (f64, f64),
+    },
     Mixed(Vec<Line>),
     /// Lines of several looks in a paragraph that has one. Python takes their
     /// height and fails when it draws them.
@@ -189,10 +193,56 @@ impl Paragraph {
         }
     }
 
+    pub(crate) fn with_high_lines(mut self) -> Paragraph {
+        self.style = Rc::new(Style { has_high_lines: true, ..(*self.style).clone() });
+        self
+    }
+
+    /// Its height when its lines are as high as their raised and lowered
+    /// letters need, and how far these reach above and below the top.
+    pub(crate) fn letter_reach(&mut self) -> Result<(f64, f64, f64), Failed> {
+        let leading = self.style.leading;
+        match &mut self.lines {
+            Some(Lines::Mixed(lines)) if !lines.is_empty() => {
+                for line in lines.iter_mut() {
+                    for fragment in line.fragments.iter().filter(|fragment| !fragment.text.is_empty()) {
+                        let (ascent, descent) = fragment.look.font.reach(fragment.look.size);
+                        line.ascent = line.ascent.max(ascent + fragment.look.rise);
+                        line.descent = line.descent.min(descent + fragment.look.rise);
+                    }
+                }
+                self.height = pyext::pysum(lines.iter().map(|line| leading.max(line.ascent - line.descent)));
+                let mut baseline = lines[0].size;
+                let (mut top, mut bottom, mut before) = (0.0f64, 0.0f64, 0.0);
+                for (i, line) in lines.iter().enumerate() {
+                    if i > 0 {
+                        baseline += before + (leading * 5.0 / 6.0).max(line.ascent);
+                    }
+                    top = top.min(baseline - line.ascent);
+                    bottom = bottom.max(baseline - line.descent);
+                    before = (leading / 6.0).max(-line.descent);
+                }
+                Ok((self.height, top, bottom))
+            }
+            Some(Lines::Plain { look, lines, reach: (ascent, descent) }) => {
+                let baseline = look.look.size;
+                let below = lines.len().saturating_sub(1) as f64 * leading.max(*ascent - *descent);
+                Ok((self.height, baseline - *ascent, baseline + below - *descent))
+            }
+            _ => Err(Failed),
+        }
+    }
+
     /// The width of its longest word.
     pub fn min_width(&self) -> f64 {
         let most = |widths: &mut dyn Iterator<Item = f64>| widths.fold(0.0, f64::max);
         match &self.content {
+            // Lines of East Asian text may end after each character.
+            Content::Fragments(fragments) if self.style.is_cjk => most(&mut fragments.iter().flat_map(|fragment| {
+                let picture = fragment.as_picture().map(|picture| picture.width);
+                let letters = fragment.text.chars().filter(|c| !pyext::is_space(*c));
+                picture.into_iter().chain(letters.map(|c| fragment.width(c.encode_utf8(&mut [0; 4]))))
+            })),
             Content::Fragments(fragments) if fragments.len() == 1 => {
                 most(&mut fragments[0].text.split(' ').map(|word| fragments[0].width(word)))
             }
@@ -225,8 +275,7 @@ impl Paragraph {
                 }
             }
             _ => {
-                let leading =
-                    if style.has_high_lines { style.leading.max(1.2 * style.size) } else { style.leading };
+                let leading = if style.has_high_lines { style.leading.max(1.2 * style.size) } else { style.leading };
                 count = (height / leading) as usize;
                 used = count as f64 * leading;
             }
@@ -251,7 +300,11 @@ impl Paragraph {
         first.lines = Some(first_lines);
         first.is_part = true;
         (first.width, first.height) = (width, used);
-        let rest = if style.first_left == 0.0 { style.clone() } else { Rc::new(Style { first_left: 0.0, ..(**style).clone() }) };
+        let rest = if style.first_left == 0.0 {
+            style.clone()
+        } else {
+            Rc::new(Style { first_left: 0.0, ..(**style).clone() })
+        };
         Ok(Split::Parts(Box::new([first, Paragraph::of(rest, second)])))
     }
 
@@ -286,11 +339,33 @@ impl Paragraph {
                     }
                 }
                 let content = |lines: &[Line]| {
-                    Content::Fragments(lines.iter().flat_map(|line| line.fragments.iter().cloned().map(Rc::new)).collect())
+                    Content::Fragments(
+                        lines.iter().flat_map(|line| line.fragments.iter().cloned().map(Rc::new)).collect(),
+                    )
                 };
                 ([content(&first), content(&second)], Lines::Mixed(first))
             }
         })
+    }
+
+    /// The sizes of all letters in it, before it was broken into lines.
+    pub fn sizes(&self) -> Vec<f64> {
+        match &self.content {
+            Content::Fragments(fragments) => fragments.iter().map(|fragment| fragment.look.size).collect(),
+            Content::Plain(look, _) => vec![look.look.size],
+            Content::Words(_) => Vec::new(),
+        }
+    }
+
+    /// Whether it shows letters or formulas.
+    pub fn is_visible(&self) -> bool {
+        let is_text = |text: &str| !text.trim_matches([' ', '\n', '\t', '\r', '\u{200b}']).is_empty();
+        match &self.content {
+            Content::Fragments(fragments) => {
+                fragments.iter().any(|fragment| is_text(&fragment.text) || fragment.as_picture().is_some())
+            }
+            _ => true,
+        }
     }
 
     /// The widths of its lines as they are now.

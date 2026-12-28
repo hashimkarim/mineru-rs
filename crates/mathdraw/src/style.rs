@@ -61,7 +61,10 @@ impl Style {
             value.unwrap_or_else(|| parent.map_or(usual.to_owned(), |parent| own(parent).clone()))
         };
         let mut style = Style {
-            variant: Variant::read(element.attr("mathvariant").unwrap_or(""), parent.map(|p| p.variant).unwrap_or_default()),
+            variant: Variant::read(
+                element.attr("mathvariant").unwrap_or(""),
+                parent.map(|p| p.variant).unwrap_or_default(),
+            ),
             is_display: match (element.attr("displaystyle"), parent) {
                 (Some(value), _) => value == "true",
                 (None, Some(parent)) => parent.is_display,
@@ -77,7 +80,9 @@ impl Style {
         };
         for rule in element.attr("style").unwrap_or("").split(';').filter(|rule| !rule.is_empty()) {
             let mut parts = rule.split(':');
-            let (Some(name), Some(value), None) = (parts.next(), parts.next(), parts.next()) else { return Err(Failed) };
+            let (Some(name), Some(value), None) = (parts.next(), parts.next(), parts.next()) else {
+                return Err(Failed);
+            };
             match pyext::strip(name).to_lowercase().as_str() {
                 "background" => style.background = pyext::strip(value).to_owned(),
                 "color" => style.color = pyext::strip(value).to_owned(),

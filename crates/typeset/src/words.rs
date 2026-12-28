@@ -211,7 +211,7 @@ pub(crate) fn read(fragments: &[Rc<Fragment>]) -> Vec<Word> {
                 reader.end(Class::Plain, Class::Plain);
                 at_start = true;
             }
-            _ => match fragment.picture() {
+            _ => match fragment.as_picture() {
                 Some(picture) => {
                     if !reader.parts.is_empty() {
                         reader.end(Class::Plain, Class::Plain);
@@ -322,7 +322,7 @@ pub(crate) fn split_long(word: &Word, mut most: f64, widths: [f64; 2], mut line:
     };
     for (of, piece) in &word.parts {
         if of.is_object() || piece.text.is_empty() {
-            add(of, None, of.picture().map_or(0.0, |picture| picture.width));
+            add(of, None, of.as_picture().map_or(0.0, |picture| picture.width));
         } else {
             for character in piece.text.chars() {
                 add(of, Some(character), of.look.font.char_width(character, of.look.size));

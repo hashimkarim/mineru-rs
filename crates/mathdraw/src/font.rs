@@ -58,7 +58,11 @@ pub struct Glyph {
 pub enum Outline {
     Simple(Vec<Stroke>),
     /// Parts with their distance along the glyph, and its width.
-    Built { parts: Vec<(Rc<Glyph>, f64)>, is_vertical: bool, advance: f64 },
+    Built {
+        parts: Vec<(Rc<Glyph>, f64)>,
+        is_vertical: bool,
+        advance: f64,
+    },
 }
 
 fn u16_at(at: usize) -> Result<usize> {
@@ -210,7 +214,11 @@ impl Font {
             // Each other value has an offset for devices after it.
             place => 8 + 4 * (place - 4),
         };
-        let read = if matches!(length, Length::LargeOperator) { u16_at(at + offset).map(|v| v as f64) } else { i16_at(at + offset) };
+        let read = if matches!(length, Length::LargeOperator) {
+            u16_at(at + offset).map(|v| v as f64)
+        } else {
+            i16_at(at + offset)
+        };
         read.expect("the font has all lengths")
     }
 
@@ -455,7 +463,8 @@ impl Font {
             if used.len() > MAX_PARTS || (repeats > 1 && !parts.iter().any(|part| part.2)) {
                 return Err(Failed);
             }
-            size = used.iter().enumerate().fold(0.0, |y, (i, part)| if i > 0 { y - overlap + part.1 } else { y + part.1 });
+            size =
+                used.iter().enumerate().fold(0.0, |y, (i, part)| if i > 0 { y - overlap + part.1 } else { y + part.1 });
         }
         if used.is_empty() {
             return Err(Failed);

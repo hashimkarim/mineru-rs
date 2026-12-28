@@ -8,6 +8,7 @@ from loguru import logger
 from mineru.render.contracts import PdfLayout
 from mineru.render.pdf import render_pdf
 from mineru.types import MiddleJson
+from ziamath.zmath import loadedfonts
 
 logger.remove()
 OBJECT = re.compile(rb"(\d+) 0 obj\r?\n(.*?)\r?\nendobj", re.S)
@@ -39,6 +40,9 @@ def parts(data):
 
 
 def tried(write):
+    # An empty text in a formula changes the font for all that come after it.
+    if "default" in loadedfonts:
+        loadedfonts["default"].language("math", "")
     try:
         return parts(write())
     except Exception as error:

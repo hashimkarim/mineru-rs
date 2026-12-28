@@ -38,7 +38,9 @@ struct Cid {
 
 static ENCODINGS: LazyLock<Vec<HashMap<char, u8>>> = LazyLock::new(|| {
     let lines = include_str!("data/encodings.tsv").lines().skip(1);
-    lines.map(|line| pairs(line.split('\t').nth(1).unwrap_or(""), 16).map(|(c, code)| (c, code as u8)).collect()).collect()
+    lines
+        .map(|line| pairs(line.split('\t').nth(1).unwrap_or(""), 16).map(|(c, code)| (c, code as u8)).collect())
+        .collect()
 });
 
 static STANDARD: LazyLock<Vec<Standard>> = LazyLock::new(|| {
@@ -102,7 +104,7 @@ impl Font {
 
     /// The font of the same family that is bold and italic or not; most
     /// families have only one.
-    pub(crate) fn with(self, is_bold: bool, is_italic: bool) -> Font {
+    pub fn with(self, is_bold: bool, is_italic: bool) -> Font {
         match self {
             Font::Standard(i @ 0..8) => Font::Standard(i / 4 * 4 + u8::from(is_bold) + 2 * u8::from(is_italic)),
             other => other,
@@ -110,7 +112,7 @@ impl Font {
     }
 
     /// Whether it is bold and italic. Families with one font count as both.
-    pub(crate) fn style(self) -> (bool, bool) {
+    pub fn style(self) -> (bool, bool) {
         match self {
             Font::Standard(i @ 0..8) => (i % 2 == 1, i % 4 >= 2),
             Font::Standard(_) => (false, false),

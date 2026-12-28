@@ -99,10 +99,7 @@ pub(crate) fn plain(look: &Fragment, words: Vec<PlainWord>, widths: [f64; 2]) ->
                 // It goes into the next line if a part of it fits there.
                 let first = hyphens.first().map_or(f64::INFINITY, |&at| width_of(&this.piece.text[..at]));
                 let next = widths[lines.len().min(1)];
-                if !line.is_empty()
-                    && first + hyphen + 1e-8 <= next
-                    && halves(0.0 + hyphen - 1e-8, next).is_some()
-                {
+                if !line.is_empty() && first + hyphen + 1e-8 <= next && halves(0.0 + hyphen - 1e-8, next).is_some() {
                     words.extend(word.take());
                     words.rotate_right(1);
                     is_forced = true;
@@ -213,7 +210,9 @@ pub(crate) fn mixed(words: Vec<Word>, widths: [f64; 2], has_pictures: bool) -> R
                     to_front(&mut rest, [head, Word::injected(fragment), tail]);
                     continue;
                 }
-                if !done.is_empty() && to_hyphen + 1e-8 <= width && words::hyphenate(&word, word.width, width).0.is_some()
+                if !done.is_empty()
+                    && to_hyphen + 1e-8 <= width
+                    && words::hyphenate(&word, word.width, width).0.is_some()
                 {
                     let injected = Word::injected(fragment);
                     rest.push_front(word);
@@ -292,7 +291,7 @@ pub(crate) fn mixed(words: Vec<Word>, widths: [f64; 2], has_pictures: bool) -> R
             count = 1;
             // The reach of the line before counts on if a picture comes first.
             extent.size = fragment.look.size;
-            if !(has_pictures && fragment.picture().is_some()) {
+            if !(has_pictures && fragment.as_picture().is_some()) {
                 (extent.ascent, extent.descent) = fragment.reach(has_pictures);
             }
             for (i, (fragment, piece)) in word.parts.iter().enumerate() {
@@ -330,7 +329,8 @@ pub(crate) struct Unit {
 type Break = (std::ops::Range<usize>, f64);
 
 /// Characters that do not start a line.
-const NOT_FIRST: &str = "!',.:;?!\")]、。」』】〕］】）々―ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮーヵヶ゛゜・ヽヾゝゞ―‐°′″℃￠％‰";
+const NOT_FIRST: &str =
+    "!',.:;?!\")]、。」』】〕］】）々―ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮーヵヶ゛゜・ヽヾゝゞ―‐°′″℃￠％‰";
 
 /// From here on characters are as wide as they are high.
 const WIDE: char = '\u{3000}';
@@ -351,7 +351,7 @@ pub(crate) fn units(fragments: &[Rc<Fragment>]) -> Vec<Unit> {
                 }
                 _ => fragment.clone(),
             };
-            let width = fragment.picture().map_or(0.0, |picture| picture.width);
+            let width = fragment.as_picture().map_or(0.0, |picture| picture.width);
             units.push(Unit { character: None, fragment, width });
         }
     }

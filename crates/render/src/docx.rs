@@ -19,21 +19,13 @@ use crate::anchors::{self, anchor, is_annotation};
 use crate::files::Files;
 use crate::items::{self, Mark};
 use crate::plan::{Planned, plan};
+use crate::prepared::{self, Error, Result};
 use inline::{Bookmarks, Indent, Paragraph};
 use package::Package;
 
 const LOG: log::Logger = log::Logger("docx");
 /// The width of a page without its margins, in twentieths of a point.
 const WIDTH_TWIPS: i64 = 9638;
-
-enum Error {
-    /// This cannot be written, but something else may stand for it.
-    Refused(String),
-    /// Python stops here.
-    Broken(String),
-}
-
-type Result<T> = std::result::Result<T, Error>;
 
 /// Fails if a block can be written in no way, as Python does. `files` are the
 /// pictures that are not in the document itself.
@@ -287,7 +279,7 @@ impl Writer<'_> {
         if let (None, None, Some(url)) = (&image.path, &image.inline, url) {
             self.spans(&mut paragraph, &[Span::Link { url: url.into(), content: vec![Span::text(name)] }]);
         } else {
-            let prepared = picture::of_block(image, self.files)?;
+            let prepared = prepared::of_block(image, self.files)?;
             let share = block.bbox.map(|bbox| bbox[2] - bbox[0]);
             paragraph.is_centered = true;
             paragraph.content = self.show(prepared, share, picture::WIDTH, name)?;
@@ -296,7 +288,7 @@ impl Writer<'_> {
         Ok(())
     }
 
-    fn show(&mut self, prepared: picture::Prepared, share: Option<f64>, most: i64, name: &str) -> Result<String> {
+    fn show(&mut self, prepared: prepared::Prepared, share: Option<f64>, most: i64, name: &str) -> Result<String> {
         let shown = picture::show(prepared, share, most, name, self.shown + 1, &mut self.package)?;
         self.shown += 1;
         Ok(shown)

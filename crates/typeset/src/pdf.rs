@@ -100,9 +100,8 @@ fn dictionary<K: AsRef<str>>(entries: impl IntoIterator<Item = (K, String)>) -> 
 /// Text in the encoding of PDF files, or in UTF-16 if it has other characters.
 fn text(value: &str) -> String {
     let encoded: Option<Vec<u8>> = value.chars().map(crate::font::document_code).collect();
-    let bytes = encoded.unwrap_or_else(|| {
-        std::iter::once(0xfeff).chain(value.encode_utf16()).flat_map(u16::to_be_bytes).collect()
-    });
+    let bytes = encoded
+        .unwrap_or_else(|| std::iter::once(0xfeff).chain(value.encode_utf16()).flat_map(u16::to_be_bytes).collect());
     format!("({})", escape(&bytes))
 }
 
@@ -236,7 +235,9 @@ impl Document {
     }
 
     fn add_unicode_font(&mut self) {
-        let (Some(name), Some(subsets)) = (self.names.get(&Font::Unicode).cloned(), self.subsets.take()) else { return };
+        let (Some(name), Some(subsets)) = (self.names.get(&Font::Unicode).cloned(), self.subsets.take()) else {
+            return;
+        };
         for (i, set) in subsets.sets.iter().enumerate() {
             let (name, full_name) = (format!("{name}+{i}"), truetype::subset_name(i));
             let meanings = deflated(Vec::new(), truetype::to_unicode(&full_name, set).as_bytes());
@@ -293,7 +294,9 @@ impl Document {
 
         let version = if self.has_colors { 4 } else { 3 };
         let mut out = format!("%PDF-1.{version}\n").into_bytes();
-        out.extend("%\u{93}\u{8c}\u{8b}\u{9e} ReportLab Generated PDF document (opensource)\n".chars().map(|c| c as u8));
+        out.extend(
+            "%\u{93}\u{8c}\u{8b}\u{9e} ReportLab Generated PDF document (opensource)\n".chars().map(|c| c as u8),
+        );
         let mut starts = Vec::with_capacity(self.objects.len());
         let mut i = 0;
         // Pages add their contents at the end while they are written.
@@ -303,9 +306,12 @@ impl Document {
             i += 1;
             let body = match object {
                 Object::Ready(body) => body,
-                Object::Fonts => dictionary(self.fonts.iter().map(|(name, font)| (name, reference(*font)))).into_bytes(),
+                Object::Fonts => {
+                    dictionary(self.fonts.iter().map(|(name, font)| (name, reference(*font)))).into_bytes()
+                }
                 Object::Catalog { pages } => {
-                    let entries = [("Type", "/Catalog".into()), ("PageMode", "/UseNone".into()), ("Pages", reference(pages))];
+                    let entries =
+                        [("Type", "/Catalog".into()), ("PageMode", "/UseNone".into()), ("Pages", reference(pages))];
                     dictionary(entries).into_bytes()
                 }
                 Object::Pages => {
@@ -367,10 +373,7 @@ impl Document {
     }
 
     fn shown_page(&self, page: &Page, parent: usize, contents: usize) -> String {
-        let mut resources = vec![
-            ("Font", reference(1)),
-            ("ProcSet", "[ /PDF /Text /ImageB /ImageC /ImageI ]".into()),
-        ];
+        let mut resources = vec![("Font", reference(1)), ("ProcSet", "[ /PDF /Text /ImageB /ImageC /ImageI ]".into())];
         if !page.images.is_empty() {
             let mut names: Vec<&String> = page.images.iter().collect();
             names.sort();
