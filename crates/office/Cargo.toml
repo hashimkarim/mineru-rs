@@ -17,6 +17,7 @@ equations.workspace = true
 ftfy.workspace = true
 imgops.workspace = true
 mammoth.workspace = true
+mathml.workspace = true
 media.workspace = true
 metafile.workspace = true
 native.workspace = true

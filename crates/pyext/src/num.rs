@@ -14,6 +14,25 @@ pub fn round_n(x: f64, digits: usize) -> f64 {
     format!("{x:.digits$}").parse().unwrap_or(x)
 }
 
+/// `format(x, "g")`: six digits, without zeros at their end.
+pub fn general(x: f64) -> String {
+    if !x.is_finite() {
+        return float_repr(x);
+    }
+    let short = |text: &str| match text.contains('.') {
+        true => text.trim_end_matches('0').trim_end_matches('.').to_string(),
+        false => text.to_string(),
+    };
+    let scientific = format!("{x:.5e}");
+    let (digits, power) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let power: i32 = power.parse().unwrap_or(0);
+    if (-4..6).contains(&power) {
+        return short(&format!("{x:.*}", (5 - power) as usize));
+    }
+    let sign = if power < 0 { '-' } else { '+' };
+    format!("{}e{sign}{:02}", short(digits), power.abs())
+}
+
 /// `repr(float)`.
 pub fn float_repr(x: f64) -> String {
     if x.is_nan() {
@@ -405,6 +424,26 @@ pub fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn general_numbers() {
+        let known = [
+            (0.0, "0"),
+            (-0.0, "-0"),
+            (1.5, "1.5"),
+            (100_000.0, "100000"),
+            (999_999.5, "1e+06"),
+            (1_234_567.0, "1.23457e+06"),
+            (0.0001, "0.0001"),
+            (0.00001234, "1.234e-05"),
+            (0.1 + 0.2, "0.3"),
+            (f64::INFINITY, "inf"),
+            (1e300, "1e+300"),
+        ];
+        for (x, text) in known {
+            assert_eq!(general(x), text);
+        }
+    }
 
     #[test]
     fn repr_matches_cpython() {

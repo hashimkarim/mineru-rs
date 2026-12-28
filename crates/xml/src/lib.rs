@@ -224,6 +224,8 @@ struct Parser<'a> {
     entities: HashMap<String, Entity>,
     /// Entities whose text is in another file, which is never read.
     outer_entities: HashSet<String>,
+    /// The values of `xml:id` so far.
+    ids: HashSet<String>,
     /// The bytes that had to be read for entities so far.
     expanded: std::cell::Cell<usize>,
     /// Whether this is the text of an entity, which counts where it is used.
@@ -253,7 +255,8 @@ pub struct Options {
     /// Whether to go on after mistakes, as far as possible.
     pub is_lenient: bool,
     /// Whether entities stay as they are, like in `lxml` without
-    /// `resolve_entities`.
+    /// `resolve_entities`. `libxml2` also takes each `xml:id` only once, and only
+    /// if it is a name.
     pub keeps_entities: bool,
 }
 
@@ -298,6 +301,7 @@ pub fn read(data: &[u8], options: Options) -> Result<Document> {
         names: HashMap::new(),
         entities: HashMap::new(),
         outer_entities: HashSet::new(),
+        ids: HashSet::new(),
         expanded: std::cell::Cell::default(),
         is_declaring: false,
         options,
@@ -322,6 +326,12 @@ const MAX_DEPTH: usize = 10_000;
 
 fn is_name_end(c: char) -> bool {
     c.is_ascii_whitespace() || matches!(c, '/' | '>' | '=' | '<' | '"' | '\'' | '&' | '?')
+}
+
+/// Whether this is a name without a colon.
+fn is_plain_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        && text.chars().all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '\u{b7}' | '\u{300}'..='\u{36f}'))
 }
 
 /// Characters that no document may have.
@@ -544,6 +554,15 @@ impl<'a> Parser<'a> {
             let (ns, name) = self.resolve(name, &scope, false)?;
             attrs.push(Attr { ns, name, value });
         }
+        if self.options.keeps_entities && !self.options.is_lenient {
+            const XML: &str = "http://www.w3.org/XML/1998/namespace";
+            for id in attrs.iter().filter(|a| &*a.name == "id" && a.ns.as_deref() == Some(XML)) {
+                let id = id.value.trim_matches(' ');
+                if !is_plain_name(id) || !self.ids.insert(id.to_string()) {
+                    return self.error("an ID that is no name, or that is there twice");
+                }
+            }
+        }
         let (ns, name) = self.resolve(qualified, &scope, true)?;
         let element = Element { ns, name, attrs, children: Vec::new(), scope };
         Ok((Open { element, qualified: qualified.to_string() }, is_empty))
@@ -705,6 +724,19 @@ fn push(stack: &mut [Open], node: Node) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ids() {
+        let options = Options { keeps_entities: true, ..Options::default() };
+        for (data, is_good) in [
+            (r#"<a xml:id="b"><c xml:id="d"/></a>"#, true),
+            (r#"<a xml:id="b"><c xml:id="b"/></a>"#, false),
+            (r#"<a xml:id="1"/>"#, false),
+        ] {
+            assert_eq!(read(data.as_bytes(), options).is_ok(), is_good);
+            assert!(parse(data.as_bytes()).is_ok());
+        }
+    }
 
     #[test]
     fn entities_that_grow() {

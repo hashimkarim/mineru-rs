@@ -5,6 +5,7 @@ mod chart;
 pub mod csv;
 mod grid;
 pub mod image;
+pub mod odf;
 pub mod package;
 pub mod properties;
 pub mod rich;

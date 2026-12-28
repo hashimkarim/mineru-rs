@@ -1035,6 +1035,7 @@ dependencies = [
  "ftfy",
  "imgops",
  "mammoth",
+ "mathml",
  "media",
  "metafile",
  "native",
