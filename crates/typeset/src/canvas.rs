@@ -1,9 +1,11 @@
 //! Drawing on the pages of a PDF file.
 
+use mathdraw::{Shape, Step};
+
 use crate::font::{Font, escape};
 use crate::number::{number, numbers};
 use crate::pdf::{Document, Info, Page, Place, Target};
-use crate::{Color, image};
+use crate::{Color, Formula, formula, image};
 
 /// The state that `saved` keeps.
 #[derive(Clone, Copy, Debug)]
@@ -12,9 +14,15 @@ struct State {
     size: f64,
     leading: f64,
     matrix: [f64; 6],
+    line_width: f64,
+    /// Nothing before a colour was set.
+    stroke: Option<Color>,
 }
 
-const START: State = State { font: Font::HELVETICA, size: 12.0, leading: 14.4, matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] };
+const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+const START: State =
+    State { font: Font::HELVETICA, size: 12.0, leading: 14.4, matrix: IDENTITY, line_width: 1.0, stroke: None };
 
 /// What is painted of a shape. The inside is what lines cross an odd number of
 /// times.
@@ -142,10 +150,16 @@ impl Canvas {
 
     pub fn stroke_color(&mut self, color: Color) {
         self.document.has_colors = true;
+        self.state.stroke = Some(color);
         self.push(format!("{} RG", numbers(&color.0)));
     }
 
+    pub fn stroke(&self) -> Option<Color> {
+        self.state.stroke
+    }
+
     pub fn line_width(&mut self, width: f64) {
+        self.state.line_width = width;
         self.push(format!("{} w", number(width)));
     }
 
@@ -200,6 +214,90 @@ impl Canvas {
         true
     }
 
+    /// A formula whose lower left corner is at a point.
+    pub fn formula(&mut self, formula: &Formula, x: f64, y: f64, scale: f64) {
+        self.save();
+        self.translate(x, y);
+        self.scale(scale, scale);
+        // The drawing, its first state and the drawing as a group.
+        self.save();
+        self.transform(IDENTITY);
+        self.save();
+        self.transform(IDENTITY);
+        self.stroke_color(Color([0.0; 3]));
+        self.line_style(1.0);
+        self.fill_color(Color([0.0; 3]));
+        self.set_font(Font::HELVETICA, 10.0, 12.0);
+        self.set_font(Font::HELVETICA, 10.0, 12.0);
+        self.save();
+        self.transform(IDENTITY);
+        let (left, top) = formula.origin();
+        self.group(formula.shapes(), [1.0, 0.0, 0.0, -1.0, -left, top + formula.drawing_height()]);
+        for _ in 0..4 {
+            self.restore();
+        }
+    }
+
+    fn group(&mut self, shapes: &[Shape], matrix: [f64; 6]) {
+        self.save();
+        self.transform(matrix);
+        for shape in shapes {
+            match shape {
+                Shape::Group(shapes) => self.group(shapes, IDENTITY),
+                Shape::Path(steps, paint) => {
+                    self.save();
+                    let operator = self.set_paint(paint);
+                    let mut code = String::from("n");
+                    for step in steps {
+                        code.push(' ');
+                        code += &match step {
+                            Step::Move(x, y) => format!("{} m", numbers(&[*x, *y])),
+                            Step::Line(x, y) => format!("{} l", numbers(&[*x, *y])),
+                            Step::Curve(points) => format!("{} c", numbers(points)),
+                            Step::Close => "h".into(),
+                        };
+                    }
+                    self.push(code);
+                    self.push(operator);
+                    self.restore();
+                }
+                Shape::Rect(rect, paint) => {
+                    self.save();
+                    let operator = self.set_paint(paint);
+                    self.push(format!("n {} re {operator}", numbers(rect)));
+                    self.restore();
+                }
+            }
+        }
+        self.restore();
+    }
+
+    /// Says the colours of a shape and gives the operator that paints it.
+    fn set_paint(&mut self, paint: &mathdraw::Paint) -> &'static str {
+        let color = |text| formula::color(text).flatten();
+        let (fill, stroke) = (color(&paint.fill), color(&paint.stroke));
+        if let Some(fill) = fill {
+            self.fill_color(fill);
+        }
+        if let Some(stroke) = stroke {
+            self.stroke_color(stroke);
+        }
+        self.line_style(paint.width);
+        match (fill, stroke) {
+            (None, None) => "n",
+            (Some(_), None) => Paint::Fill.operator(),
+            (None, Some(_)) => Paint::Stroke.operator(),
+            (Some(_), Some(_)) => Paint::Both.operator(),
+        }
+    }
+
+    fn line_style(&mut self, width: f64) {
+        self.line_width(width);
+        self.line_cap(0);
+        self.line_join(0);
+        self.push("[] 0 d");
+    }
+
     /// Makes a rectangle, given by two corners, lead somewhere.
     pub fn link(&mut self, corners: [f64; 4], target: Target) {
         let [x0, y0, x1, y1] = corners;
@@ -230,7 +328,7 @@ impl Canvas {
     pub fn text(&self, x: f64, y: f64) -> Text {
         let State { font, size, leading, .. } = self.state;
         let code = vec!["BT".into(), format!("1 0 0 1 {} Tm", numbers(&[x, y]))];
-        Text { code, font, size, leading, set: None, x, y, start: (x, y) }
+        Text { code, font: Some((font, size)), leading: Some(leading), word_space: 0.0, set: None, start: (x, y) }
     }
 
     pub fn draw(&mut self, text: Text) {
@@ -262,13 +360,12 @@ impl Paint {
 /// Text that is being put together.
 pub(crate) struct Text {
     code: Vec<String>,
-    font: Font,
-    size: f64,
-    leading: f64,
+    /// Nothing if it is to be said again.
+    pub font: Option<(Font, f64)>,
+    pub leading: Option<f64>,
+    pub word_space: f64,
     /// The set of the characters of DejaVu Sans that is in use.
     set: Option<usize>,
-    pub x: f64,
-    pub y: f64,
     /// Where the line starts.
     pub start: (f64, f64),
 }
@@ -278,25 +375,30 @@ impl Text {
         self.code.push(code.into());
     }
 
-    pub fn move_by(&mut self, mut x: f64, mut y: f64) {
-        if let Some(written) = self.code.last().and_then(|last| last.strip_suffix(" Td")) {
-            let last: Vec<f64> = written.split(' ').map(|text| text.parse().expect("a number")).collect();
-            self.code.pop();
-            x += last[0];
-            y -= last[1];
-            self.start.0 -= last[0];
-            self.start.1 -= last[1];
-        }
-        self.push(format!("{} Td", numbers(&[x, -y])));
-        self.start.0 += x;
-        self.start.1 += y;
-        (self.x, self.y) = self.start;
+    pub fn move_to(&mut self, x: f64, y: f64) {
+        self.push(format!("1 0 0 1 {} Tm", numbers(&[x, y])));
+        self.start = (x, y);
     }
 
-    /// With the distance of lines, or without saying it.
+    /// Moves the start of the line to the right.
+    pub fn move_by(&mut self, mut x: f64) {
+        if x.abs() <= 1e-6 {
+            return;
+        }
+        if let Some(written) = self.code.last().and_then(|last| last.strip_suffix(" 0 Td")) {
+            let last: f64 = written.parse().expect("a number");
+            self.code.pop();
+            x += last;
+            self.start.0 -= last;
+        }
+        self.push(format!("{} 0 Td", number(x)));
+        self.start.0 += x;
+    }
+
+    /// Sets the distance of lines too, if it is given.
     pub fn set_font(&mut self, canvas: &mut Canvas, font: Font, size: f64, leading: Option<f64>) {
-        (self.font, self.size) = (font, size);
-        if let Some(leading) = leading {
+        self.font = Some((font, size));
+        if leading.is_some() {
             self.leading = leading;
         }
         if font == Font::Unicode {
@@ -309,17 +411,21 @@ impl Text {
     }
 
     pub fn set_leading(&mut self, leading: f64) {
-        self.leading = leading;
+        self.leading = Some(leading);
         self.push(format!("{} TL", number(leading)));
     }
 
     pub fn set_word_space(&mut self, space: f64) {
+        self.word_space = space;
         self.push(format!("{} Tw", number(space)));
     }
 
     pub fn set_rise(&mut self, rise: f64) {
-        self.y -= rise;
-        self.push(format!("{} Ts", number(rise)));
+        let code = format!("{} Ts", number(rise));
+        match self.code.last_mut() {
+            Some(last) if last.ends_with(" Ts") => *last = code,
+            _ => self.push(code),
+        }
     }
 
     pub fn fill_color(&mut self, canvas: &mut Canvas, color: Color) {
@@ -339,34 +445,35 @@ impl Text {
     }
 
     fn shown(&mut self, canvas: &mut Canvas, text: &str) -> String {
+        let Some((font, size)) = self.font else { return String::new() };
+        let sizes = format!("{} Tf {} TL", number(size), number(self.leading.unwrap_or(0.0)));
         let mut parts = Vec::new();
-        let sizes = format!("{} Tf {} TL", number(self.size), number(self.leading));
-        match self.font {
+        match font {
             Font::Unicode => {
                 for (set, bytes) in canvas.document.split(text) {
                     if self.set != Some(set) {
                         self.set = Some(set);
-                        parts.push(format!("/{}+{set} {sizes}", canvas.document.font(Font::Unicode)));
+                        parts.push(format!("/{}+{set} {sizes}", canvas.document.font(font)));
                     }
                     parts.push(format!("({}) Tj", escape(&bytes)));
                 }
             }
             Font::Cid(_) => {
                 let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
-                parts.push(format!("/{} {sizes}", canvas.document.font(self.font)));
+                parts.push(format!("/{} {sizes}", canvas.document.font(font)));
                 parts.push(format!("({}) Tj", escape(&bytes)));
             }
             Font::Standard(_) => {
-                let mut last = self.font;
-                for run in self.font.runs(text) {
+                let mut last = font;
+                for run in font.runs(text) {
                     if run.font != last {
                         parts.push(format!("/{} {sizes}", canvas.document.font(run.font)));
                         last = run.font;
                     }
                     parts.push(format!("({}) Tj", escape(&run.bytes)));
                 }
-                if last != self.font {
-                    parts.push(format!("/{} {sizes}", canvas.document.font(self.font)));
+                if last != font {
+                    parts.push(format!("/{} {sizes}", canvas.document.font(font)));
                 }
             }
         }

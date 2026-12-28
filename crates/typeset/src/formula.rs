@@ -49,6 +49,10 @@ impl Formula {
         self.drawing.origin
     }
 
+    pub(crate) fn drawing_height(&self) -> f64 {
+        self.drawing.height
+    }
+
     pub fn scaled(&self, factor: f64) -> Formula {
         let mut scaled = self.clone();
         for value in [&mut scaled.width, &mut scaled.height, &mut scaled.ascent, &mut scaled.descent, &mut scaled.axis] {

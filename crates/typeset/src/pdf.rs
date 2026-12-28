@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn packs_bytes() {
-        assert_eq!(base85(b"Man \0\0\0\0su"), b"9jqo^zF*%~>");
+        assert_eq!(base85(b"Man \0\0\0\0su"), b"9jqo^zF*.~>");
         assert_eq!(base85(b""), b"~>");
     }
 

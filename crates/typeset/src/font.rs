@@ -138,20 +138,35 @@ impl Font {
 
     pub fn width(self, text: &str, size: f64) -> f64 {
         match self {
-            Font::Standard(_) => {
-                let of_run = |run: &Run| match run.font {
-                    Font::Standard(i) => {
-                        run.bytes.iter().map(|&byte| STANDARD[usize::from(i)].widths[usize::from(byte)]).sum::<u32>()
-                    }
-                    _ => 0,
-                };
-                f64::from(self.runs(text).iter().map(of_run).sum::<u32>()) * 0.001 * size
-            }
-            Font::Cid(i) => {
-                let widths = &CID[usize::from(i)].widths;
-                size * 0.001 * f64::from(text.chars().map(|c| widths.get(&c).copied().unwrap_or(1000)).sum::<u32>())
-            }
             Font::Unicode => 0.001 * size * text.chars().map(|c| truetype::FACE.width(c)).sum::<f64>(),
+            _ => self.scaled(text.chars().map(|c| self.units(c)).sum(), size),
+        }
+    }
+
+    pub(crate) fn char_width(self, character: char, size: f64) -> f64 {
+        match self {
+            Font::Unicode => 0.001 * size * truetype::FACE.width(character),
+            _ => self.scaled(self.units(character), size),
+        }
+    }
+
+    fn scaled(self, units: u32, size: f64) -> f64 {
+        if matches!(self, Font::Cid(_)) { size * 0.001 * f64::from(units) } else { f64::from(units) * 0.001 * size }
+    }
+
+    /// The width of a character in thousandths of the size.
+    fn units(self, character: char) -> u32 {
+        match self {
+            Font::Cid(i) => CID[usize::from(i)].widths.get(&character).copied().unwrap_or(1000),
+            Font::Standard(i) => {
+                let width = |i: u8| {
+                    let font = &STANDARD[usize::from(i)];
+                    font.codes.get(&character).map(|&code| font.widths[usize::from(code)])
+                };
+                let square = || STANDARD[9].widths[usize::from(b'n')];
+                width(i).or_else(|| width(8)).or_else(|| width(9)).unwrap_or_else(square)
+            }
+            Font::Unicode => 0,
         }
     }
 
