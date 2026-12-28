@@ -47,6 +47,9 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | fontTools | 4.69.1 | MIT | `crates/ofd/src/font`: which fonts are refused, characters and boxes of glyphs |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
+| Starlette | 1.11.2 | BSD-3-Clause | `crates/server/src/http.rs`: which parts of a file a `Range` header asks for |
+| Swagger UI, as in fastapi-offline 1.7.7 (MIT) | 5.32.6 | Apache-2.0 | `crates/server/assets`, part of the program |
+| ReDoc, as in fastapi-offline 1.7.7 (MIT) | 2 | MIT | `crates/server/assets`, part of the program, without the address of its logo |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |
 
 The licence texts are in [licenses](licenses), those of the crates from crates.io in

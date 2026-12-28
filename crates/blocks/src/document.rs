@@ -177,6 +177,24 @@ pub enum Tier {
     Advanced,
 }
 
+impl Tier {
+    /// From the fastest to the most thorough.
+    pub const ALL: [Self; 4] = [Self::Flash, Self::Basic, Self::Standard, Self::Advanced];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Flash => "flash",
+            Self::Basic => "basic",
+            Self::Standard => "standard",
+            Self::Advanced => "advanced",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tier| tier.name() == name)
+    }
+}
+
 /// Where the text of a document came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

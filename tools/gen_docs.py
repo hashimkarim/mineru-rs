@@ -1,0 +1,32 @@
+"""tools/gen_docs.py <site-packages of MinerU>
+
+Collects what the servers show at /docs and /redoc in crates/server/assets:
+Swagger UI and ReDoc from the package fastapi_offline, and the descriptions of
+the interfaces that MinerU 4.5.6 gives at /openapi.json.
+"""
+
+import gzip
+import json
+import sys
+from pathlib import Path
+
+SITE = Path(sys.argv[1])
+OUT = Path(__file__).parent.parent / "crates/server/assets"
+# ReDoc would fetch its logo from its makers.
+LOGO = "https://cdn.redoc.ly/redoc/logo-mini.svg"
+
+
+def write(name, data):
+    (OUT / f"{name}.gz").write_bytes(gzip.compress(data, 9, mtime=0))
+
+
+OUT.mkdir(exist_ok=True)
+static = SITE / "fastapi_offline/static"
+for name in ("swagger-ui-bundle.js", "swagger-ui.css"):
+    write(name, (static / name).read_bytes())
+write("redoc.standalone.js", (static / "redoc.standalone.js").read_text().replace(LOGO, "data:,").encode())
+
+from mineru.parser.api_server import create_app  # noqa: E402
+
+compact = {"ensure_ascii": False, "separators": (",", ":")}
+write("api_server.json", json.dumps(create_app(tiers=("flash",)).openapi(), **compact).encode())

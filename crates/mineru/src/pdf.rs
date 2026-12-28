@@ -36,6 +36,17 @@ pub enum Ocr {
     Ocr,
 }
 
+impl Ocr {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "auto" => Some(Self::Auto),
+            "txt" => Some(Self::Txt),
+            "ocr" => Some(Self::Ocr),
+            _ => None,
+        }
+    }
+}
+
 /// Asks a conversion that is running to end soon.
 #[derive(Clone, Debug, Default)]
 pub struct Stop(Arc<AtomicBool>);

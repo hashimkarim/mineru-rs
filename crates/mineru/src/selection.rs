@@ -64,6 +64,28 @@ impl Selection {
         pyext::strip(&self.given).is_empty()
     }
 
+    /// As it is written most simply: `1-5,8` for `4-5,1-4,8`. Pages that count
+    /// from the end keep their order.
+    pub fn normalized(&self) -> String {
+        let Some(ranges) = &self.ranges else { return if self.is_empty() { String::new() } else { "all".into() } };
+        let mut ranges = ranges.clone();
+        if ranges.iter().all(|(start, end)| *start > 0 && *end > 0) {
+            ranges.sort_unstable();
+            ranges.dedup_by(|next, last| {
+                let touches = next.0 <= last.1.saturating_add(1);
+                if touches {
+                    last.1 = last.1.max(next.1);
+                }
+                touches
+            });
+        }
+        let page = |page: i64| if page > 0 { page.to_string() } else { format!("r{}", page.unsigned_abs()) };
+        let write = |(start, end): &Range| {
+            if start == end { page(*start) } else { format!("{}-{}", page(*start), page(*end)) }
+        };
+        ranges.iter().map(write).collect::<Vec<_>>().join(",")
+    }
+
     fn error(&self, reason: &str) -> Error {
         Error::new(Code::PageRangeInvalid, format!("Invalid page range '{}': {reason}", self.given))
     }
@@ -124,6 +146,14 @@ mod tests {
         assert_eq!(pages("5 - 6, 2,r1,2-3", 9), Some(vec![1, 2, 4, 5, 8]));
         assert_eq!(pages("r3-2", 4), Some(vec![1]));
         assert_eq!(pages("r99999999999999999999999-1", 4), Some(vec![0]));
+    }
+
+    #[test]
+    fn the_usual_form() {
+        let normal = |given| Selection::parse(given).unwrap().normalized();
+        assert_eq!(normal("8, 4 - 5,1-3,2"), "1-5,8");
+        assert_eq!(normal("8,r3-r1,2-r1,8"), "8,r3-r1,2-r1,8");
+        assert_eq!([normal("all"), normal(" ")], ["all", ""]);
     }
 
     #[test]

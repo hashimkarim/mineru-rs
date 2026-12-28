@@ -91,13 +91,7 @@ impl Format {
 }
 
 fn tier(name: &str) -> Result<Tier> {
-    match name {
-        "flash" => Ok(Tier::Flash),
-        "basic" => Ok(Tier::Basic),
-        "standard" => Ok(Tier::Standard),
-        "advanced" => Ok(Tier::Advanced),
-        _ => Err(usage(format!("Unsupported tier: {name}"))),
-    }
+    Tier::named(name).ok_or_else(|| usage(format!("Unsupported tier: {name}")))
 }
 
 /// The files, and those in the folders that can be converted.
@@ -197,12 +191,8 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     let mut options = settings::options(&config, tier(args.value("--tier").unwrap_or("standard"))?)?;
     let models = settings::models(&config, options.tier)?;
     let delimiters = settings::delimiters(&config);
-    options.ocr = match args.value("--ocr-mode").unwrap_or("auto") {
-        "auto" => Ocr::Auto,
-        "txt" => Ocr::Txt,
-        "ocr" => Ocr::Ocr,
-        other => return Err(usage(format!("Unsupported OCR mode: {other}"))),
-    };
+    let mode = args.value("--ocr-mode").unwrap_or("auto");
+    options.ocr = Ocr::named(mode).ok_or_else(|| usage(format!("Unsupported OCR mode: {mode}")))?;
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
     options.pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
     if args.has("--remote") || args.has("--remote-url") {

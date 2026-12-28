@@ -1,5 +1,6 @@
 //! MinerU's commands.
 
+mod api_server;
 mod args;
 mod models;
 mod parse;
@@ -23,6 +24,7 @@ Options:
 Commands:
   parse       Parse files or directories into markdown, middle JSON, or zip
               outputs.
+  api-server  Start the self-hosted MinerU parsing API service.
   vlm-server  Start the local VLM server with OpenAI-compatible chat
               completions.
   models      Download, inspect, and verify local MinerU models.
@@ -61,6 +63,7 @@ pub fn kit() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         ["parse", ref rest @ ..] => parse::run(rest),
+        ["api-server", ref rest @ ..] => api_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
         ["models", ref rest @ ..] => models::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),

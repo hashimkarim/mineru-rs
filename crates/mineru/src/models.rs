@@ -47,6 +47,11 @@ impl Models {
         Self { server, ..self }
     }
 
+    /// Whether some model has been used.
+    pub fn are_used(&self) -> bool {
+        self.layout.get().is_some() || self.reader.get().is_some()
+    }
+
     fn get<'m, T>(&self, place: &'m OnceLock<T>, path: &str, open: impl Fn(&Path) -> Result<T>) -> Result<&'m T> {
         if let Some(model) = place.get() {
             return Ok(model);

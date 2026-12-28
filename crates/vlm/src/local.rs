@@ -192,7 +192,10 @@ impl Local {
     fn server(&self) -> Result<Arc<Server>> {
         let mut place = held(&self.server);
         if let Some(server) = &*place {
-            return Ok(server.clone());
+            match server.check() {
+                Ok(()) => return Ok(server.clone()),
+                Err(why) => LOG.warning(&format!("{why}; starting it again")),
+            }
         }
         let server = cores::timed("starting the model's server", || self.setup.start())?;
         LOG.info("the model's server is ready");

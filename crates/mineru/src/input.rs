@@ -121,7 +121,13 @@ fn has_wrong_styles(block: &Block) -> bool {
     block.spans().iter().any(is_wrong) || block.children().iter().any(has_wrong_styles)
 }
 
-fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, options: &Options) -> Result<Document> {
+fn convert_plain(
+    data: &[u8],
+    origin: Origin,
+    kind: &'static str,
+    models: &Models,
+    options: &Options,
+) -> Result<Document> {
     if !options.pages.is_empty() {
         return Err(Error::new(Code::PageRangeInvalid, "pages can only be chosen from PDF files"));
     }
@@ -137,7 +143,12 @@ fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, 
         "ofd" => (properties(data, kind)?, ofd::convert(data)?),
         "odt" | "ods" | "odp" => (properties(data, kind)?, office::odf::convert(data, open_document(kind)?)?),
         "html" => {
-            let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
+            let source = match origin {
+                Origin::Path(path) => {
+                    page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?
+                }
+                Origin::Sent { page, .. } => page.clone(),
+            };
             let (properties, blocks) = page::convert(data, &source)?;
             (properties, vec![blocks])
         }
@@ -175,23 +186,39 @@ pub fn split_name(path: &Path) -> (String, String) {
     }
 }
 
-/// Converts a file with this content. Its name helps to tell its kind, and a
-/// page may use files next to it.
+/// Where a file is from.
+#[derive(Clone, Copy)]
+pub enum Origin<'a> {
+    /// Its name helps to tell its kind, and a page may use files next to it.
+    Path(&'a Path),
+    /// Only its extension, in lower case, and what is known if it is a page.
+    Sent { extension: &'a str, page: &'a page::Source },
+}
+
+/// Converts a file with this content.
 pub fn convert(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
+    convert_from(data, Origin::Path(path), models, options)
+}
+
+pub fn convert_from(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
     // A fault in the port ends with this file. Nothing that the closure uses
     // is changed half-way: the models are only read.
-    let run = std::panic::AssertUnwindSafe(|| convert_known(data, path, models, options));
+    let run = std::panic::AssertUnwindSafe(|| convert_known(data, origin, models, options));
     std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
 }
 
-fn convert_known(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
-    let kind = detect::kind(&data, &split_name(path).1.to_lowercase(), &models.languages)?;
+fn convert_known(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
+    let extension = match origin {
+        Origin::Path(path) => split_name(path).1.to_lowercase(),
+        Origin::Sent { extension, .. } => extension.into(),
+    };
+    let kind = detect::kind(&data, &extension, &models.languages)?;
     if detect::is_image(&kind) {
         convert_image(&data, models, options)
     } else if kind == "pdf" {
         pdf::convert(data, models, options)
     } else if let Some(kind) = PLAIN.iter().find(|known| **known == kind) {
-        convert_plain(&data, path, kind, models, options)
+        convert_plain(&data, origin, kind, models, options)
     } else {
         Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {kind}")))
     }

@@ -17,10 +17,12 @@ path = "src/bin/mineru_kit.rs"
 [dependencies]
 blocks.workspace = true
 config.workspace = true
+cores.workspace = true
 fetch.workspace = true
 libc.workspace = true
 mineru.workspace = true
 pyext.workspace = true
 render.workspace = true
+server.workspace = true
 vision.workspace = true
 vlm.workspace = true

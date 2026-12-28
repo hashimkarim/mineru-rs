@@ -159,6 +159,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `texmath`: LaTeX as MathML and Office Math (`latex2mathml`, `mathml2omml`, with DocVortex's repairs) | done | `parity/stage.sh omml formulas latex`: 60,000 of 60,000 formulas made by `make_formulas.py` and 80,000 of 80,000 made by `make_latex.py` equal, letter by letter |
 | `metafile`: drawings in WMF, EMF and EMF+ as SVG with a picture inside, or as PNG (`metafile-render`) | done | `parity/stage.sh drawing drawings`: 8,178 of 8,180 lines equal in 2,045 files (177 out of office files, 1,200 made by `make_drawings.py` and 668 damaged ones), the SVG letter by letter and the pictures pixel by pixel. The other two are of one file, which is under "Deliberate differences" |
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
+| `server`, `mineru-kit api-server`: the parse server with tasks, uploads, files from the web, results in all formats, keys and the pages at `/docs` and `/redoc` | done; the tier `auto` does not look for graphics cards yet | `parity/api_server.py`, in a network of its own: status, headers that matter and content of the answers to 256 requests (tier `flash`), 273 (`basic`) and 15 with a key equal; results file by file, pictures by their pixels |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -168,6 +169,15 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   listens on this computer only, with a key that no other process knows, and
   ends with the program. It gets as many threads as the program may use cores;
   Python always takes all cores of the machine.
+- If `llama-server` ends by a fault, the parse server fails the files that were
+  in it and starts it again for the next one. Python's refuses all work with
+  `engine_dead` until somebody restarts it.
+- The parse server sends results as they are. Python compresses them once more
+  if the caller accepts gzip, though they are mostly archives. The page at
+  `/docs/oauth2-redirect` is left out: the server has no such login.
+- A web archive (MHTML) that only holds a page gets names of links that depend
+  on the address of the file. In a file that was sent to Python's server that is
+  a new temporary folder each time; the port takes no address.
 - The port never writes to `config.yaml`. Python stores there which site it
   loaded models from and whether it uses a graphics card.
 - HTML is cleaned with `ammonia` 4.2.7. Python's `nh3` 0.3.8 holds 4.2.5, which

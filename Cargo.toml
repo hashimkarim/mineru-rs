@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 ammonia = "=4.2.7"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
 clipper = { path = "crates/clipper" }
@@ -27,6 +28,9 @@ fancy-regex = "0.16"
 flate2 = { version = "1", features = ["zlib-rs"] }
 glyphs = { path = "crates/glyphs" }
 ftfy = { path = "crates/ftfy" }
+getrandom = "0.4"
+http-body = "1"
+http-body-util = "0.1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
 libwebp-sys = "0.14"
@@ -56,6 +60,7 @@ sha2 = "0.10"
 smol_str = "0.3"
 regex = "1"
 render = { path = "crates/render" }
+server = { path = "crates/server" }
 soup = { path = "crates/soup" }
 yaml-rust2 = { version = "0.10", default-features = false }
 xml = { path = "crates/xml" }
@@ -63,9 +68,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 tagged = { path = "crates/tagged" }
 tables = { path = "crates/tables" }
+tokio = { version = "1", features = ["net", "rt-multi-thread", "sync", "time", "signal"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+url = "2"
 vlm = { path = "crates/vlm" }
 vision = { path = "crates/vision" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
