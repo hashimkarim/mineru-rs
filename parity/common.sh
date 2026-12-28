@@ -21,6 +21,7 @@ corpus() { # name: its files, one per line
     latex | formulas) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_latex.py
     letters) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_letters.py
     answers) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_answers.py
+    tokens) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_tokens.py
     words) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_words.py
     drawings) find "$D/made/$1" -name "*.[we]mf" ;; # see parity/make_drawings.py
     equations) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_equations.py

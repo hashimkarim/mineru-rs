@@ -74,6 +74,7 @@ fn main() {
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
             "judged" => judged::lines(&path),
+            "stuck" => stuck(&path),
             "omml" => written::formulas(&path),
             "words" => words::lines(&path),
             "equations" => self::equations::lines(path.as_ref()),
@@ -171,4 +172,14 @@ fn objects(path: &str) -> Vec<Value> {
         })
     };
     file.pages.iter().enumerate().map(page).collect()
+}
+
+/// Whether the formula model is stopped after each row of tokens.
+fn stuck(path: &str) -> Vec<Value> {
+    let rows = std::fs::read_to_string(path).expect("a readable file");
+    let is_stopped = |row: &str| {
+        let ids: Vec<i64> = serde_json::from_str(row).expect("a row of tokens");
+        ids.last() == Some(&2) || vision::formula::decoder::is_stuck(&ids)
+    };
+    rows.lines().enumerate().map(|(i, row)| json!({"row": i, "stopped": is_stopped(row)})).collect()
 }

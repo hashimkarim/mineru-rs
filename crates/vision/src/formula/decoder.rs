@@ -75,7 +75,7 @@ fn repeats<T: PartialEq>(x: &[T], n: usize) -> bool {
 }
 
 /// Whether the model writes the same again and again.
-fn is_stuck(ids: &[i64]) -> bool {
+pub fn is_stuck(ids: &[i64]) -> bool {
     let at = ids.len() - 1;
     if at < 512 || !at.is_multiple_of(256) {
         return false;
@@ -129,11 +129,11 @@ fn has_repeating_tail(ids: &[i64]) -> bool {
             return true;
         }
     }
-    // the same for 512 tokens and four periods, and a little longer
+    // the same for 512 tokens and four periods, but not from further back
     let is_periodic = |period: usize| {
         let span = 512.max(4 * period);
         let last = |len: usize| &ids[n.saturating_sub(len)..];
-        ids[n - 1] == ids[n - 1 - period] && repeats(last(span), period) && repeats(last(span + 256), period)
+        ids[n - 1] == ids[n - 1 - period] && repeats(last(span), period) && !repeats(last(span + 256), period)
     };
     (33..192).any(is_periodic) || !ids[n - 512..].contains(&token::AND) && is_replayed(ids)
 }
