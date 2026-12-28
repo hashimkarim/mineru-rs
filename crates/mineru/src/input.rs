@@ -66,7 +66,7 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
 
 /// Formats without pages of a fixed size, which only have one way to be read.
 const PLAIN: &[&str] =
-    &["csv", "doc", "docx", "epub", "html", "mhtml", "odp", "ods", "odt", "pptx", "rtf", "tsv", "xls", "xlsx"];
+    &["csv", "doc", "docx", "epub", "html", "mhtml", "odp", "ods", "odt", "ppt", "pptx", "rtf", "tsv", "xls", "xlsx"];
 
 /// What a file says about itself. Damage there does not keep it from being
 /// read.
@@ -112,6 +112,7 @@ fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, 
         "csv" | "tsv" => (properties(data, kind)?, office::csv::convert(data, kind == "tsv")?),
         "doc" => (properties(data, kind)?, office::doc::convert(data)?),
         "docx" => (properties(data, kind)?, office::word::convert(data)?),
+        "ppt" => (properties(data, kind)?, office::ppt::convert(data)?),
         "pptx" => (properties(data, kind)?, office::slides::convert(data)?),
         "xlsx" => (properties(data, kind)?, office::xlsx::convert(data)?),
         "rtf" => (properties(data, kind)?, office::rtf::convert(data)?),

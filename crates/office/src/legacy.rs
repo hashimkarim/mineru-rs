@@ -17,6 +17,10 @@ pub fn u16_at(data: &[u8], at: usize) -> Option<u16> {
     bytes_at(data, at).map(u16::from_le_bytes)
 }
 
+pub fn i16_at(data: &[u8], at: usize) -> Option<i16> {
+    bytes_at(data, at).map(i16::from_le_bytes)
+}
+
 pub fn u32_at(data: &[u8], at: usize) -> Option<u32> {
     bytes_at(data, at).map(u32::from_le_bytes)
 }

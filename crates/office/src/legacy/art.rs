@@ -1,6 +1,7 @@
 //! OfficeArt: the records with the drawings and pictures of old Office files.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use blocks::block::Picture;
@@ -15,21 +16,21 @@ use crate::{Result, image};
 const LOG: Logger = Logger("office");
 
 /// The largest picture, and all pictures of a file together.
-const MAX_PICTURE: usize = 128 << 20;
+pub const MAX_PICTURE: usize = 128 << 20;
 const MAX_PICTURES: usize = 128 << 20;
-const MAX_ENTRIES: usize = 100_000;
+pub const MAX_ENTRIES: usize = 100_000;
 const MAX_DEPTH: usize = 64;
 
 pub const CONTAINER: u16 = 15;
 pub const SHAPE_CONTAINER: u16 = 0xf004;
 pub const STORE_ENTRY: u16 = 0xf007;
-const SHAPE: u16 = 0xf00a;
-const PROPERTIES: u16 = 0xf00b;
-const MORE_PROPERTIES: u16 = 0xf122;
-const ANCHOR: u16 = 0xf010;
+pub const SHAPE: u16 = 0xf00a;
+pub const PROPERTIES: u16 = 0xf00b;
+pub const MORE_PROPERTIES: u16 = 0xf122;
+pub const ANCHOR: u16 = 0xf010;
 
 /// The picture of a shape, and its flags.
-const PICTURE: u16 = 260;
+pub const PICTURE: u16 = 260;
 const FLAGS: u16 = 959;
 const HIDDEN: u32 = 0x2_0002;
 
@@ -52,19 +53,19 @@ pub fn record<'a>(data: &'a [u8], at: usize, counter: &Counter) -> Result<Option
 }
 
 /// The records of some data, one after the other, up to one that is wrong.
-pub struct Records<'a> {
+pub struct Records<'a, 'c> {
     data: &'a [u8],
     at: usize,
-    counter: &'a Counter,
+    counter: &'c Counter,
 }
 
-impl<'a> Records<'a> {
-    pub fn new(data: &'a [u8], counter: &'a Counter) -> Self {
+impl<'a, 'c> Records<'a, 'c> {
+    pub fn new(data: &'a [u8], counter: &'c Counter) -> Self {
         Self { data, at: 0, counter }
     }
 }
 
-impl<'a> Iterator for Records<'a> {
+impl<'a> Iterator for Records<'a, '_> {
     type Item = Result<Record<'a>>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -79,36 +80,44 @@ impl<'a> Iterator for Records<'a> {
 
 /// The same with the records inside of others, each after the one that it is
 /// in.
-pub struct Descendants<'a>(Vec<Records<'a>>);
+pub struct Descendants<'a, 'c> {
+    open: Vec<Records<'a, 'c>>,
+    /// The kinds that are not looked into.
+    closed: Range<u16>,
+}
 
-impl<'a> Descendants<'a> {
-    pub fn new(data: &'a [u8], counter: &'a Counter) -> Self {
-        Self(vec![Records::new(data, counter)])
+impl<'a, 'c> Descendants<'a, 'c> {
+    pub fn new(data: &'a [u8], counter: &'c Counter) -> Self {
+        Self::without(data, 0..0, counter)
+    }
+
+    pub fn without(data: &'a [u8], closed: Range<u16>, counter: &'c Counter) -> Self {
+        Self { open: vec![Records::new(data, counter)], closed }
     }
 }
 
-impl<'a> Iterator for Descendants<'a> {
+impl<'a> Iterator for Descendants<'a, '_> {
     type Item = Result<Record<'a>>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(last) = self.0.last_mut() {
+        while let Some(last) = self.open.last_mut() {
             let counter = last.counter;
             match last.next() {
                 Some(Ok(record)) => {
-                    if record.version == CONTAINER {
-                        if self.0.len() == MAX_DEPTH {
-                            self.0.clear();
+                    if record.version == CONTAINER && !self.closed.contains(&record.kind) {
+                        if self.open.len() == MAX_DEPTH {
+                            self.open.clear();
                             return Some(limit("records are nested too deeply"));
                         }
-                        self.0.push(Records::new(record.data, counter));
+                        self.open.push(Records::new(record.data, counter));
                     }
                     return Some(Ok(record));
                 }
                 Some(Err(e)) => {
-                    self.0.clear();
+                    self.open.clear();
                     return Some(Err(e));
                 }
-                None => drop(self.0.pop()),
+                None => drop(self.open.pop()),
             }
         }
         None
@@ -177,25 +186,28 @@ impl Blip {
     }
 }
 
-/// Unpacks a drawing, with or without the header of zlib. `None` if it is
-/// damaged or cut; more than the limit if it is too large.
-fn unpack(data: &[u8]) -> Option<Vec<u8>> {
-    let whole = |has_header| {
-        let mut inflate = Decompress::new(has_header);
-        let mut out = Vec::with_capacity(data.len().saturating_mul(4).clamp(1 << 12, 1 << 24));
-        loop {
-            let (read, written) = (inflate.total_in(), inflate.total_out());
-            let status = inflate.decompress_vec(&data[read as usize..], &mut out, FlushDecompress::None).ok()?;
-            if status == Status::StreamEnd || out.len() > MAX_PICTURE {
-                return Some(out);
-            }
-            if out.len() == out.capacity() {
-                out.reserve(out.len().min(1 << 24));
-            } else if (inflate.total_in(), inflate.total_out()) == (read, written) {
-                return None;
-            }
+/// Unpacks data, and says where it ends, if it is not cut. `None` if it is
+/// damaged; more than the limit if it is too large.
+pub fn inflate(data: &[u8], has_header: bool) -> Option<(Vec<u8>, Option<usize>)> {
+    let mut inflate = Decompress::new(has_header);
+    let mut out = Vec::with_capacity(data.len().saturating_mul(4).clamp(1 << 12, 1 << 24));
+    loop {
+        let (read, written) = (inflate.total_in(), inflate.total_out());
+        let status = inflate.decompress_vec(&data[read as usize..], &mut out, FlushDecompress::None).ok()?;
+        if status == Status::StreamEnd || out.len() > MAX_PICTURE {
+            return Some((out, Some(inflate.total_in() as usize)));
         }
-    };
+        if out.len() == out.capacity() {
+            out.reserve(out.len().min(1 << 24));
+        } else if (inflate.total_in(), inflate.total_out()) == (read, written) {
+            return Some((out, None));
+        }
+    }
+}
+
+/// Unpacks a drawing, with or without the header of zlib.
+fn unpack(data: &[u8]) -> Option<Vec<u8>> {
+    let whole = |has_header| inflate(data, has_header).filter(|(_, end)| end.is_some()).map(|(out, _)| out);
     whole(false).or_else(|| whole(true))
 }
 
@@ -277,7 +289,7 @@ impl Budget {
 }
 
 /// The picture in an entry of a store, or the one in `delayed` that it names.
-fn entry(body: &[u8], delayed: Option<&[u8]>, counter: &Counter) -> Result<Option<Blip>> {
+pub fn entry(body: &[u8], delayed: Option<&[u8]>, counter: &Counter) -> Result<Option<Blip>> {
     if body.len() < 36 {
         return Ok(None);
     }

@@ -29,7 +29,9 @@ corpus() { # name: its files, one per line
     made-images) find "$D/made/$1" -type f ;; # see parity/make_images.py
     csv) find "$D/files-src" "$D/made/csv" -name "*.[ct]sv" ;; # see parity/fetch_files.sh, parity/make_csv.py
     mhtml) find "$D/files-src" -name "*.mht*" ;;
-    doc | xls | ppt | rtf | odt | ods | odp | ofd) find "$D/files-src" -name "*.$1" -type f ;;
+    # Python does not finish this one: a property claims to have billions of items.
+    ppt) find "$D/files-src" -name "*.$1" -type f -not -name cf5f6fde99a8b3ea5a4946c258b7abad6f30b0c5.ppt ;;
+    doc | xls | rtf | odt | ods | odp | ofd) find "$D/files-src" -name "*.$1" -type f ;;
     # Python needs more than 18 GB for this file, which is made to do that.
     xlsx) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f -not -name poc-shared-strings.xlsx ;;
     docx | pptx | epub) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f ;;
@@ -42,6 +44,7 @@ corpus() { # name: its files, one per line
     made-rtf) find "$D/made/$1" -type f ;; # see parity/make_rtf.py
     made-xls) find "$D/made/$1" -type f ;; # see parity/make_xls.py
     made-doc) find "$D/made/$1" -type f ;; # see parity/make_doc.py
+    made-ppt) find "$D/made/$1" -type f ;; # see parity/make_ppt.py
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py
     made-mhtml) find "$D/made/$1" -type f ;; # see parity/make_mhtml.py

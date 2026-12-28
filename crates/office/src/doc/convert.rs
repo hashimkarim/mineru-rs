@@ -8,6 +8,7 @@ use pyext::{html_escape, html_escape_text, strip};
 
 use super::parser::{Element, Paragraph, Run, Section, Visual};
 use super::tables::{Part, Table};
+use crate::nest::Nest;
 use crate::rich::{self, Segment};
 use crate::{Pages, Result};
 
@@ -84,40 +85,6 @@ fn entry(runs: &[Run], paragraph: &Paragraph) -> Vec<Span> {
     out
 }
 
-/// Lists or tables of contents, one in the other, of which some are open.
-#[derive(Default)]
-struct Nest {
-    /// Where the outer one is on the page.
-    at: usize,
-    depth: usize,
-}
-
-impl Nest {
-    /// What is in the one with this number.
-    fn inside<'a>(&self, page: &'a mut [Block], number: usize) -> &'a mut Vec<Block> {
-        let mut block = &mut page[self.at];
-        for _ in 0..number {
-            let Content::Blocks(inner) = &mut block.content else { unreachable!("a list has blocks") };
-            block = inner.last_mut().expect("the list is open");
-        }
-        let Content::Blocks(inner) = &mut block.content else { unreachable!("a list has blocks") };
-        inner
-    }
-
-    fn open(&mut self, page: &mut Vec<Block>, level: usize, make: impl Fn() -> Block) {
-        self.depth = self.depth.min(level + 1);
-        while self.depth <= level {
-            if self.depth == 0 {
-                self.at = page.len();
-                page.push(make());
-            } else {
-                self.inside(page, self.depth - 1).push(make());
-            }
-            self.depth += 1;
-        }
-    }
-}
-
 #[derive(Default)]
 struct Page {
     blocks: Vec<Block>,
@@ -167,15 +134,9 @@ impl Page {
             self.lists.depth = 0;
         }
         self.list = Some(item.list);
-        let is_open = self.lists.depth > item.level;
-        if is_open {
-            let around = match item.level {
-                0 => self.blocks.get(self.lists.at),
-                level => self.lists.inside(&mut self.blocks, level - 1).last(),
-            };
-            if around.is_some_and(|list| list.hints.is_ordered != item.is_ordered) {
-                self.lists.depth = 0;
-            }
+        let own = self.lists.get(&mut self.blocks, item.level);
+        if own.is_some_and(|list| list.hints.is_ordered != item.is_ordered) {
+            self.lists.depth = 0;
         }
         self.lists.open(&mut self.blocks, item.level, || {
             let mut list = Block::new(Kind::List, None, Content::Blocks(Vec::new()));

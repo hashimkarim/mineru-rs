@@ -154,6 +154,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `office::rtf`: Rich Text Format with its fonts and code pages, styles, lists, tables, notes, links, formulas, pictures, headers and footers | done | `parity/stage.sh flash rtf` (63 files): 123 of 123 lines equal; `flash made-rtf` (1,500 made by `make_rtf.py`): 2,997 of 2,997 |
 | `office::xls`, `office::legacy`: Excel files of 1993 to 2003 (XLS) with their number formats, rich text, links, merged cells, text boxes, pictures, formulas and charts; OfficeArt records | done | `parity/stage.sh flash xls` (457 files): 890 of 890 lines equal; `flash made-xls` (1,500 made by `make_xls.py`): 2,818 of 2,818 |
 | `office::doc`: Word files of 1997 to 2003 (DOC) with their styles, lists, fields, tables, notes, sections, headers and footers, pictures, formulas and charts | done | `parity/stage.sh flash doc` (215 files): 403 of 403 lines equal, 27 of them refused by both; `flash made-doc` (1,500 made by `make_doc.py`, with charts of Excel and Microsoft Graph): 2,957 of 2,957 |
+| `office::ppt`: PowerPoint files of 1997 to 2003 (PPT) with their masters, titles, lists and numbering, links, tables made of shapes, pictures, formulas, charts and notes, and the search for slides in damaged files | done but for one drawing, see below | `parity/stage.sh flash ppt` (169 files): 311 of 311 lines equal, 27 of them refused by both; `flash made-ppt` (1,500 made by `make_ppt.py`): 2,931 of 2,933, the other two have the drawing under "Deliberate differences" that Python stops at |
 | `metafile`: drawings in WMF, EMF and EMF+ as SVG with a picture inside, or as PNG (`metafile-render`) | done | `parity/stage.sh drawing drawings`: 8,178 of 8,180 lines equal in 2,045 files (177 out of office files, 1,200 made by `make_drawings.py` and 668 damaged ones), the SVG letter by letter and the pictures pixel by pixel. The other two are of one file, which is under "Deliberate differences" |
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | Everything else | not started | |
@@ -176,6 +177,10 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - A sheet in which many cells share one long text is refused when its tables
   would not fit in memory. Python needs more than 18 GB for
   `poc-shared-strings.xlsx`, a file of 110 kB, which is not in the corpus.
+- A property of an old Office file that claims to have billions of items is
+  left out. Python works through all of them: it did not finish
+  `cf5f6fde99a8b3ea5a4946c258b7abad6f30b0c5.ppt`, a file of 10 kB, in three
+  minutes and 1.7 GB, so that file is not in the corpus.
 - A drawing (SVG) inside a document never loads another file; Python's library
   would read any path that the drawing names.
 - A formula on a slide that the first converter of LaTeX cannot turn into
