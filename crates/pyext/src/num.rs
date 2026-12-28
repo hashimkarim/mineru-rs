@@ -16,6 +16,11 @@ pub fn round_n(x: f64, digits: usize) -> f64 {
 
 /// `format(x, "g")`: six digits, without zeros at their end.
 pub fn general(x: f64) -> String {
+    general_to(x, 6)
+}
+
+/// `format(x, ".{digits}g")`.
+pub fn general_to(x: f64, digits: usize) -> String {
     if !x.is_finite() {
         return float_repr(x);
     }
@@ -23,14 +28,15 @@ pub fn general(x: f64) -> String {
         true => text.trim_end_matches('0').trim_end_matches('.').to_string(),
         false => text.to_string(),
     };
-    let scientific = format!("{x:.5e}");
-    let (digits, power) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let scientific = format!("{x:.*e}", digits - 1);
+    let (mantissa, power) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let power: i32 = power.parse().unwrap_or(0);
-    if (-4..6).contains(&power) {
-        return short(&format!("{x:.*}", (5 - power) as usize));
+    let last = digits as i32 - 1;
+    if (-4..=last).contains(&power) {
+        return short(&format!("{x:.*}", (last - power) as usize));
     }
     let sign = if power < 0 { '-' } else { '+' };
-    format!("{}e{sign}{:02}", short(digits), power.abs())
+    format!("{}e{sign}{:02}", short(mantissa), power.abs())
 }
 
 /// `repr(float)`.

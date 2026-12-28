@@ -370,3 +370,23 @@ impl<'a> Workbook<'a> {
         })
     }
 }
+/// The title of a new sheet: names that are taken get a number.
+pub fn free_title(titles: &[String], name: &str) -> Result<String> {
+    if name.is_empty() || name.contains(['\\', '*', '?', ':', '/', '[', ']']) {
+        return wrong(format!("a sheet cannot have the name {name:?}"));
+    }
+    let lower = name.to_lowercase();
+    if !titles.iter().any(|title| title.to_lowercase() == lower) {
+        return Ok(name.to_string());
+    }
+    let names = titles.join(",").to_lowercase();
+    let mut highest = 0;
+    let mut rest = &names[..];
+    while let Some(at) = rest.find(&lower) {
+        rest = &rest[at + lower.len()..];
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        highest = highest.max(rest[..digits].parse::<u64>().unwrap_or(0));
+        rest = &rest[digits..];
+    }
+    Ok(format!("{name}{}", highest + 1))
+}

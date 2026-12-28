@@ -63,15 +63,43 @@ pub fn convert(data: &[u8], name: &str, media_type: &str, formulas: &mut Picture
     convert_checked(data, name, media_type)
 }
 
+/// `ensure_bmp_header`: a bitmap with the header that its file would have.
+pub fn with_header(data: &[u8]) -> Vec<u8> {
+    let u32_at = |at: usize| data[at..].first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
+    if data.starts_with(b"BM") || data.len() < 4 {
+        return data.to_vec();
+    }
+    let header = u32_at(0) as usize;
+    if header < 12 || header > data.len() {
+        return data.to_vec();
+    }
+    let mut colors = 0;
+    if header >= 40 && data.len() >= 36 {
+        let bits = u16::from_le_bytes([data[14], data[15]]);
+        colors = match u32_at(32) as usize {
+            0 if bits <= 8 => 1 << bits,
+            colors => colors,
+        };
+    }
+    let size = 14 + data.len();
+    let pixels = (14 + header + colors * 4).min(size);
+    let mut out = b"BM".to_vec();
+    out.extend((size as u32).to_le_bytes());
+    out.extend([0; 4]);
+    out.extend((pixels as u32).to_le_bytes());
+    out.extend(data);
+    out
+}
+
 /// A drawing as SVG, as PNG if that would be too large, or what stands for one
 /// that cannot be read.
-fn drawing(data: &[u8]) -> Picture {
+fn drawing(data: &[u8], size: Option<(usize, usize)>) -> Picture {
     let mut format = "svg+xml";
-    let mut made = metafile::svg(data, None);
+    let mut made = metafile::svg(data, size);
     if let Err(metafile::Error::Limit(why)) = made {
         LOG.warning(&format!("a drawing is kept as PNG: {why}"));
         format = "png";
-        made = metafile::png(data, None);
+        made = metafile::png(data, size);
     }
     match made {
         Ok(data) => Picture { format: format.into(), data: data.into() },
@@ -84,8 +112,18 @@ fn drawing(data: &[u8]) -> Picture {
 
 /// The same for a picture that is known to be safe.
 pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Result<Option<Picture>> {
+    convert_sized(data, name, media_type, None)
+}
+
+/// The same, with the size in pixels that a drawing is shown at.
+pub fn convert_sized(
+    data: &[u8],
+    name: &str,
+    media_type: &str,
+    size: Option<(usize, usize)>,
+) -> Result<Option<Picture>> {
     if is_drawing(data) {
-        return Ok(Some(drawing(data)));
+        return Ok(Some(drawing(data, size)));
     }
     if is_drawing_part(name, media_type) {
         return Ok(Some(drawing_placeholder()));

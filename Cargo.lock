@@ -1032,6 +1032,7 @@ dependencies = [
  "docvortex-core",
  "encoding_rs",
  "equations",
+ "flate2",
  "ftfy",
  "imgops",
  "mammoth",
@@ -1043,6 +1044,7 @@ dependencies = [
  "pictures",
  "png",
  "pyext",
+ "sha2",
  "soup",
  "xml",
 ]

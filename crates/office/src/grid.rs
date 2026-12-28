@@ -24,6 +24,9 @@ const TEXT_STEP: usize = 1 << 26;
 /// All cells of tables that a workbook may have.
 const MAX_CELLS: i64 = 1_000_000;
 
+/// The same for a workbook of Excel 97.
+pub const MAX_LEGACY_CELLS: i64 = 4_000_000;
+
 /// The row and the column of a cell.
 pub type Place = (i64, i64);
 
@@ -146,18 +149,28 @@ impl Table {
 }
 
 /// Finds tables in the sheets of a workbook, up to a number of cells in all.
-#[derive(Default)]
 pub struct Projector {
+    limit: i64,
     used: i64,
     /// The bytes of all texts, and up to where there was room for them.
     bytes: usize,
     checked: usize,
 }
 
+impl Default for Projector {
+    fn default() -> Self {
+        Self::up_to(MAX_CELLS)
+    }
+}
+
 impl Projector {
+    pub fn up_to(limit: i64) -> Self {
+        Self { limit, used: 0, bytes: 0, checked: 0 }
+    }
+
     pub fn check(&self, cells: i64) -> Result<()> {
-        if self.used > MAX_CELLS - cells {
-            return Err(Error::Limit(format!("the tables have more than {MAX_CELLS} cells")));
+        if self.used > self.limit - cells {
+            return Err(Error::Limit(format!("the tables have more than {} cells", self.limit)));
         }
         Ok(())
     }

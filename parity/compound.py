@@ -1,11 +1,12 @@
-"""Writes compound files (OLE) with a few streams, for the made corpora."""
+"""Writes compound files (OLE) for the made corpora."""
 import struct
 
 FREE, END, FAT = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFD
 
 
 def compound(streams):
-    """A file with these streams, all in the main folder."""
+    """A file with these streams. A name like `a/b` is that of a stream in a
+    storage."""
     small, small_table, big, sectors = b"", [], [], []
 
     def chain(table, count):
@@ -14,16 +15,36 @@ def compound(streams):
         table.append(END)
         return first
 
-    entries = []
-    for name, data in sorted(streams.items(), key=lambda item: (len(item[0]), item[0].upper())):
-        if not data:
-            entries.append((name, END, 0))
-        elif len(data) < 4096:
-            entries.append((name, chain(small_table, -(-len(data) // 64)), len(data)))
-            small += data + bytes(-len(data) % 64)
-        else:
-            entries.append((name, chain(big, -(-len(data) // 512)), len(data)))
-            sectors.append(data + bytes(-len(data) % 512))
+    # Each entry has a name, a kind, a child, a next one, a place and a size.
+    entries = [["Root Entry", 5, FREE, FREE, END, 0]]
+
+    def folder_of(parent, inside):
+        nonlocal small
+        last = None
+        names = {name.split("/")[0] for name in inside}
+        for name in sorted(names, key=lambda name: (len(name), name.upper())):
+            index = len(entries)
+            if last is None:
+                entries[parent][2] = index
+            else:
+                entries[last][3] = index
+            last = index
+            if name not in inside:
+                entries.append([name, 1, FREE, FREE, 0, 0])
+                folder_of(index, {key[len(name) + 1:]: data for key, data in inside.items() if key.startswith(name + "/")})
+                continue
+            data = inside[name]
+            if not data:
+                first = END
+            elif len(data) < 4096:
+                first = chain(small_table, -(-len(data) // 64))
+                small += data + bytes(-len(data) % 64)
+            else:
+                first = chain(big, -(-len(data) // 512))
+                sectors.append(data + bytes(-len(data) % 512))
+            entries.append([name, 2, FREE, FREE, first, len(data)])
+
+    folder_of(0, streams)
 
     def add(data):
         if not data:
@@ -42,9 +63,8 @@ def compound(streams):
         return (text.ljust(64, b"\0") + struct.pack("<HBBIII", length, kind, 1, FREE, right, child) + bytes(36)
                 + struct.pack("<IQ", first, size))
 
-    folder = entry("Root Entry", 5, 1 if entries else FREE, FREE, root, len(small))
-    for i, (name, first, size) in enumerate(entries):
-        folder += entry(name, 2, FREE, i + 2 if i + 1 < len(entries) else FREE, first, size)
+    entries[0][4:] = root, len(small)
+    folder = b"".join(entry(*item) for item in entries)
     while len(folder) % 512:
         folder += entry("", 0, FREE, FREE, 0, 0)
     folder_first = add(folder)

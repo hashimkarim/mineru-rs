@@ -5,6 +5,7 @@ mod chart;
 pub mod csv;
 mod grid;
 pub mod image;
+mod legacy;
 pub mod odf;
 pub mod package;
 pub mod properties;
@@ -14,6 +15,7 @@ pub mod sheet;
 pub mod slides;
 pub mod symbols;
 pub mod word;
+pub mod xls;
 pub mod xlsx;
 
 pub use pack::{Error, Result};

@@ -116,8 +116,8 @@ fn duration(us: i128) -> String {
     }
 }
 
-/// `from_excel(value, timedelta=True)`.
-pub fn duration_from_serial(value: f64) -> Option<Moment> {
+/// `timedelta(days=value)` in microseconds.
+fn microseconds(value: f64) -> Option<i128> {
     if value.is_nan() || value.abs() > 999_999_999.0 {
         return None;
     }
@@ -130,6 +130,32 @@ pub fn duration_from_serial(value: f64) -> Option<Moment> {
     } else {
         rest.round() as i128
     };
+    Some(us)
+}
+
+/// The date and time that is a number of days after the start of 1899-12-31 or
+/// 1904-01-01, without parts of a second.
+pub fn after(value: f64, epoch: Epoch) -> Option<Date> {
+    let start = match epoch {
+        Epoch::Windows => days_from_civil(1899, 12, 31),
+        Epoch::Mac => days_from_civil(1904, 1, 1),
+    };
+    let us = microseconds(value)?;
+    let day_us = i128::from(DAY_US);
+    let (year, month, day) = civil_from_days(start + us.div_euclid(day_us) as i64);
+    let clock = clock((us.rem_euclid(day_us) as i64) / 1_000_000 * 1_000_000);
+    (1..=9999).contains(&year).then(|| Date { day: format!("{year}-{month:02}-{day:02}"), clock })
+}
+
+/// A date as `2024-01-31`, and a time as `23:59:59`.
+pub struct Date {
+    pub day: String,
+    pub clock: String,
+}
+
+/// `from_excel(value, timedelta=True)`.
+pub fn duration_from_serial(value: f64) -> Option<Moment> {
+    let mut us = microseconds(value)?;
     if us.rem_euclid(1_000_000) != 0 {
         let small = us.rem_euclid(1_000_000);
         us = us - small + ((small as f64 / 1000.0).round_ties_even() * 1000.0) as i128;

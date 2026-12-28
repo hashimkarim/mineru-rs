@@ -175,7 +175,7 @@ impl<'a> Book<'a> {
             if !self.zip.has(&name) {
                 continue;
             }
-            let title = self.title(e.attr("name").unwrap_or_default())?;
+            let title = sheet::free_title(&self.titles, e.attr("name").unwrap_or_default())?;
             self.titles.push(title.clone());
             if kind.contains("chartsheet") {
                 part(self.zip, &name)?;
@@ -199,27 +199,6 @@ impl<'a> Book<'a> {
             true => relationships(self.zip, name),
             false => Ok(Vec::new()),
         }
-    }
-
-    /// The title of a new sheet: names that are taken get a number.
-    fn title(&self, name: &str) -> Result<String> {
-        if name.is_empty() || name.contains(['\\', '*', '?', ':', '/', '[', ']']) {
-            return wrong(format!("a sheet cannot have the name {name:?}"));
-        }
-        let lower = name.to_lowercase();
-        if !self.titles.iter().any(|title| title.to_lowercase() == lower) {
-            return Ok(name.to_string());
-        }
-        let names = self.titles.join(",").to_lowercase();
-        let mut highest = 0;
-        let mut rest = &names[..];
-        while let Some(at) = rest.find(&lower) {
-            rest = &rest[at + lower.len()..];
-            let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-            highest = highest.max(rest[..digits].parse::<u64>().unwrap_or(0));
-            rest = &rest[digits..];
-        }
-        Ok(format!("{name}{}", highest + 1))
     }
 
     fn page(&mut self, name: &str, title: String, is_visible: bool) -> Result<Page> {

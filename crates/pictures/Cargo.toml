@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 cores.workspace = true
 fax = "0.3"
-flate2 = "1"
+flate2.workspace = true
 imgops.workspace = true
 lcms2 = { version = "6", features = ["static"] }
 libwebp-sys.workspace = true

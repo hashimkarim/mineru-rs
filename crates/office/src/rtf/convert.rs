@@ -92,34 +92,6 @@ pub fn page(document: &Document) -> Result<Vec<Out>> {
     Ok(out)
 }
 
-/// `ensure_bmp_header`: a bitmap with the header that its file would have.
-fn with_header(data: &[u8]) -> Vec<u8> {
-    let u32_at = |at: usize| data[at..].first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
-    if data.starts_with(b"BM") || data.len() < 4 {
-        return data.to_vec();
-    }
-    let header = u32_at(0) as usize;
-    if header < 12 || header > data.len() {
-        return data.to_vec();
-    }
-    let mut colors = 0;
-    if header >= 40 && data.len() >= 36 {
-        let bits = u16::from_le_bytes([data[14], data[15]]);
-        colors = match u32_at(32) as usize {
-            0 if bits <= 8 => 1 << bits,
-            colors => colors,
-        };
-    }
-    let size = 14 + data.len();
-    let pixels = (14 + header + colors * 4).min(size);
-    let mut out = b"BM".to_vec();
-    out.extend((size as u32).to_le_bytes());
-    out.extend([0; 4]);
-    out.extend((pixels as u32).to_le_bytes());
-    out.extend(data);
-    out
-}
-
 enum Shown {
     Equation(String),
     Picture(blocks::block::Picture),
@@ -214,7 +186,7 @@ impl<'a> Converter<'a> {
             Format::Emf if !is_emf(&picture.data) => return Ok(None),
             Format::Wmf if !is_wmf(&picture.data) => return Ok(None),
             Format::Bitmap => {
-                made = with_header(&picture.data);
+                made = image::with_header(&picture.data);
                 &made
             }
             _ => &picture.data,
