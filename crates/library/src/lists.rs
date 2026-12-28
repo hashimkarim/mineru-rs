@@ -4,6 +4,7 @@ use blocks::document::Tier;
 use rusqlite::types::Value;
 use rusqlite::{Row, params, params_from_iter};
 use serde::Serialize;
+use serde_json::json;
 
 use crate::Library;
 use crate::batches::Coverage;
@@ -31,11 +32,21 @@ impl Page {
 }
 
 /// A batch with what else is known about the pages that were asked for.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct Job {
-    #[serde(flatten)]
     pub batch: Batch,
     pub coverage: Option<Coverage>,
+}
+
+/// With the coverage where the interface has it.
+impl Serialize for Job {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
+        let batch = serde_json::to_value(&self.batch).map_err(serde::ser::Error::custom)?;
+        to.collect_map(batch.as_object().into_iter().flatten().flat_map(|(name, value)| {
+            let coverage = (name == "via").then(|| ("coverage", json!(self.coverage)));
+            [Some((name.as_str(), value.clone())), coverage].into_iter().flatten()
+        }))
+    }
 }
 
 /// Which batches are meant.

@@ -1,6 +1,10 @@
-//! Messages on standard error, as Python's `logging` writes them.
+//! Messages on standard error or in files, as Python's `logging` writes them.
 
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The levels of Python's `logging`.
@@ -15,6 +19,59 @@ pub fn set_level(name: &str) {
     LEAST.store(rank, Ordering::Relaxed);
 }
 
+/// How large a file gets before the next one is begun.
+const MOST: u64 = 5 << 20;
+
+/// How many old files are kept.
+const KEPT: u32 = 3;
+
+/// A file for messages. If it is long, it gets `.1` at its end, and so on.
+struct LogFile {
+    path: PathBuf,
+    file: File,
+    length: u64,
+}
+
+impl LogFile {
+    fn open(path: &Path) -> io::Result<Self> {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let file = OpenOptions::new().append(true).create(true).open(path)?;
+        Ok(Self { path: path.into(), length: file.metadata()?.len(), file })
+    }
+
+    fn write(&mut self, line: &str) -> io::Result<()> {
+        if self.length > 0 && self.length + line.len() as u64 >= MOST {
+            let old = |number: u32| {
+                let mut path = self.path.clone().into_os_string();
+                path.push(format!(".{number}"));
+                path
+            };
+            for number in (1..KEPT).rev() {
+                let _ = fs::rename(old(number), old(number + 1));
+            }
+            fs::rename(&self.path, old(1))?;
+            *self = Self::open(&self.path)?;
+        }
+        self.length += line.len() as u64;
+        self.file.write_all(line.as_bytes())
+    }
+}
+
+/// The files that get the messages, if they do not go to standard error.
+static FILES: OnceLock<(Mutex<LogFile>, Mutex<LogFile>)> = OnceLock::new();
+
+/// Writes all messages into files from now on, with the requests to a server
+/// in their own one.
+pub fn write_to(messages: &Path, requests: &Path) -> io::Result<()> {
+    let files = (Mutex::new(LogFile::open(messages)?), Mutex::new(LogFile::open(requests)?));
+    FILES.set(files).map_err(|_| io::Error::other("messages already go to files"))
+}
+
+/// Who writes about requests.
+pub const REQUESTS: Logger = Logger("uvicorn.access");
+
 /// A named source of messages.
 pub struct Logger(pub &'static str);
 
@@ -24,7 +81,14 @@ impl Logger {
         if rank(level).is_some_and(|r| r >= LEAST.load(Ordering::Relaxed)) {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             let (time, ms) = (local_time(now.as_secs()), now.subsec_millis());
-            eprintln!("{time},{ms:03} [{level}] {}: {message}", self.0);
+            let line = format!("{time},{ms:03} [{level}] {}: {message}\n", self.0);
+            let Some((messages, requests)) = FILES.get() else {
+                eprint!("{line}");
+                return;
+            };
+            let file = if self.0 == REQUESTS.0 { requests } else { messages };
+            // There is no place to tell that a message cannot be written.
+            let _ = file.lock().unwrap_or_else(PoisonError::into_inner).write(&line);
         }
     }
 
@@ -46,7 +110,7 @@ impl Logger {
 }
 
 /// Seconds since 1970 as a local date and time.
-fn local_time(seconds: u64) -> String {
+pub fn local_time(seconds: u64) -> String {
     let time = seconds as libc::time_t;
     let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
     // SAFETY: both pointers are valid, and a zeroed `tm` is a valid value.

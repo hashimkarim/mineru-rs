@@ -178,7 +178,7 @@ impl Service for Server {
             ["v1", "router", "workers", rest @ ..] if !self.key.is_empty() => self.manage(&call, rest, body).await,
             _ => {
                 let interface = if self.key.is_empty() { docs::ROUTER } else { docs::MANAGED_ROUTER };
-                docs::answer(&call, &path, interface).unwrap_or_else(|| Err(not_found()))
+                docs::answer(&call, &path, interface, "").unwrap_or_else(|| Err(not_found()))
             }
         }
     }

@@ -378,7 +378,7 @@ impl Service for Server {
                 call.only(Method::GET)?;
                 Ok(ok(&self.usage()))
             }
-            _ if self.has_docs => docs::answer(&call, &path, docs::API_SERVER).unwrap_or_else(|| Err(not_found())),
+            _ if self.has_docs => docs::answer(&call, &path, docs::API_SERVER, "").unwrap_or_else(|| Err(not_found())),
             _ => Err(not_found()),
         }
         .map(IntoResponse::into_response)

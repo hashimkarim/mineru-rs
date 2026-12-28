@@ -79,6 +79,11 @@ impl Args {
         self.options.iter().filter(move |(n, _)| *n == name).map(|(_, value)| value.as_str())
     }
 
+    /// Which of some options was given last.
+    pub fn last(&self, names: &[&str]) -> Option<&'static str> {
+        self.options.iter().rev().map(|(name, _)| *name).find(|name| names.contains(name))
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.value(name).is_some()
     }

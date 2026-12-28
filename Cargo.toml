@@ -32,6 +32,8 @@ ftfy = { path = "crates/ftfy" }
 getrandom = "0.4"
 http-body = "1"
 http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 multer = "3"
 rusqlite = { version = "0.37", features = ["bundled"] }
 httpdate = "1"
@@ -78,6 +80,7 @@ tables = { path = "crates/tables" }
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "sync", "time", "signal"] }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
+unicode-width = "0.2"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 url = "2"
 vlm = { path = "crates/vlm" }

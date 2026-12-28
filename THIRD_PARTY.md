@@ -50,6 +50,10 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Starlette | 1.11.2 | BSD-3-Clause | `crates/server/src/http.rs`: which parts of a file a `Range` header asks for |
 | Swagger UI, as in fastapi-offline 1.7.7 (MIT) | 5.32.6 | Apache-2.0 | `crates/server/assets`, part of the program |
 | ReDoc, as in fastapi-offline 1.7.7 (MIT) | 2 | MIT | `crates/server/assets`, part of the program, without the address of its logo |
+| SQLite, through the crates `rusqlite` 0.37 and `libsqlite3-sys` 0.35 (MIT) | 3.50.2 | public domain | the database of `crates/library`, part of the program |
+| jieba | 0.42.1 | MIT | `crates/library/src/words.rs`: how Chinese text is divided into words; its dictionary and tables in `crates/library/assets/words.zz` |
+| watchfiles | 1.3.0 | MIT | `crates/library/src/watch.rs`: which changes of a folder are left out, and how they are put together; the changes come from the crate `notify` 8 (CC0-1.0) |
+| Rich | 15.0.0 | MIT | `crates/cli/src/library/show.rs`: how tables and boxes are set |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |
 
 The licence texts are in [licenses](licenses), those of the crates from crates.io in

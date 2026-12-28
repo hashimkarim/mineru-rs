@@ -40,3 +40,13 @@ write("file_parse.json", json.dumps(file_parse(settings).openapi(), **compact).e
 for name, key in (("router", None), ("managed_router", "key")):
     settings = RouterSettings(admin_api_key=key)
     write(f"{name}.json", json.dumps(router(settings).openapi(), **compact).encode())
+
+from pydantic import SecretStr  # noqa: E402
+
+import mineru.doclib.app as library  # noqa: E402
+from mineru.config import Config  # noqa: E402
+
+library._setup_logging = lambda *_, **__: None
+config = Config()
+config.doclib.auth.token = SecretStr("a" * 64)
+write("library.json", json.dumps(library.create_app(config).openapi(), **compact).encode())

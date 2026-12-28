@@ -4,6 +4,7 @@
 mod lax;
 mod place;
 mod text;
+mod token;
 mod yaml;
 
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 pub use place::{expand, home, home_file};
+pub use token::{is_token, load_for_library};
 
 pub type Error = String;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -308,6 +310,24 @@ settings! {
 pub struct Delimiter {
     pub left: String,
     pub right: String,
+}
+
+impl Doclib {
+    /// Whether it can be reached by a socket on this computer.
+    pub fn has_socket(&self) -> bool {
+        match self.uds.enabled {
+            Switch::Auto => cfg!(unix),
+            Switch::Is(on) => on,
+        }
+    }
+
+    /// Whether it can be reached over a port.
+    pub fn has_port(&self) -> bool {
+        match self.tcp.enabled {
+            Switch::Auto => cfg!(windows),
+            Switch::Is(on) => on,
+        }
+    }
 }
 
 impl DoclibLog {

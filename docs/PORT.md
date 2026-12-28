@@ -163,6 +163,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `client`, `mineru-kit parse --remote`: conversion on a parse server, with uploads, broken connections and moved results | done; never tried with the official service, as no document may go there | `parity/remote.py`, both programs with Python's server, the port's, and one that plays 39 kinds of faults: 96 of 96 results and lists of requests equal |
 | `server::file_parse`, `mineru-kit file-parse-server`: one request, with the result as the answer | done | `parity/file_parse.py`: status, headers and content of the answers, before Python's parse server and one that plays faults, with both programs killed in the middle and each going on with the folder of the other: 232 of 232 equal |
 | `server::router`, `mineru-kit router`: one address for several parse servers, with servers of its own that are started again if they end, and the interface that adds and removes servers | done; `auto` starts one server and does not count graphics cards yet; `--reload` is left out | `parity/router.py`, in a network of its own: `usual` 256 of 256 answers equal, `own` 29 of 29 (with a server killed at work), `keys` 68 of 68, `faults` 86 of 86 and the outcome for 40 faults as in Python or as under "Deliberate differences" |
+| `library`, `server::library`: the document library with its database, queue, folders that are followed, search, and server on a socket or port | done; results of MinerU 3 and of the first 4.x are read again instead of converted | `parity/library.py`, in a network of its own, with a home for each program: `api` 1,802 of 1,802 answers equal (files of every kind, results by page and block, pictures, search, rules, settings, followed folders, cleaning up), `swap` 67 of 67 with each program in the home that the other left, `managed` 47 of 47 with the parse server that the library starts (`basic`) |
+| `mineru`: the commands for the library, in English and Chinese | done; its colours and the breaking of lines on a terminal only looked at | `parity/library.py … cli`: output, errors and exit codes of 203 calls equal |
 | `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit` | made by `tools/package.sh` |
 | Everything else | not started | |
 
@@ -256,7 +258,19 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - A picture that is changed to PNG for a book is named after the hash of its
   file, so its name differs too. `parity/to_epub.py` names both after the
   pixels.
-- Usage data is never sent. ONNX Runtime 1.32 queues events with the CPU
+- Usage data is never sent, so the library does not count any either:
+  `mineru telemetry status` says that it is off, and the notice about it is
+  never shown. Neither program looks for a newer version on PyPI, as the port is
+  not there.
+- `mineru` is a link to `mineru-kit`. `mineru server start` runs `mineru-kit
+  library-server` where Python runs `python -m mineru.doclib.app`. No version of
+  Python is named. How the text of `--help` is set differs.
+- The library reads a file again if its stored result was written by MinerU 3 or
+  has schema 1.0, where Python converts the old form.
+- `mineru parse` names the batches that it waits for in the way the server
+  reads. Python's names them where its server does not look, and so gets the
+  latest 50 batches instead.
+- Usage data is also never sent by ONNX Runtime. ONNX Runtime 1.32 queues events with the CPU
   model, the program's path and an installation ID while it loads, even with its
   telemetry off; every program, worker and test sets `ORT_DISABLE_TELEMETRY=1`
   before the library is loaded, and `env.sh` sets it for the reference.

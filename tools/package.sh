@@ -12,6 +12,7 @@ out=$(realpath -m "$1")
 nice cargo build --release -p mineru-cli
 mkdir -p "$out"
 cp "$CARGO_TARGET_DIR/release/mineru-kit" "$out"
+ln -s mineru-kit "$out/mineru"
 for name in api models-download openai-server router; do ln -s mineru-kit "$out/mineru-$name"; done
 cp -L "$PDFIUM_LIB" "$out"
 cp -L "$ORT_DYLIB_PATH" "$out/libonnxruntime.so"
@@ -34,6 +35,12 @@ for tier in flash basic; do
 done
 env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" parse "$small" --tier standard -o "$home/standard.md" 2> "$home/log" || { cat "$home/log"; exit 1; }
 [[ -s $home/standard.md ]] || { echo "no Markdown with standard"; exit 1; }
+# the library, with its server
+library() { env -i HOME="$home" PATH=/usr/bin "$out/mineru" "$@" > "$home/log" 2>&1 || { cat "$home/log"; exit 1; }; }
+library server start
+library parse "$small" --tier flash --pages 1
+[[ -s $home/log ]] || { echo "no text from the library"; exit 1; }
+library server stop
 kept=$(find "$home" -mindepth 1 ! -name '*.md' ! -name log ! -path "$home/.mineru*")
 [[ -z $kept ]] || { echo "left behind: $kept"; exit 1; }
 echo "PASS: $(du -sh "$out" | cut -f1) in $out"

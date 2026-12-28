@@ -350,7 +350,7 @@ impl Service for Server {
                 call.only(Method::GET)?;
                 self.show(&call, id, path.len() == 4).await
             }
-            _ => return docs::answer(&call, &path, docs::FILE_PARSE).unwrap_or_else(|| Err(not_found())),
+            _ => return docs::answer(&call, &path, docs::FILE_PARSE, "").unwrap_or_else(|| Err(not_found())),
         };
         result.or_else(|(refusal, entry)| {
             let state = entry.and_then(|entry| describe(&call, entry.record()).state);

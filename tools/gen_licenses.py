@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 OUT = ROOT / "licenses"
 PACKAGES = """beautifulsoup4 docvortex fonttools mammoth metafile_render mineru mineru_magika numpy openpyxl pillow
-pyclipper pypdfium2 python_docx starlette fastapi_offline""".split()
+pyclipper pypdfium2 python_docx rich starlette fastapi_offline watchfiles jieba""".split()
 FILE = re.compile(r"(licen[cs]e|copying|notice|copyright|unlicense|patents)", re.I)
 
 

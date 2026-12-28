@@ -4,6 +4,7 @@
 pub mod batches;
 pub mod cleanup;
 pub mod compact;
+pub mod endpoint;
 pub mod fault;
 pub mod files;
 pub mod index;
@@ -24,6 +25,7 @@ pub mod servers;
 pub mod settings;
 pub mod snapshot;
 pub mod store;
+pub mod usage;
 pub mod watch;
 pub mod watches;
 pub mod words;

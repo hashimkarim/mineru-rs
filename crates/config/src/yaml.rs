@@ -39,6 +39,41 @@ pub fn read(content: &str, fill: Fill) -> Result<Value> {
     }
 }
 
+/// Writes a tree so that `read` gives it again.
+pub fn write(tree: &Value) -> String {
+    let mut out = String::new();
+    match tree {
+        Value::Object(fields) if !fields.is_empty() => write_fields(fields, 0, &mut out),
+        // Without fields and items, JSON is YAML too.
+        tree => out = format!("{tree}\n"),
+    }
+    out
+}
+
+fn write_fields(fields: &Map<String, Value>, depth: usize, out: &mut String) {
+    for (name, value) in fields {
+        *out += &"  ".repeat(depth);
+        *out += &word(name);
+        match value {
+            Value::Object(inner) if !inner.is_empty() => {
+                *out += ":\n";
+                write_fields(inner, depth + 1, out);
+            }
+            Value::String(text) => *out += &format!(": {}\n", word(text)),
+            other => *out += &format!(": {other}\n"),
+        }
+    }
+}
+
+/// A text, in quotes unless it is a plain word that stays a text.
+fn word(text: &str) -> String {
+    let is_plain = text.starts_with(|c: char| c.is_ascii_alphabetic() || "/~".contains(c))
+        && text.len() > 1
+        && text.chars().all(|c| c.is_ascii_alphanumeric() || "/._-~".contains(c))
+        && plain(text).is_none();
+    if is_plain { text.into() } else { Value::from(text).to_string() }
+}
+
 impl Reader<'_> {
     fn next(&mut self) -> Result<Event> {
         self.parser.next_token().map(|(event, _)| event).map_err(|e| e.to_string())
@@ -135,6 +170,19 @@ fn plain(text: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn what_is_written_can_be_read() {
+        let tree = serde_json::json!({
+            "log": {"level": "info", "yes": "no", "path": "~/a b/${HOME}"},
+            "list": [1, "x: y", {"a": null}], "~": "", "n": {"date": "2024-01-02", "e": "1e3", "t": "true", "x": 0.5},
+            "empty": {}, "text": "a\nb\t\u{85}ü # c",
+        });
+        assert_eq!(read(&write(&tree), &Ok), Ok(tree));
+        assert_eq!(read(&write(&Value::Null), &Ok), Ok(Value::Null));
+    }
 
     #[test]
     fn words_of_yaml_1_1() {

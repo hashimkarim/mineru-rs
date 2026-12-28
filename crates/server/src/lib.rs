@@ -6,6 +6,7 @@ mod download;
 pub mod file_parse;
 mod files;
 mod http;
+pub mod library;
 mod local;
 mod outcome;
 mod problem;
@@ -30,7 +31,7 @@ use crate::local::Local;
 pub use crate::local::Settings;
 use crate::tasks::Tasks;
 
-pub const VERSION: &str = "4.5.6";
+pub use blocks::document::VERSION;
 /// How often expired files are deleted, in seconds.
 const SCAN_SECONDS: u64 = 300;
 /// How long conversions may take to stop at the end.

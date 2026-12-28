@@ -49,14 +49,14 @@ pub struct Call {
 }
 
 impl Call {
-    fn new(request: &Request, own: SocketAddr) -> Self {
+    fn new(request: &Request, own: &str) -> Self {
         let (uri, headers) = (request.uri(), request.headers());
         let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
         let is_near = peer.is_some_and(|peer| peer.ip().is_loopback());
         // A server in front of this one says what was asked of it.
         let said = text(headers, "x-forwarded-proto").filter(|_| is_near);
         let scheme = if said.is_some_and(|said| said.trim() == "https") { "https" } else { "http" };
-        let host = text(headers, header::HOST).map_or_else(|| own.to_string(), String::from);
+        let host = text(headers, header::HOST).map_or_else(|| own.into(), String::from);
         let path = uri.path().strip_prefix('/').unwrap_or(uri.path());
         Self {
             method: request.method().clone(),
@@ -153,26 +153,42 @@ async fn pack(accepts: bool, answer: Response) -> Response {
     Response::from_parts(head, Body::from(packed))
 }
 
+/// Gives each request to the service. `own` is where the server is.
+fn app<S: Service>(service: Arc<S>, own: String) -> axum::Router {
+    let handle = move |request: Request| {
+        let (service, own) = (service.clone(), own.clone());
+        async move {
+            let accepts = text(request.headers(), header::ACCEPT_ENCODING).unwrap_or_default().contains("gzip");
+            let call = Call::new(&request, &own);
+            let line = format!("{} {}", request.method(), request.uri());
+            let answer = service.answer(call, request.into_body()).await;
+            let answer = answer.unwrap_or_else(IntoResponse::into_response);
+            pyext::log::REQUESTS.info(&format!("\"{line}\" {}", answer.status().as_u16()));
+            pack(accepts, answer).await
+        }
+    };
+    axum::Router::new().fallback(handle)
+}
+
 /// Answers requests until `end` is there.
 pub async fn serve<S: Service>(
     listener: tokio::net::TcpListener,
     service: Arc<S>,
     end: impl Future<Output = ()> + Send + 'static,
 ) -> io::Result<()> {
-    let own = listener.local_addr()?;
-    let handle = move |request: Request| {
-        let service = service.clone();
-        async move {
-            let accepts = text(request.headers(), header::ACCEPT_ENCODING).unwrap_or_default().contains("gzip");
-            let call = Call::new(&request, own);
-            let line = format!("{} {}", request.method(), request.uri().path());
-            let answer = service.answer(call, request.into_body()).await;
-            let answer = answer.unwrap_or_else(IntoResponse::into_response);
-            pyext::log::Logger("mineru.server").info(&format!("{line} {}", answer.status().as_u16()));
-            pack(accepts, answer).await
-        }
-    };
-    let app = axum::Router::new().fallback(handle).into_make_service_with_connect_info::<SocketAddr>();
+    let app = app(service, listener.local_addr()?.to_string());
+    let app = app.into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app).with_graceful_shutdown(end).await
+}
+
+/// The same for programs on this computer.
+#[cfg(unix)]
+pub async fn serve_near<S: Service>(
+    listener: tokio::net::UnixListener,
+    service: Arc<S>,
+    end: impl Future<Output = ()> + Send + 'static,
+) -> io::Result<()> {
+    let app = app(service, "mineru".into()).into_make_service();
     axum::serve(listener, app).with_graceful_shutdown(end).await
 }
 

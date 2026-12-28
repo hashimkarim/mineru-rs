@@ -174,7 +174,6 @@ fn without_separators(query: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
 
     #[test]
     fn parts_of_a_list() {

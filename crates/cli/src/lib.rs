@@ -3,16 +3,18 @@
 mod api_server;
 mod args;
 mod file_parse_server;
+mod library;
 mod models;
 mod parse;
 mod router;
+mod say;
 mod vlm_server;
 
 use std::process::ExitCode;
 
 use mineru::error::{Code, Error};
 
-const VERSION: &str = "4.5.6";
+use blocks::document::VERSION;
 
 const KIT_HELP: &str = "\
 Usage: mineru-kit [OPTIONS] COMMAND [ARGS]...
@@ -62,15 +64,24 @@ fn command_of(program: &str) -> &'static [&'static str] {
     }
 }
 
-/// `mineru-kit`
+/// Whether the program is `mineru`, which is a link too.
+fn is_library(program: &str) -> bool {
+    std::path::Path::new(program).file_stem().is_some_and(|name| name == "mineru")
+}
+
+/// `mineru-kit`, and `mineru`
 pub fn kit() -> ExitCode {
     // Before anything else, while there is one thread.
     vision::prepare();
     keep_memory();
     let args: Vec<String> = std::env::args().collect();
     let mut args = args.iter().map(String::as_str);
-    let mut words = command_of(args.next().unwrap_or_default()).to_vec();
+    let program = args.next().unwrap_or_default();
+    let mut words = command_of(program).to_vec();
     words.extend(args);
+    if is_library(program) && words.first() != Some(&"library-server") {
+        return library::run(&words);
+    }
     let result = match words[..] {
         [] | ["--help", ..] => {
             print!("{KIT_HELP}");
@@ -85,6 +96,7 @@ pub fn kit() -> ExitCode {
         ["file-parse-server", ref rest @ ..] => file_parse_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
         ["router", ref rest @ ..] => router::run(rest),
+        ["library-server"] => library::serve(),
         ["models", ref rest @ ..] => models::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),
     };

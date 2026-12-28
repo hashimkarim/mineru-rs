@@ -45,6 +45,24 @@ impl Time {
         let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
         Self::from_unix(since.map_or(0, |since| since.as_secs() as i64))
     }
+
+    /// Reads a time as ISO 8601 writes it, `2026-01-31T10:20:30+08:00`. One
+    /// without a zone is taken as it is.
+    pub fn read(text: &str) -> Option<Self> {
+        let found = crate::re!(
+            r"^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?)?(?:Z|([+-])(\d\d):?(\d\d))?$"
+        )
+        .captures(text)?;
+        let number = |at: usize| found.get(at).map_or(Some(0), |part| part.as_str().parse::<i64>().ok());
+        let days = days_from_civil(number(1)?, number(2)?, number(3)?);
+        let (hour, minute, second) = (number(4)?, number(5)?, number(6)?);
+        if civil_from_days(days) != (number(1)?, number(2)?, number(3)?) || hour > 23 || minute > 59 || second > 59 {
+            return None;
+        }
+        let zone = (number(8)? * 60 + number(9)?) * 60;
+        let zone = if found.get(7).is_some_and(|sign| sign.as_str() == "-") { -zone } else { zone };
+        Some(Self::from_unix(days * 86_400 + hour * 3600 + minute * 60 + second - zone))
+    }
 }
 
 /// `2020-01-02T03:04:05Z`
@@ -64,5 +82,14 @@ mod tests {
         assert_eq!(Time::from_unix(0).to_string(), "1970-01-01T00:00:00Z");
         assert_eq!(Time::from_unix(1_582_934_400).to_string(), "2020-02-29T00:00:00Z");
         assert_eq!(Time::from_unix(-1).to_string(), "1969-12-31T23:59:59Z");
+        for (text, wanted) in [
+            ("2026-01-01T01:20:30.5+08:00", "2025-12-31T17:20:30Z"),
+            ("2026-02-28 23:59-00:01", "2026-03-01T00:00:00Z"),
+            ("2026-01-01", "2026-01-01T00:00:00Z"),
+            ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+        ] {
+            assert_eq!(Time::read(text).unwrap().to_string(), wanted);
+        }
+        assert!(["", "2026-02-30", "soon", "2026-01-01T25:00"].iter().all(|text| Time::read(text).is_none()));
     }
 }

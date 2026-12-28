@@ -8,6 +8,9 @@ use serde::{Serialize, Serializer};
 
 use crate::post::Page;
 
+/// The MinerU that this is a port of.
+pub const VERSION: &str = "4.5.6";
+
 /// What a file says about itself. Counts are those of the whole file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Properties {
@@ -285,7 +288,7 @@ impl Document {
             "metadata",
             &Metadata {
                 file_suffix: self.suffix,
-                producer: Producer { name: "mineru", version: "4.5.6" },
+                producer: Producer { name: "mineru", version: VERSION },
                 document: &self.properties,
             },
         )?;

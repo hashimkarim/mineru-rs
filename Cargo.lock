@@ -380,6 +380,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 name = "config"
 version = "4.5.6"
 dependencies = [
+ "getrandom 0.4.4",
  "pyext",
  "serde",
  "serde_json",
@@ -892,6 +893,7 @@ dependencies = [
  "pin-project-lite",
  "smallvec",
  "tokio",
+ "want",
 ]
 
 [[package]]
@@ -1396,11 +1398,19 @@ dependencies = [
  "config",
  "cores",
  "fetch",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "libc",
+ "library",
  "mineru",
  "pyext",
  "render",
+ "serde",
+ "serde_json",
  "server",
+ "tokio",
+ "unicode-width",
  "url",
  "vision",
  "vlm",
@@ -2258,10 +2268,13 @@ dependencies = [
  "axum",
  "blocks",
  "client",
+ "config",
  "flate2",
  "getrandom 0.4.4",
  "http-body",
  "http-body-util",
+ "libc",
+ "library",
  "markup",
  "mineru",
  "multer",
@@ -2668,6 +2681,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
+name = "try-lock"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2726,6 +2745,12 @@ name = "unicode-script"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+
+[[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "untrusted"
@@ -2866,6 +2891,15 @@ checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
 dependencies = [
  "same-file",
  "winapi-util",
+]
+
+[[package]]
+name = "want"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec4cdd0dd910afe868b7ef477227d8d538b46b3075031afee8a9f2acb0a2ed0b"
+dependencies = [
+ "try-lock",
 ]
 
 [[package]]
