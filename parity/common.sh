@@ -56,7 +56,9 @@ corpus() { # name: its files, one per line
     # What Python wrote for the files of another corpus with the tier `flash` or `basic`.
     from-basic-*) find "$STAGES/ref/basic/${1#from-basic-}" -name '*.jsonl' ;;
     from-*) find "$STAGES/ref/flash/${1#from-}" -name '*.jsonl' ;;
-    documents) find "$D/made/$1" -name '*.jsonl' ;; # see parity/make_documents.py
+    scripts) find "$D/files-src/$1" -name "*.pdf" ;; # articles of Wikipedia in 14 scripts
+    damaged) find "$D/made/$1" -type f ;; # see parity/make_damaged.py
+    documents | documents-new) find "$D/made/$1" -name '*.jsonl' ;; # see parity/make_documents.py
     web | weasy) find "$B/$1" -name '*.html' ;;
     broken-zips) find "$B/$1" -type f ;;
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;

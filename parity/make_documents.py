@@ -1,4 +1,4 @@
-"""make_documents.py FOLDER: random documents as MinerU's JSON, 100 per file,
+"""make_documents.py FOLDER DRAWINGS [SEED]: random documents as MinerU's JSON, 100 per file,
 that use every type of block and piece of text. Those that Python refuses are
 left out."""
 import base64, glob, io, json, os, random, sys
@@ -9,7 +9,7 @@ from PIL import Image
 
 out, drawings = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
-random.seed(29)
+random.seed(int(sys.argv[3]) if len(sys.argv) > 3 else 29)
 pick, chance = random.choice, lambda share: random.random() < share
 
 WORDS = ("a I the of and Figure word long-word co-operation 12 3.5 2024 $5 100% # * _x_ ** ` ~~ ~ ^ | \\ / < > & &amp; &lt;b&gt; <b> </b> <br> <!--x--> \" ' “q” ‘q’ — – … · • "
