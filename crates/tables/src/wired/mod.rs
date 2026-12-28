@@ -94,7 +94,7 @@ where
 
 impl Model {
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self { session: Session::open(path)? })
+        Ok(Self { session: Session::open(path)?.on_any_card() })
     }
 
     /// Where the model sees lines: 1 for horizontal, 2 for vertical ones.

@@ -77,7 +77,7 @@ impl Model {
     /// Reads the models from their folder.
     pub fn open(folder: &Path) -> Result<Self> {
         Ok(Self {
-            splitter: Session::open(&folder.join("eyes_splitter.onnx"))?,
+            splitter: Session::open(&folder.join("eyes_splitter.onnx"))?.on_any_card(),
             head: Session::open(&folder.join("head.onnx"))?,
         })
     }

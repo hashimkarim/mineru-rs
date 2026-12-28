@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
+use crate::device;
 use fetch::{LARGE, LARGE_FILES, SMALL, Store};
+use vision::card::Card;
 use vision::{Result, detect, formula, layout, text};
 
 use crate::language::Guesser;
@@ -22,6 +24,8 @@ pub struct Models {
     reader: OnceLock<vlm::Reader>,
     /// Where the large model is, if not here.
     server: Option<vlm::Remote>,
+    /// Whether they may run on a graphics card.
+    uses_card: bool,
     pub languages: Guesser,
 }
 
@@ -38,6 +42,7 @@ impl Models {
             tables: OnceLock::new(),
             reader: OnceLock::new(),
             server: None,
+            uses_card: false,
             languages: Guesser::default(),
         }
     }
@@ -45,6 +50,16 @@ impl Models {
     /// The same with a server that runs the large model.
     pub fn with_server(self, server: Option<vlm::Remote>) -> Self {
         Self { server, ..self }
+    }
+
+    /// The same, on a graphics card if there is a good one.
+    pub fn with_card(self) -> Self {
+        Self { uses_card: true, ..self }
+    }
+
+    /// The graphics card that the models run on.
+    fn card(&self) -> Option<&'static Card> {
+        if self.uses_card { device::selection(&self.store).card.as_ref() } else { None }
     }
 
     /// Whether some model has been used.
@@ -56,6 +71,7 @@ impl Models {
         if let Some(model) = place.get() {
             return Ok(model);
         }
+        self.card();
         // two threads may both get here, but opening does not load anything
         let model = open(&self.store.need(&SMALL, path)?)?;
         Ok(place.get_or_init(|| model))
@@ -67,7 +83,9 @@ impl Models {
 
     /// Finds lines on pages.
     pub fn lines(&self) -> Result<&detect::Model> {
-        self.get(&self.lines, "OCR/paddleocr/ch_PP-OCRv6_tiny_det_infer.onnx", detect::Model::open)
+        // a graphics card has time for the larger one
+        let size = if self.card().is_some() { "small" } else { "tiny" };
+        self.get(&self.lines, &format!("OCR/paddleocr/ch_PP-OCRv6_{size}_det_infer.onnx"), detect::Model::open)
     }
 
     /// Finds lines in tables.
@@ -107,16 +125,12 @@ impl Models {
         let engine: Box<dyn vlm::Engine> = match &self.server {
             Some(server) => Box::new(vlm::Client::connect(server)?),
             None => {
-                // a graphics card is only used if somebody asks for it
-                let uses_gpu = match std::env::var("MINERU_LLAMA_CPP_BACKEND").as_deref() {
-                    Err(_) | Ok("auto" | "cpu") => false,
-                    Ok("vulkan" | "metal") => true,
-                    Ok(_) => return Err("MINERU_LLAMA_CPP_BACKEND must be auto, cpu, vulkan or metal".into()),
-                };
+                let place = vlm::Place::named(std::env::var("MINERU_LLAMA_CPP_BACKEND").ok().as_deref())?;
+                let place = place.unwrap_or_else(|| self.card().map_or(vlm::Place::Processor, device::of_large_model));
                 let program = vlm::program()?;
                 let folder = self.store.need(&LARGE, "")?;
                 let [model, eyes] = LARGE_FILES.map(|name| folder.join(name));
-                Box::new(vlm::Local::new(vlm::Setup { program, model, eyes, uses_gpu }))
+                Box::new(vlm::Local::new(vlm::Setup { program, model, eyes, place }))
             }
         };
         Ok(self.reader.get_or_init(|| vlm::Reader::new(engine)))

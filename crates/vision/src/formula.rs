@@ -1,18 +1,18 @@
-//! Reads formulas with PP-FormulaNet plus-M: the port of `model/mfr`, as it
-//! runs on processors.
+//! Reads formulas with PP-FormulaNet plus-M: the port of `model/mfr`.
 
+mod card;
 pub mod decoder;
 pub mod latex;
 
 use std::collections::HashMap;
-use std::path::Path;
-use std::sync::LazyLock;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, OnceLock};
 
 use imgops::{Filter, Image, Rgb, Sample, resize, rgb_to_gray, rgb_to_l, thumbnail};
 use serde::Deserialize;
 
 use crate::session::{Session, spread, unpack};
-use crate::{Input, Result, Tensor};
+use crate::{Input, LOG, Result, Tensor};
 
 /// The model sees squares of this size.
 const SIDE: usize = 384;
@@ -221,10 +221,17 @@ fn bytes_of(token: &str) -> Vec<u8> {
     token.chars().map(byte).collect::<Option<_>>().unwrap_or_else(|| token.into())
 }
 
+fn pixels(crop: &Rgb) -> Result<Vec<f32>> {
+    Ok(prepare(crop).ok_or("a formula has no size")?)
+}
+
 pub struct Model {
     encoder: Session,
     decoder: Session,
     vocabulary: Vocabulary,
+    archive: PathBuf,
+    /// What is used instead with a graphics card.
+    on_card: OnceLock<Option<card::Model>>,
 }
 
 impl Model {
@@ -235,7 +242,17 @@ impl Model {
             encoder: Session::packed(&archive, "encoder.onnx")?,
             decoder: Session::packed(&archive, "decoder.draft.onnx")?,
             vocabulary: Vocabulary::read(&archive)?,
+            archive,
+            on_card: OnceLock::new(),
         })
+    }
+
+    fn on_card(&self) -> Option<&card::Model> {
+        let open = || {
+            let opened = card::Model::open(&self.archive, crate::card::used()?);
+            opened.inspect_err(|why| LOG.warning(&format!("formulas are read on the processor: {why}"))).ok()
+        };
+        self.on_card.get_or_init(open).as_ref()
     }
 
     /// The LaTeX of each formula; empty if there is none.
@@ -245,6 +262,15 @@ impl Model {
         order.retain(|i| !crops[*i].data.is_empty());
         let mut out = vec![String::new(); crops.len()];
         for group in order.chunks(GROUP) {
+            if let Some(model) = self.on_card() {
+                let pictures = spread(group.len(), |i| pixels(&crops[group[i]]))?;
+                let batches: Vec<&[Vec<f32>]> = pictures.chunks(BATCH).collect();
+                let read = spread(batches.len(), |i| model.read(batches[i]))?;
+                for (i, ids) in group.iter().zip(read.iter().flatten()) {
+                    out[*i] = self.text(ids);
+                }
+                continue;
+            }
             let seen = spread(group.len(), |i| self.look(&crops[group[i]]))?;
             let seen: Vec<&[Vec<Tensor<f32>>]> = seen.chunks(BATCH).collect();
             let read = spread(seen.len(), |i| self.write(seen[i]))?;
@@ -258,8 +284,7 @@ impl Model {
     /// What the first model makes of a picture. The reference gives it whole
     /// batches; the results are the same, and single ones spread better.
     fn look(&self, crop: &Rgb) -> Result<Vec<Tensor<f32>>> {
-        let pixels = prepare(crop).ok_or("a formula has no size")?;
-        let image = Tensor::new(&[1, 1, SIDE, SIDE], pixels);
+        let image = Tensor::new(&[1, 1, SIDE, SIDE], pixels(crop)?);
         let mut seen = self.encoder.run(&[("encoder/image", Input::F32(&image))])?;
         Ok((0..decoder::TENSORS).map(|i| seen.f32(i)).collect())
     }
@@ -271,7 +296,11 @@ impl Model {
             shape[0] = seen.len();
             Tensor::new(&shape, seen.iter().flat_map(|one| &one[at].data).copied().collect())
         };
-        let ids = decoder::decode(&self.decoder, (0..decoder::TENSORS).map(stack).collect(), seen.len())?;
-        Ok(ids.iter().map(|ids| latex::repair(&self.vocabulary.write(ids))).collect())
+        let ids = decoder::decode(&self.decoder, (0..decoder::TENSORS).map(stack).collect(), seen.len(), 2)?;
+        Ok(ids.iter().map(|ids| self.text(ids)).collect())
+    }
+
+    fn text(&self, ids: &[i64]) -> String {
+        latex::repair(&self.vocabulary.write(ids))
     }
 }

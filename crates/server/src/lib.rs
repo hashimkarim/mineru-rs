@@ -59,9 +59,11 @@ fn has_docs() -> bool {
     said.is_none_or(|said| ["1", "true", "yes", "on"].contains(&said.trim().to_lowercase().as_str()))
 }
 
-/// The tiers that a computer with so many cores is good for.
-pub fn usual_tiers(cores: usize) -> &'static [Tier] {
+/// The tiers that a computer with so many processors is good for, and maybe
+/// a graphics card.
+pub fn usual_tiers(cores: usize, has_card: bool) -> &'static [Tier] {
     match cores {
+        _ if has_card => &Tier::ALL,
         12.. => &Tier::ALL[..3],
         4.. => &Tier::ALL[..2],
         _ => &Tier::ALL[..1],

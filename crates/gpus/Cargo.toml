@@ -1,0 +1,10 @@
+[package]
+name = "gpus"
+description = "Which graphics cards this computer has, and which entries of several lists are the same card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading.workspace = true

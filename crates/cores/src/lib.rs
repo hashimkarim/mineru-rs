@@ -29,6 +29,30 @@ pub fn physical() -> Option<usize> {
     }
 }
 
+/// The length of a list such as `0-3,8`.
+pub fn listed(list: &str) -> Option<usize> {
+    let number = |text: &str| text.trim().parse::<usize>().ok();
+    let count = |part: &str| match part.split_once('-') {
+        Some((first, last)) => Some(number(last)?.checked_sub(number(first)?)? + 1),
+        None => number(part).map(|_| 1),
+    };
+    list.split(',').map(count).sum()
+}
+
+/// The processors that this process may use, as the system counts them.
+/// Unlike with `available_parallelism`, a part of one counts as one.
+pub fn usable() -> usize {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let allowed = status.lines().find_map(|line| listed(line.strip_prefix("Cpus_allowed_list:")?));
+    let count = allowed.unwrap_or_else(|| available_parallelism().map_or(1, usize::from));
+    let limit = std::fs::read_to_string("/sys/fs/cgroup/cpu.max").unwrap_or_default();
+    let numbers: Vec<f64> = limit.split_whitespace().map_while(|n| n.parse().ok()).collect();
+    match numbers[..] {
+        [quota, period] if quota > 0.0 && period > 0.0 => count.min((quota / period).ceil() as usize),
+        _ => count,
+    }
+}
+
 /// The share of this process where several work at a time; 0 for all cores.
 static SHARE: AtomicUsize = AtomicUsize::new(0);
 

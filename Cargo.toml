@@ -28,6 +28,7 @@ fancy-regex = "0.16"
 # Damaged data must fail where it does in zlib.
 flate2 = { version = "1", features = ["zlib-rs"] }
 glyphs = { path = "crates/glyphs" }
+gpus = { path = "crates/gpus" }
 ftfy = { path = "crates/ftfy" }
 getrandom = "0.4"
 http-body = "1"
@@ -36,9 +37,11 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 multer = "3"
 rusqlite = { version = "0.37", features = ["bundled"] }
+half = "2"
 httpdate = "1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
+libloading = "0.9"
 libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
@@ -59,7 +62,7 @@ library = { path = "crates/library" }
 native = { path = "crates/native" }
 pictures = { path = "crates/pictures" }
 notify = "8"
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24", "half"] }
 png = "0.18"
 pyext = { path = "crates/pyext" }
 resvg = { version = "=0.48.1", default-features = false, features = ["raster-images"] }
@@ -99,3 +102,5 @@ debug = 1
 
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
+incremental = false

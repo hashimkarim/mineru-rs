@@ -143,10 +143,10 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
 | `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off | with the row below |
 | `mineru::{high,review}`: the tiers `standard` and `advanced` | done on the files at the right; long documents and olmocr not compared yet | `parity/stage.sh high …` and `xhigh …`, with the answers that the large model gave to Python (`parity/answers.py`): middle JSON and Markdown equal on sub10 (20 of 20 lines), docs-small (4 of 4) and hostile (10 of 10) for both tiers |
-| `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done; on graphics cards only if `MINERU_LLAMA_CPP_BACKEND=vulkan` says so | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
+| `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done, also on graphics cards when the other models are on one | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
-| `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
+| `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 756 of 756 combinations of options and variables, 29 of them on the graphics card because the other models are |
 | `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): 996 of 996 lines equal |
 | `office::slides`: PowerPoint files (PPTX) with titles, lists, tables, charts, pictures, formulas and notes, and the repair of damaged ones | done | `parity/stage.sh flash pptx` (336 files): 658 of 658 lines equal; `flash made-pptx` (800 made by `make_pptx.py`: nested groups, places in layouts and masters, lists, links, tables, lost parts, the strict form): 1,528 of 1,528 |
 | `office::xlsx`, `office::grid`: Excel files (XLSX) with their tables, links, rich text, charts, pictures, formulas and pictures in cells; the search for tables in a sheet is DocVortex's own core | done but for `picture.xlsx`, see below | `parity/stage.sh flash sheets` (500 files): 1,000 of 1,000 lines equal; `flash xlsx` (441 files): 841 of 843, the other two are of that file; `flash made-xlsx` (800 made by `make_xlsx.py`): 1,575 of 1,575; `flash broken-zips`: 33 of 33 |
@@ -166,6 +166,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `library`, `server::library`: the document library with its database, queue, folders that are followed, search, and server on a socket or port | done; results of MinerU 3 and of the first 4.x are read again instead of converted | `parity/library.py`, in a network of its own, with a home for each program: `api` 1,802 of 1,802 answers equal (files of every kind, results by page and block, pictures, search, rules, settings, followed folders, cleaning up), `swap` 67 of 67 with each program in the home that the other left, `managed` 47 of 47 with the parse server that the library starts (`basic`) |
 | `mineru`: the commands for the library, in English and Chinese | done; its colours and the breaking of lines on a terminal only looked at | `parity/library.py … cli`: output, errors and exit codes of 203 calls equal |
 | `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit` | made by `tools/package.sh` |
+| `gpus`, `vision::card`, `mineru::device`: the models on graphics cards (WebGPU part of ONNX Runtime, Linux), whether to use one, and the times that decide for cards without memory of their own (`model/runtime/{webgpu,vulkan,gpu_hardware,onnx_device,rec_calibration}.py`) | done for Linux, tried on one card (RTX 2080) | `parity/card.py`, middle JSON of both programs on that card: `basic` sub10 10 of 10 files equal, docs-small 2 of 2; `standard` sub10 8 of 10, and the other two are equal when converted alone (one word and one comma change with the questions that share a batch). Time on sub10: `basic` 17.8 s in Python, 13.4 s in the port; `standard` 57.8 s and 32.8 s (single runs). Files with other cards were not tried |
+| `mineru-kit hardware detect` and `info` | done | `parity/hardware.py`: 84 of 84 answers, texts and settings files equal: as the machine is, with settings and variables, without a driver, and with a Vulkan library (`fake_vulkan.c`) that calls the card integrated, virtual, small or without memory |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -195,8 +197,18 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - A web archive (MHTML) that only holds a page gets names of links that depend
   on the address of the file. In a file that was sent to Python's server that is
   a new temporary folder each time; the port takes no address.
-- The port never writes to `config.yaml`. Python stores there which site it
-  loaded models from and whether it uses a graphics card.
+- Of what Python notes in `config.yaml`, the port leaves out which site it
+  loaded models from.
+- Models run on graphics cards with Linux only. Python uses DirectML with
+  Windows, and Metal for llama.cpp with macOS; the port reports
+  `unsupported_platform` there and uses the processor, as neither system was
+  there to test on. The variants of MinerU for CUDA and PyTorch are left out.
+- If the model for formulas cannot be loaded on the graphics card, the port says
+  so and reads them on the processor. Python stops with an error.
+- `mineru-kit hardware info` says nothing about Python, PyTorch, or a process
+  of its own for each question, as the port has none of them. It asks
+  `llama-server` for its cards; Python fails to load the llama.cpp that it
+  comes with (`Cannot find the packaged ggml device registry library`).
 - HTML is cleaned with `ammonia` 4.2.7. Python's `nh3` 0.3.8 holds 4.2.5, which
   was withdrawn for faults in elements that MinerU does not let through.
 - The engines vLLM, LMDeploy and MLX, which are Python programs, and the small

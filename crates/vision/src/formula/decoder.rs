@@ -9,11 +9,9 @@ use crate::session::{Bound, Session};
 use crate::{Result, Tensor};
 
 /// The longest formula.
-const LIMIT: usize = 2560;
+pub const LIMIT: usize = 2560;
 /// The memory grows by this many tokens at a time.
 const STEP: usize = 128;
-/// How many tokens are proposed.
-const AHEAD: usize = 2;
 /// Keys and values of six layers.
 pub const TENSORS: usize = 12;
 /// How far back repetitions are looked for.
@@ -30,18 +28,28 @@ mod token {
     pub const BEGIN: i64 = 2601;
 }
 
+/// `3_1` for the second tensor of the fourth layer.
+pub fn key(i: usize) -> String {
+    format!("{}_{}", i / 2, i % 2)
+}
+
 /// A formula that is being written.
-struct Row {
+pub struct Row {
     /// Starts with the mark for the start.
-    ids: Vec<i64>,
+    pub ids: Vec<i64>,
     /// What the model proposed after the last token.
-    ahead: [i64; AHEAD],
-    is_done: bool,
+    pub ahead: Vec<i64>,
+    pub is_done: bool,
 }
 
 impl Row {
+    pub fn new(ahead: usize) -> Self {
+        Self { ids: vec![0], ahead: vec![1; ahead], is_done: false }
+    }
+
     /// Takes proposals as long as they were right, and the first correction.
-    fn accept(&mut self, right: &[i64], ahead: &[i64]) {
+    /// Tells how many tokens that were.
+    pub fn accept(&mut self, right: &[i64]) -> usize {
         let mut take = 1;
         if self.ids.len() > 1 {
             take += right.iter().zip(&self.ahead).take_while(|(r, a)| **r != END && r == a).count();
@@ -54,10 +62,10 @@ impl Row {
             }
             if self.ids[at] == END {
                 self.is_done = true;
-                return;
+                break;
             }
         }
-        self.ahead.copy_from_slice(ahead);
+        take
     }
 }
 
@@ -162,9 +170,8 @@ fn is_replayed(ids: &[i64]) -> bool {
 }
 
 /// The tokens of each formula, up to and with the end. `seen` is what the
-/// encoder made of the images.
-pub fn decode(model: &Session, seen: Vec<Tensor<f32>>, count: usize) -> Result<Vec<Vec<i64>>> {
-    let key = |i: usize| format!("{}_{}", i / 2, i % 2);
+/// encoder made of the images, `width` how many tokens are proposed.
+pub fn decode(model: &Session, seen: Vec<Tensor<f32>>, count: usize, width: usize) -> Result<Vec<Vec<i64>>> {
     let fixed = seen.into_iter().enumerate().map(|(i, t)| (format!("encoder/cross_{}", key(i)), t)).collect();
     let empty = |i| {
         let names = [format!("past_{}", key(i)), format!("decoder/present_{}", key(i))];
@@ -173,8 +180,7 @@ pub fn decode(model: &Session, seen: Vec<Tensor<f32>>, count: usize) -> Result<V
     let kept = (0..TENSORS).map(empty).collect();
     let mut bound = Bound::new(model, fixed, kept, &["lite_argmax", "next_proposals"])?;
 
-    let new_row = |_| Row { ids: vec![0], ahead: [1; AHEAD], is_done: false };
-    let mut rows: Vec<Row> = (0..count).map(new_row).collect();
+    let mut rows: Vec<Row> = (0..count).map(|_| Row::new(width)).collect();
     let mut active: Vec<usize> = (0..count).collect();
     let mut capacity = STEP;
     loop {
@@ -182,17 +188,18 @@ pub fn decode(model: &Session, seen: Vec<Tensor<f32>>, count: usize) -> Result<V
             |f: &dyn Fn(&Row) -> i64| Tensor::new(&[active.len(), 1], active.iter().map(|r| f(&rows[*r])).collect());
         let cursor = column(&|row| row.ids.len() as i64 - 1);
         let current = column(&|row| row.ids[row.ids.len() - 1]);
-        let ahead = Tensor::new(&[active.len(), AHEAD], active.iter().flat_map(|r| rows[*r].ahead).collect());
+        let ahead = Tensor::new(&[active.len(), width], active.iter().flat_map(|r| &rows[*r].ahead).copied().collect());
         let mut out = bound.run(&[("cursor", &cursor), ("current_token", &current), ("proposals", &ahead)])?;
         let (right, ahead) = (out.i64(0), out.i64(1));
         for (i, r) in active.iter().enumerate() {
-            rows[*r].accept(right.at(i), ahead.at(i));
+            rows[*r].accept(right.at(i));
+            rows[*r].ahead.copy_from_slice(ahead.at(i));
         }
         let going: Vec<usize> = (0..active.len()).filter(|i| !rows[active[*i]].is_done).collect();
         if going.is_empty() {
             return Ok(rows.into_iter().map(|row| row.ids).collect());
         }
-        let needed = going.iter().map(|i| rows[active[*i]].ids.len()).max().unwrap_or(0) + AHEAD;
+        let needed = going.iter().map(|i| rows[active[*i]].ids.len()).max().unwrap_or(0) + width;
         let new_capacity = capacity.max(needed.next_multiple_of(STEP));
         if going.len() < active.len() || new_capacity > capacity {
             bound.change(|name, shape, data| {

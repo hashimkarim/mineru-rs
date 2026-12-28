@@ -149,7 +149,7 @@ impl Desk {
             "mode": mode,
             "healthy": state.local.probe.is_healthy,
             "starting": state.starting.is_some() || mode == Local::Managed && state.is_changing,
-            "started_at": state.starting.map(|start| monotonic() - start.elapsed().as_secs_f64()),
+            "started_at": state.started.map(|start| monotonic() - start.elapsed().as_secs_f64()),
             "url": url,
             "port": url.as_deref().and_then(port),
             "managed_pid": process.map(|(pid, _)| pid),

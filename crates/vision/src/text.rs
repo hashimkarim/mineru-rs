@@ -1,6 +1,8 @@
 //! Reads lines of text with PP-OCRv6: the port of `TextRecognizerONNX` in
 //! `model/ocr/pp_ocr_v6_onnx.py`.
 
+pub mod calibration;
+
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -69,9 +71,13 @@ fn decode(ids: &[i64], scores: &[f32]) -> Reading {
     reading
 }
 
+fn open(path: &Path) -> Result<Session> {
+    Session::reduced(path, Reduced { output: "fetch_name_0", axis: 2 })
+}
+
 impl Model {
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self { session: Session::reduced(path, Reduced { output: "fetch_name_0", axis: 2 })? })
+        Ok(Self { session: open(path)?.on_any_card() })
     }
 
     /// The text of each image, which must not be empty.
@@ -91,28 +97,39 @@ impl Model {
     }
 
     fn read_batch(&self, lines: &[&Rgb], width: usize) -> Result<Vec<Reading>> {
-        let mut input = Tensor::zeros(&[lines.len(), 3, HEIGHT, width]);
-        for (line, slot) in lines.iter().zip(input.data.chunks_exact_mut(3 * HEIGHT * width)) {
-            // The model takes blue first, and rounding depends on the order.
-            let line = Image::from_vec(line.w, line.h, line.data.iter().map(|[r, g, b]| [*b, *g, *r]).collect());
-            let own = (HEIGHT as f64 * line.w as f64 / line.h as f64).ceil() as usize;
-            let strip = resize_linear(&line, own.max(MIN_WIDTH).min(width), HEIGHT);
-            for (channel, plane) in slot.chunks_exact_mut(HEIGHT * width).enumerate() {
-                for (y, row) in plane.chunks_exact_mut(width).enumerate() {
-                    for (value, pixel) in row.iter_mut().zip(strip.row(y)) {
-                        *value = (f32::from(pixel[channel]) - 127.5) / 127.5;
-                    }
+        let (ids, scores) = classify(&self.session, &input(lines, width))?;
+        Ok((0..lines.len()).map(|i| decode(ids.at(i), scores.at(i))).collect())
+    }
+}
+
+/// What the model sees of some lines.
+fn input(lines: &[&Rgb], width: usize) -> Tensor<f32> {
+    let mut input = Tensor::zeros(&[lines.len(), 3, HEIGHT, width]);
+    for (line, slot) in lines.iter().zip(input.data.chunks_exact_mut(3 * HEIGHT * width)) {
+        // The model takes blue first, and rounding depends on the order.
+        let line = Image::from_vec(line.w, line.h, line.data.iter().map(|[r, g, b]| [*b, *g, *r]).collect());
+        let own = (HEIGHT as f64 * line.w as f64 / line.h as f64).ceil() as usize;
+        let strip = resize_linear(&line, own.max(MIN_WIDTH).min(width), HEIGHT);
+        for (channel, plane) in slot.chunks_exact_mut(HEIGHT * width).enumerate() {
+            for (y, row) in plane.chunks_exact_mut(width).enumerate() {
+                for (value, pixel) in row.iter_mut().zip(strip.row(y)) {
+                    *value = (f32::from(pixel[channel]) - 127.5) / 127.5;
                 }
             }
         }
-        let mut out = self.session.run(&[("x", Input::F32(&input))])?;
-        let (ids, scores) = (out.i64(0), out.f32(1));
-        let is_known = |id: &i64| (0..CHARACTERS.len() as i64).contains(id);
-        if ids.shape != scores.shape || ids.shape[0] != lines.len() || !ids.data.iter().all(is_known) {
-            return Err("the text model gives characters that are not in its list".into());
-        }
-        Ok((0..lines.len()).map(|i| decode(ids.at(i), scores.at(i))).collect())
     }
+    input
+}
+
+/// The most likely class at each place of the lines, and how likely it is.
+fn classify(session: &Session, input: &Tensor<f32>) -> Result<(Tensor<i64>, Tensor<f32>)> {
+    let mut out = session.run(&[("x", Input::F32(input))])?;
+    let (ids, scores) = (out.i64(0), out.f32(1));
+    let is_known = |id: &i64| (0..CHARACTERS.len() as i64).contains(id);
+    if ids.shape != scores.shape || ids.shape[0] != input.shape[0] || !ids.data.iter().all(is_known) {
+        return Err("the text model gives characters that are not in its list".into());
+    }
+    Ok((ids, scores))
 }
 
 /// How much the brightness of an image varies, against its mean.

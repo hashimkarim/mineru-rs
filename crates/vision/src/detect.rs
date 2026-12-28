@@ -207,12 +207,12 @@ impl Model {
 
     /// A model for the lines of pages.
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self { session: Session::open(path)?, settings: LINES, input: "x" })
+        Ok(Self { session: Session::open(path)?.on_any_card(), settings: LINES, input: "x" })
     }
 
     /// The model for the text of seals.
     pub fn open_for_seals(path: &Path) -> Result<Self> {
-        Ok(Self { session: Session::open(path)?, settings: SEALS, input: "image" })
+        Ok(Self { session: Session::open(path)?.on_any_card(), settings: SEALS, input: "image" })
     }
 
     fn map(&self, image: &Rgb) -> Result<(Tensor<f32>, usize, usize)> {

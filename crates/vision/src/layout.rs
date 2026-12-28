@@ -95,7 +95,7 @@ pub struct Model {
 
 impl Model {
     pub fn open(path: &Path) -> Result<Self> {
-        Ok(Self { session: Session::open(path)? })
+        Ok(Self { session: Session::open(path)?.on_any_card() })
     }
 
     /// The regions of each page.

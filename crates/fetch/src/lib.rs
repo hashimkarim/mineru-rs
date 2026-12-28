@@ -12,6 +12,7 @@ use pyext::log::Logger;
 
 pub use remote::Site;
 use state::Files;
+pub use state::digest;
 
 const LOG: Logger = Logger("models");
 

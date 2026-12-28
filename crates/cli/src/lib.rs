@@ -3,6 +3,7 @@
 mod api_server;
 mod args;
 mod file_parse_server;
+mod hardware;
 mod library;
 mod models;
 mod parse;
@@ -12,6 +13,7 @@ mod vlm_server;
 
 use std::process::ExitCode;
 
+use mineru::device;
 use mineru::error::{Code, Error};
 
 use blocks::document::VERSION;
@@ -35,6 +37,8 @@ Commands:
   router             Start a server that spreads files over several parse
                      servers.
   models             Download, inspect, and verify local MinerU models.
+  hardware           Detect recommended tiers or inspect hardware and runtime
+                     information.
   version            Print the version.
 ";
 
@@ -97,7 +101,9 @@ pub fn kit() -> ExitCode {
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
         ["router", ref rest @ ..] => router::run(rest),
         ["library-server"] => library::serve(),
+        [device::COMMAND, model, card] => device::run_measurement(model, card).map_err(Error::failed),
         ["models", ref rest @ ..] => models::run(rest),
+        ["hardware", ref rest @ ..] => hardware::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),
     };
     result.unwrap_or_else(|e| {

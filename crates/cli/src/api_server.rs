@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use blocks::document::Tier;
 use mineru::error::{Error, Result};
-use mineru::settings;
+use mineru::{device, settings};
 use pyext::log;
 use server::{Place, Settings, usual_tiers};
 
@@ -135,7 +135,8 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     vlm.max_concurrency = number(&args, "--vlm-max-concurrency", vlm.max_concurrency, 1)?;
     let tier = args.value("--tier").unwrap_or("auto").trim().to_lowercase();
     let tiers = if tier == "auto" {
-        usual_tiers(cores::allowed()).to_vec()
+        let selection = device::selection(&settings::store(&config));
+        usual_tiers(cores::usable(), selection.card.is_some()).to_vec()
     } else {
         let best = Tier::named(&tier).ok_or_else(|| usage(format!("Unsupported tier: {tier}")))?;
         Tier::ALL.into_iter().take_while(|tier| *tier as u8 <= best as u8).collect()

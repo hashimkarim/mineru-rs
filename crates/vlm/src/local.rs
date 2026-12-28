@@ -41,7 +41,32 @@ pub struct Setup {
     pub model: PathBuf,
     /// The part that looks at pictures.
     pub eyes: PathBuf,
-    pub uses_gpu: bool,
+    pub place: Place,
+}
+
+/// The variable that makes llama.cpp wait between its orders to a card.
+pub const PAUSES: &str = "GGML_VK_SERIALIZE_SUBMISSIONS";
+
+/// Where llama.cpp runs the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Processor,
+    Card {
+        /// Whether it gets its work piece by piece, as some cards hang else.
+        needs_pauses: bool,
+    },
+}
+
+impl Place {
+    /// The place that `MINERU_LLAMA_CPP_BACKEND` names, if it does.
+    pub fn named(name: Option<&str>) -> Result<Option<Self>> {
+        Ok(match name {
+            None | Some("auto") => None,
+            Some("cpu") => Some(Self::Processor),
+            Some("vulkan" | "metal") => Some(Self::Card { needs_pauses: false }),
+            Some(_) => return Err("MINERU_LLAMA_CPP_BACKEND must be auto, cpu, vulkan or metal".into()),
+        })
+    }
 }
 
 /// The program next to this one, or the one in `MINERU_LLAMA_SERVER`.
@@ -92,8 +117,11 @@ impl Setup {
         let length = gguf::context_length(&self.model).unwrap_or(0);
         command.args(["--parallel", &SLOTS.to_string(), "--no-kv-unified", "--cache-ram", "0"]);
         command.args(["--ctx-size", &(length * SLOTS).to_string()]);
-        let threads = if self.uses_gpu {
+        let threads = if let Place::Card { needs_pauses } = self.place {
             command.args(["--n-gpu-layers", "99"]);
+            if needs_pauses && std::env::var_os(PAUSES).is_none() {
+                command.env(PAUSES, "1");
+            }
             4
         } else {
             command.args(["--n-gpu-layers", "0", "--device", "none", "--no-op-offload", "--no-mmproj-offload"]);

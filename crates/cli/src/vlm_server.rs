@@ -2,13 +2,14 @@
 //! large model needs, as far as the user has not set them. The port of
 //! `kit/vlm_server/llama_cpp_server.py`.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use fetch::{LARGE, LARGE_FILES, Source};
 use mineru::error::{Error, Result};
 
-use mineru::settings;
+use mineru::{device, settings};
 
 use crate::usage;
 
@@ -59,6 +60,9 @@ enum Place {
 struct Options<'a> {
     args: Vec<String>,
     variable: &'a dyn Fn(&str) -> Option<String>,
+    /// Whether the other models run on a graphics card; may be told to use
+    /// only what is on this computer to find out.
+    has_card: &'a dyn Fn(bool) -> bool,
 }
 
 impl Options<'_> {
@@ -141,9 +145,9 @@ impl Options<'_> {
         }
         let (layers, device) = (self.layers(), self.device());
         let is_none = layers.as_deref().and_then(whole) == Some(0) || device.as_deref() == Some("none");
-        // without a word about it, the processor
         let says_nothing = backend == "auto" && layers.is_none() && device.is_none();
-        Ok(if is_none || backend == "cpu" || says_nothing { Place::Cpu } else { Place::Gpu })
+        let is_cpu = is_none || backend == "cpu" || says_nothing && !(self.has_card)(self.is_offline());
+        Ok(if is_cpu { Place::Cpu } else { Place::Gpu })
     }
 
     fn put_place(&mut self, place: Place) {
@@ -298,20 +302,33 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     let config = settings::load()?;
     let program = vlm::program().map_err(|e| Error::failed(e.to_string()))?;
     let variable = |name: &str| std::env::var(name).ok();
-    let mut options = Options { args, variable: &variable };
+    let store = |is_offline: bool| {
+        let mut store = settings::store(&config);
+        if is_offline {
+            store.source = Source::Local;
+        }
+        store
+    };
+    let needs_pauses = Cell::new(false);
+    let has_card = |is_offline: bool| {
+        let card = device::selection(&store(is_offline)).card.as_ref();
+        let place = card.map(device::of_large_model);
+        needs_pauses.set(matches!(place, Some(vlm::Place::Card { needs_pauses: true })));
+        card.is_some()
+    };
+    let mut options = Options { args, variable: &variable, has_card: &has_card };
     if !options.has(QUESTIONS) {
         options.complete(|is_offline| {
-            let mut store = settings::store(&config);
-            if is_offline {
-                store.source = Source::Local;
-            }
-            let folder = store.need(&LARGE, "").map_err(|e| Error::failed(e.to_string()))?;
+            let folder = store(is_offline).need(&LARGE, "").map_err(|e| Error::failed(e.to_string()))?;
             Ok(LARGE_FILES.map(|name| folder.join(name).to_string_lossy().into_owned()))
         })?;
     }
     println!("start llama.cpp server: {} {}", program.display(), options.shown());
     let mut command = Command::new(&program);
     command.args(&options.args);
+    if needs_pauses.get() && std::env::var_os(vlm::PAUSES).is_none() {
+        command.env(vlm::PAUSES, "1");
+    }
     #[cfg(unix)]
     let failure = std::os::unix::process::CommandExt::exec(&mut command);
     #[cfg(not(unix))]
@@ -329,7 +346,7 @@ mod tests {
     #[test]
     fn secrets_are_hidden() {
         let args = ["--api-key", "a", "--hf-token=b", "--api-key-file", "c", "-hft"].map(String::from).to_vec();
-        let shown = Options { args, variable: &|_| None }.shown();
+        let shown = Options { args, variable: &|_| None, has_card: &|_| false }.shown();
         assert_eq!(shown, "--api-key *** --hf-token=*** --api-key-file c -hft");
     }
 }

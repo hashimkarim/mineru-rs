@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use blocks::document::Tier;
-use config::{Config, Device, LargeEngine, SmallBackend, Vlm};
+use config::{Config, LargeEngine, SmallBackend, Vlm};
 use fetch::{Source, Store};
 use pyext::log::{self, Logger};
 use render::Delimiters;
@@ -62,16 +62,13 @@ pub fn models(config: &Config, tier: Tier) -> Result<Models> {
     if model.small_backend == SmallBackend::Torch {
         return Err(usage("model.small_backend 'torch' is not supported; use onnx".into()));
     }
-    if model.onnx_device == Device::Gpu {
-        LOG.warning("model.onnx_device is gpu, but the small models only run on the processor");
-    }
     let server = server(&model.vlm)?;
     let is_large = matches!(tier, Tier::Standard | Tier::Advanced);
     if is_large && server.is_none() && !matches!(model.vlm.engine, LargeEngine::Auto | LargeEngine::LlamaCpp) {
         let name = model.vlm.engine.name();
         return Err(usage(format!("model.vlm.engine '{name}' is not supported; use llama-cpp or a server")));
     }
-    Ok(Models::new(store(config)).with_server(server))
+    Ok(Models::new(store(config)).with_server(server).with_card())
 }
 
 /// Where the models are, and where they come from.

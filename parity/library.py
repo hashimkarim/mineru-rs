@@ -482,13 +482,20 @@ def commands(compare, folder):
     run("list", "files")
 
 
+def local_server(value):
+    """The state of the parse server, without the number of its port, which
+    cannot be the same for two at once."""
+    local = value["parse_server"]["local"]
+    return local | {"url": local["url"].replace(f":{local['port']}", ":PORT"), "port": "PORT"}
+
+
 def managed(compare, folder):
     ask = compare.ask
+    # One after the other: both look for a free port from the same number on.
     for side in compare.sides:
         status, value = side.ask("PUT", "/api/v1/configs/parse_server.local.managed_tier", {"value": "basic"})
         status, value = side.ask("PUT", "/api/v1/configs/parse_server.local.mode", {"value": "managed"})
         assert status == 200, value
-    for side in compare.sides:
         for _ in range(900):
             local = side.ask("GET", "/api/v1/server/status")[1]["parse_server"]["local"]
             if local["healthy"]:
@@ -496,7 +503,7 @@ def managed(compare, folder):
             time.sleep(0.2)
         else:
             print(f"{side.name}: the parse server is not healthy: {local}")
-    ask("GET", "/server/status", keep=lambda value: value["parse_server"]["local"])
+    ask("GET", "/server/status", keep=local_server)
     pdfs = [path for path in sorted(folder.glob("*.pdf")) if path.name != "broken.pdf"][:2]
     others = [folder / "readme.md", *sorted(folder.glob("*.docx"))[:1], *sorted(folder.glob("below/*.png"))[:1]]
     for path in [*pdfs, *others]:

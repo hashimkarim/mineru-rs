@@ -13,7 +13,7 @@ mod tables;
 use blocks::block::{BBox, Kind};
 
 pub use client::{Client, Remote};
-pub use local::{Local, Setup, Unavailable, program};
+pub use local::{Local, PAUSES, Place, Setup, Unavailable, program};
 pub use reader::{Ask, Engine, Error, Reader, Request, Result, Task};
 
 /// A part of a page.

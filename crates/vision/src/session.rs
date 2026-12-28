@@ -5,18 +5,18 @@ use std::io::Read;
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use ort::environment::Environment;
+use half::f16;
 use ort::ep::CPU;
 use ort::memory::{AllocationDevice, Allocator, AllocatorType, MemoryInfo, MemoryType};
 use ort::session::builder::GraphOptimizationLevel;
 use ort::session::{IoBinding, OutputSelector, RunOptions, Session as OrtSession};
 use ort::value::{DynValue, Tensor as OrtTensor, TensorRef};
 
-use crate::Result;
+use crate::card::{self, Card};
 use crate::proto::field;
-use crate::weights;
+use crate::{LOG, Result, weights};
 
 fn tensor<T: Copy + Default>(shape: &[i64], data: &[T]) -> Tensor<T> {
     Tensor { shape: shape.iter().map(|&d| d as usize).collect(), data: data.to_vec() }
@@ -58,6 +58,7 @@ impl<T: Copy + Default> Tensor<T> {
 }
 
 pub enum Input<'a> {
+    F16(&'a Tensor<f16>),
     F32(&'a Tensor<f32>),
     I64(&'a Tensor<i64>),
     I32(&'a Tensor<i32>),
@@ -67,6 +68,7 @@ pub enum Input<'a> {
 pub struct Outputs(Vec<Output>);
 
 enum Output {
+    F16(Tensor<f16>),
     F32(Tensor<f32>),
     I64(Tensor<i64>),
 }
@@ -77,6 +79,8 @@ impl Output {
             Output::F32(tensor(shape, data))
         } else if let Ok((shape, data)) = value.try_extract_tensor::<i32>() {
             Output::I64(tensor(shape, &data.iter().copied().map(i64::from).collect::<Vec<_>>()))
+        } else if let Ok((shape, data)) = value.try_extract_tensor::<f16>() {
+            Output::F16(tensor(shape, data))
         } else {
             let (shape, data) = value.try_extract_tensor::<i64>()?;
             Output::I64(tensor(shape, data))
@@ -93,6 +97,13 @@ impl Outputs {
         match self.take(i) {
             Output::F32(t) => t,
             _ => panic!("output {i} is not float"),
+        }
+    }
+
+    pub fn f16(&mut self, i: usize) -> Tensor<f16> {
+        match self.take(i) {
+            Output::F16(t) => t,
+            _ => panic!("output {i} does not have half the precision"),
         }
     }
 
@@ -132,7 +143,18 @@ impl std::fmt::Display for Source {
 pub struct Session {
     model: Source,
     reduced: Option<Reduced>,
+    place: Place,
     loaded: Mutex<Loaded>,
+}
+
+/// Where a model may run.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Processor,
+    /// On the graphics card, if there is one that is [used](card::used).
+    AnyCard,
+    /// Only on the card.
+    Card,
 }
 
 #[derive(Default)]
@@ -191,13 +213,16 @@ impl Reduced {
 
 struct Instance {
     session: OrtSession,
+    /// What it runs on, if not on the processor.
+    card: Option<&'static Card>,
 }
 
 impl Instance {
     /// The session for one more thread. `ort` only runs a session that nobody
     /// else holds, as some of ONNX Runtime's back ends need that. With the one
     /// for processors, "multiple threads are allowed" to run a session
-    /// (`InferenceSession::Run`), and the arena is off.
+    /// (`InferenceSession::Run`), and the arena is off. On a card only the thread
+    /// that has the turn runs it.
     fn handle(&self) -> ManuallyDrop<OrtSession> {
         // SAFETY: the copy is never dropped and does not outlive `self`, which
         // its users hold on to. Running a session changes nothing in it.
@@ -276,14 +301,23 @@ pub fn unpack(archive: &Path, name: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// The setting for where the weights of a model are.
+const WEIGHTS_FOLDER: &str = "session.model_external_initializers_file_folder_path";
+
+fn folder_of(archive: &Path) -> std::borrow::Cow<'_, str> {
+    archive.parent().unwrap_or(Path::new(".")).to_string_lossy()
+}
+
 impl Instance {
-    fn load(source: &Source, reduced: Option<Reduced>, threads: usize, more: &mut Option<Unpacked>) -> Result<Self> {
-        // a process has one environment
-        static ENVIRONMENT: OnceLock<std::result::Result<Environment, String>> = OnceLock::new();
-        let environment = ENVIRONMENT
-            .get_or_init(|| ort::init().with_telemetry(false).build().map_err(|e| e.to_string()))
-            .as_ref()
-            .map_err(String::as_str)?;
+    fn load(
+        source: &Source,
+        reduced: Option<Reduced>,
+        threads: usize,
+        more: &mut Option<Unpacked>,
+        card: Option<&'static Card>,
+    ) -> Result<Self> {
+        let _turn = card.map(|_| card::turn());
+        let environment = card::environment()?;
         // builder errors hold the builder itself, which cannot change threads
         let session = (|| {
             let mut builder = OrtSession::builder(environment)?
@@ -298,15 +332,21 @@ impl Instance {
                 .map_err(ort::Error::<()>::from)?
                 .with_optimization_level(GraphOptimizationLevel::All)
                 .map_err(ort::Error::<()>::from)?;
+            if let Some(card) = card {
+                builder = card::attach(builder, card)?;
+            }
             Ok(match (source, reduced) {
+                (Source::Packed(archive, name), _) if card.is_some() => builder
+                    .with_config_entry(WEIGHTS_FOLDER, folder_of(archive))
+                    .map_err(ort::Error::<()>::from)?
+                    .commit_from_memory(&unpack(archive, name)?)?,
                 (Source::Packed(archive, name), _) => {
                     let unpacked = match more {
                         Some(unpacked) => unpacked,
                         None => more.insert(Unpacked::read(archive, name)?),
                     };
-                    let folder = archive.parent().unwrap_or(Path::new(".")).to_string_lossy();
                     builder = builder
-                        .with_config_entry("session.model_external_initializers_file_folder_path", folder)
+                        .with_config_entry(WEIGHTS_FOLDER, folder_of(archive))
                         .map_err(ort::Error::<()>::from)?;
                     for (name, weight) in &unpacked.weights {
                         // the first for the graph, the second so that no copy is made
@@ -326,7 +366,7 @@ impl Instance {
             })
         })()
         .map_err(|e: crate::Error| format!("{source}: {e}"))?;
-        Ok(Instance { session })
+        Ok(Instance { session, card })
     }
 }
 
@@ -365,7 +405,50 @@ impl Session {
         if let Source::File(path) | Source::Packed(path, _) = &model {
             std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        Ok(Session { model, reduced, loaded: Mutex::default() })
+        Ok(Session { model, reduced, place: Place::Processor, loaded: Mutex::default() })
+    }
+
+    /// The same model, on the graphics card if one is used and can run it.
+    pub fn on_any_card(self) -> Self {
+        Self { place: Place::AnyCard, ..self }
+    }
+
+    /// The same model, which fails if it cannot run on the graphics card.
+    pub fn on_card(self) -> Self {
+        Self { place: Place::Card, ..self }
+    }
+
+    /// Loads the model now, so that a failure is known early.
+    pub fn load(&self) -> Result<()> {
+        self.instance().map(|_| ())
+    }
+
+    /// Uses the session itself. On a card, others wait meanwhile.
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut OrtSession) -> Result<T>) -> Result<T> {
+        let instance = self.instance()?;
+        let _turn = instance.card.map(|_| card::turn());
+        f(&mut instance.handle())
+    }
+
+    /// The model on the card if it may and can be there.
+    fn on_a_card(&self) -> Result<Option<Instance>> {
+        let Some(card) = card::used().filter(|_| self.place != Place::Processor) else {
+            return if self.place == Place::Card { Err("no graphics card is used".into()) } else { Ok(None) };
+        };
+        let instance = cores::timed(&format!("loading {} on the graphics card", self.model), || {
+            Instance::load(&self.model, self.reduced, THREADS.min(cores::allowed()), &mut None, Some(card))
+        });
+        match instance {
+            Ok(instance) => {
+                card::works();
+                Ok(Some(instance))
+            }
+            Err(why) if self.place == Place::Card => Err(why),
+            Err(why) => {
+                LOG.warning(&format!("the graphics card cannot be used: {why}"));
+                Ok(None)
+            }
+        }
     }
 
     /// Loads the model if this thread cannot use what is there.
@@ -378,9 +461,14 @@ impl Session {
         if let Some(instance) = there {
             return Ok(instance.clone());
         }
+        if wide.is_none()
+            && let Some(instance) = self.on_a_card()?
+        {
+            return Ok(wide.insert(Arc::new(instance)).clone());
+        }
         let threads = if is_wide { cores::allowed().min(THREADS) } else { 1 };
         let instance = cores::timed(&format!("loading {}", self.model), || {
-            Instance::load(&self.model, self.reduced, threads, unpacked)
+            Instance::load(&self.model, self.reduced, threads, unpacked, None)
         })?;
         let place = if is_wide { wide } else { narrow };
         Ok(place.insert(Arc::new(instance)).clone())
@@ -390,6 +478,7 @@ impl Session {
         let mut feed: Vec<(&str, ort::session::SessionInputValue)> = Vec::with_capacity(inputs.len());
         for (name, value) in inputs {
             let value = match value {
+                Input::F16(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::F32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::I32(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
                 Input::U8(t) => TensorRef::from_array_view((t.shape.clone(), &t.data[..]))?.into_dyn().into(),
@@ -399,6 +488,7 @@ impl Session {
         }
         let instance = self.instance()?;
         let mut session = instance.handle();
+        let _turn = instance.card.map(|_| card::turn());
         let [first, second] = GREATEST;
         let reduced = RunOptions::new()?.with_outputs(OutputSelector::no_default().with(first).with(second));
         let outputs = match self.reduced {
@@ -422,7 +512,7 @@ pub struct Bound {
     _instance: Arc<Instance>,
 }
 
-fn owned<T: ort::value::PrimitiveTensorElementType + std::fmt::Debug + Copy + 'static>(
+pub(crate) fn owned<T: ort::value::PrimitiveTensorElementType + std::fmt::Debug + Copy + 'static>(
     tensor: Tensor<T>,
 ) -> Result<OrtTensor<T>> {
     Ok(OrtTensor::from_array((tensor.shape, tensor.data))?)

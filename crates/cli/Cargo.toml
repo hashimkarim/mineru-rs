@@ -21,6 +21,7 @@ config.workspace = true
 cores.workspace = true
 fetch.workspace = true
 http-body-util.workspace = true
+gpus.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 libc.workspace = true

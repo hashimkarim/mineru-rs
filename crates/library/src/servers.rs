@@ -82,8 +82,10 @@ pub struct State {
     /// The one that it was started with.
     pub running_tier: Option<Tier>,
     process: Option<Process>,
-    /// Since when it starts.
+    /// Since when it starts, as long as it does.
     pub starting: Option<Instant>,
+    /// When it was started.
+    pub started: Option<Instant>,
     pub starts: u32,
     pub is_given_up: bool,
     /// Whether it is started again for another tier.
@@ -292,6 +294,7 @@ impl Servers {
             running_tier: None,
             process: None,
             starting: None,
+            started: None,
             starts: 0,
             is_given_up: false,
             is_changing: false,
@@ -380,6 +383,7 @@ impl Servers {
         state.managed_url = url;
         state.running_tier = Some(tier);
         state.starting = Some(Instant::now());
+        state.started = state.starting;
         Ok(())
     }
 
@@ -391,6 +395,7 @@ impl Servers {
         let is_ready = state.starting.is_none();
         state.running_tier = None;
         state.starting = None;
+        state.started = None;
         drop(state);
         if let Some(mut process) = process {
             process.is_ready = is_ready;

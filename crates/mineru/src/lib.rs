@@ -2,6 +2,7 @@
 
 pub mod basic;
 pub mod detect;
+pub mod device;
 pub mod error;
 pub mod fill;
 pub mod found;

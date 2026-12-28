@@ -5,6 +5,7 @@ mod lax;
 mod place;
 mod text;
 mod token;
+mod update;
 mod yaml;
 
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ use serde_json::{Map, Value};
 
 pub use place::{expand, home, home_file};
 pub use token::{is_token, load_for_library};
+pub use update::write_private;
 
 pub type Error = String;
 pub type Result<T> = std::result::Result<T, Error>;
