@@ -66,12 +66,12 @@ fn clean(text: &str) -> String {
     text.replace(is_wrong, "\u{fffd}")
 }
 
-fn escape_text(text: &str) -> String {
+pub(crate) fn escape_text(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 /// For the value of an attribute.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let text = escape_text(text).replace('"', "&quot;");
     text.replace('\t', "&#9;").replace('\n', "&#10;").replace('\r', "&#13;")
 }
@@ -322,7 +322,7 @@ mod tests {
     fn formulas_with_numbers() {
         let formula = |latex: &str| write(vec![Block::new(Kind::Equation, None, Content::Plain(latex.into()))]);
         let numbered = formula("x \\tag{1}").unwrap();
-        assert!(numbered.contains("<w:tab w:val=\"center\" w:pos=\"4819\"/>"), "{numbered}");
+        assert!(numbered.contains("<w:tab w:pos=\"4819\" w:val=\"center\"/>"), "{numbered}");
         assert!(numbered.ends_with("</m:oMath><w:r><w:tab/></w:r><w:r><w:t>(1)</w:t></w:r></w:p>"), "{numbered}");
         assert!(formula("x").unwrap().contains("<m:oMathPara><m:oMathParaPr>"));
         assert!(formula("\\unknown").unwrap().contains("DocVortexFormulaFallback"));

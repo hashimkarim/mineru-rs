@@ -80,11 +80,15 @@ pub fn read_uri(uri: &str) -> Option<Picture> {
     named(format, engine.decode(code).ok()?)
 }
 
+pub fn is_size_allowed((w, h): (usize, usize)) -> bool {
+    w.min(h) > 0 && w.max(h) as f64 <= MAX_SIDE && (w * h) as f64 <= MAX_PIXELS
+}
+
 /// Any picture as a PNG file.
 pub fn to_png(data: &[u8]) -> Result<Vec<u8>, String> {
     let picture = pictures::open(data).map_err(|error| error.to_string())?;
     let (w, h) = picture.size();
-    if w.max(h) as f64 > MAX_SIDE || (w * h) as f64 > MAX_PIXELS {
+    if !is_size_allowed((w, h)) {
         return Err(format!("Decoded raster image exceeds limits: {w}x{h}"));
     }
     encode_png(&picture)

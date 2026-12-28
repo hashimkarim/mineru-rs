@@ -253,7 +253,7 @@ impl Paragraph {
         }
         if let Some((center, right)) = self.tabs {
             look += &format!(
-                "<w:tabs><w:tab w:val=\"center\" w:pos=\"{center}\"/><w:tab w:val=\"right\" w:pos=\"{right}\"/></w:tabs>"
+                "<w:tabs><w:tab w:pos=\"{center}\" w:val=\"center\"/><w:tab w:pos=\"{right}\" w:val=\"right\"/></w:tabs>"
             );
         }
         if self.is_formula {

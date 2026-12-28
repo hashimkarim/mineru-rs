@@ -64,6 +64,11 @@ const FORMULA: &str = "docvortex-eq-placeholder";
 
 /// Whether the text has an element of HTML that is known, with its end.
 pub fn is_markup(text: &str) -> bool {
+    has_markup(text, |name| TAGS.contains(&name) || ACTIVE.contains(&name), &["br"])
+}
+
+/// The same for other names of elements and of those that have no end.
+pub fn has_markup(text: &str, is_known: impl Fn(&str) -> bool, endless: &[&str]) -> bool {
     if !text.contains('<') || !text.contains('>') {
         return false;
     }
@@ -72,12 +77,13 @@ pub fn is_markup(text: &str) -> bool {
     let mut open = Vec::new();
     for found in tag.captures_all(text) {
         let name = found[2].to_lowercase();
-        if !TAGS.contains(&name.as_str()) && !ACTIVE.contains(&name.as_str()) {
+        if !is_known(&name) {
             continue;
         }
         if found.get(1).is_some() {
             closed.insert(name);
-        } else if name == "br" || matches!(name.as_str(), "img" | "embed") && re!(r"(?i)\bsrc\s*=").is_match(&found[3])
+        } else if endless.contains(&name.as_str())
+            || matches!(name.as_str(), "img" | "embed") && re!(r"(?i)\bsrc\s*=").is_match(&found[3])
         {
             return true;
         } else {
@@ -288,7 +294,7 @@ fn attributes(soup: &Soup, id: Id) -> Vec<(String, String)> {
     out
 }
 
-fn integer(text: &str) -> Option<i64> {
+pub fn integer(text: &str) -> Option<i64> {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let mut number = 0_i64;
     for c in digits.chars() {

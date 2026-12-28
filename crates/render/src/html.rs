@@ -1,8 +1,8 @@
 //! HTML: the port of `render/_internal/html`.
 
-mod blocks;
-mod inline;
-mod sanitize;
+pub(crate) mod blocks;
+pub(crate) mod inline;
+pub(crate) mod sanitize;
 mod table;
 
 use std::collections::{HashMap, HashSet};
@@ -148,7 +148,7 @@ fn ids(pages: &[Page]) -> HashMap<String, String> {
 }
 
 /// Control characters as signs that HTML can have.
-fn visible(text: &str) -> String {
+pub(crate) fn visible(text: &str) -> String {
     let is_control = |c: char| matches!(c, '\0'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f' | '\x7f');
     text.replace(is_control, "\u{fffd}")
 }

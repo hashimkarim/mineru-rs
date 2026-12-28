@@ -4,6 +4,7 @@ mod anchors;
 mod assets;
 pub mod content_list;
 pub mod docx;
+pub mod epub;
 pub mod files;
 mod grid;
 pub mod html;

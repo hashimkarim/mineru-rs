@@ -1320,6 +1320,7 @@ dependencies = [
  "codec",
  "crc32fast",
  "flate2",
+ "pyext",
 ]
 
 [[package]]
@@ -1362,6 +1363,7 @@ dependencies = [
  "paginate",
  "pdfdoc",
  "pdfobj",
+ "pictures",
  "pyext",
  "render",
  "serde_json",
@@ -1691,6 +1693,7 @@ version = "4.5.6"
 dependencies = [
  "ammonia",
  "blocks",
+ "imgops",
  "media",
  "pack",
  "pictures",
@@ -1701,6 +1704,7 @@ dependencies = [
  "sha2",
  "soup",
  "texmath",
+ "xml",
 ]
 
 [[package]]

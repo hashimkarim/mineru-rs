@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 ammonia.workspace = true
 blocks.workspace = true
+imgops.workspace = true
 media.workspace = true
 pack.workspace = true
 pictures.workspace = true
@@ -19,3 +20,4 @@ sha1.workspace = true
 sha2.workspace = true
 soup.workspace = true
 texmath.workspace = true
+xml.workspace = true

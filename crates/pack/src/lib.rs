@@ -6,7 +6,7 @@ pub mod path;
 mod zip;
 
 pub use office::{Kind as OfficeKind, check as check_office};
-pub use zip::{Entry, Zip, write};
+pub use zip::{Entry, Writer, Zip};
 
 /// Why a file, or something in it, cannot be used.
 #[derive(Clone, Debug, PartialEq, Eq)]

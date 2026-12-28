@@ -26,7 +26,7 @@ pub struct Writer<'a> {
 
 /// How the entries of a list are marked.
 #[derive(Clone, Copy, PartialEq)]
-enum Marks {
+pub enum Marks {
     References,
     Bullets,
     Numbers(Numerals),
@@ -36,7 +36,7 @@ enum Marks {
 }
 
 impl Marks {
-    fn of(items: &[Item], has_bullets: bool) -> Self {
+    pub fn of(items: &[Item], has_bullets: bool) -> Self {
         if has_bullets {
             return Self::References;
         }
@@ -52,7 +52,7 @@ impl Marks {
         }
     }
 
-    fn class(self) -> &'static str {
+    pub fn class(self) -> &'static str {
         match self {
             Self::References => "docvortex-list--reference",
             Self::Bullets => "docvortex-list--unordered",

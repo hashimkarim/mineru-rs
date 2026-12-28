@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
+use pyext::date::Time;
 
 use crate::{Error, Result, u16_at, u32_at, u64_at};
 
@@ -261,37 +262,68 @@ impl<'a> Zip<'a> {
     }
 }
 
-/// A ZIP file with these files, packed. It says nothing of when it was made.
-pub fn write<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<u8> {
-    let (mut out, mut list, mut count) = (Vec::new(), Vec::new(), 0u16);
-    for (name, data) in files {
+/// Writes a ZIP file.
+pub struct Writer {
+    out: Vec<u8>,
+    list: Vec<u8>,
+    count: u16,
+    /// The time and the date of all files, as in DOS.
+    time: [u16; 2],
+}
+
+impl Writer {
+    /// Without a time the files are of the 1st of January 1980.
+    pub fn new(time: Option<Time>) -> Self {
+        let time = time.map_or([0, 0x21], |time| {
+            let year = time.year.clamp(1980, 2107);
+            // The 29th of February is not in every year.
+            let is_leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+            let day = if time.month == 2 && !is_leap { time.day.min(28) } else { time.day };
+            let clock = (time.hour << 11) | (time.minute << 5) | (time.second / 2);
+            [clock as u16, (((year - 1980) << 9) | (time.month << 5) | day) as u16]
+        });
+        Self { out: Vec::new(), list: Vec::new(), count: 0, time }
+    }
+
+    /// Adds a file, packed.
+    pub fn add(&mut self, name: &str, data: &[u8]) {
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
         let packed = encoder.write_all(data).and_then(|()| encoder.finish()).expect("memory takes all");
-        // Version 2.0, names in UTF-8, deflated, the 1st of January 1980.
-        let mut common = vec![20, 0, 0, 8, 8, 0, 0, 0, 0x21, 0];
-        common.extend(crc32fast::hash(data).to_le_bytes());
-        common.extend([packed.len() as u32, data.len() as u32].iter().flat_map(|n| n.to_le_bytes()));
-        common.extend((name.len() as u16).to_le_bytes());
-        common.extend([0, 0]);
-        list.extend(b"PK\x01\x02\x14\0");
-        list.extend(&common);
-        list.extend([0; 10]);
-        list.extend((out.len() as u32).to_le_bytes());
-        list.extend(name.as_bytes());
-        out.extend(b"PK\x03\x04");
-        out.extend(common);
-        out.extend(name.as_bytes());
-        out.extend(packed);
-        count += 1;
+        self.put(name, data, &packed, 8);
     }
-    let start = out.len() as u32;
-    out.extend(&list);
-    out.extend(b"PK\x05\x06\0\0\0\0");
-    out.extend([count.to_le_bytes(), count.to_le_bytes()].concat());
-    out.extend((list.len() as u32).to_le_bytes());
-    out.extend(start.to_le_bytes());
-    out.extend([0, 0]);
-    out
+
+    /// Adds a file as it is.
+    pub fn store(&mut self, name: &str, data: &[u8]) {
+        self.put(name, data, data, 0);
+    }
+
+    fn put(&mut self, name: &str, data: &[u8], packed: &[u8], method: u16) {
+        // Version 2.0, names in UTF-8.
+        let mut head = [20, 0x800, method, self.time[0], self.time[1]].map(u16::to_le_bytes).concat();
+        head.extend([crc32fast::hash(data), packed.len() as u32, data.len() as u32].map(u32::to_le_bytes).concat());
+        head.extend([name.len() as u16, 0].map(u16::to_le_bytes).concat());
+        // Made on Unix, as a plain file that its owner can write to.
+        self.list.extend(b"PK\x01\x02\x14\x03");
+        self.list.extend(&head);
+        self.list.extend([0; 6]);
+        self.list.extend([0o100_644 << 16, self.out.len() as u32].map(u32::to_le_bytes).concat());
+        self.list.extend(name.as_bytes());
+        self.out.extend(b"PK\x03\x04");
+        self.out.extend(head);
+        self.out.extend(name.as_bytes());
+        self.out.extend(packed);
+        self.count += 1;
+    }
+
+    pub fn finish(mut self) -> Vec<u8> {
+        let sizes = [self.list.len() as u32, self.out.len() as u32];
+        self.out.extend(self.list);
+        self.out.extend(b"PK\x05\x06\0\0\0\0");
+        self.out.extend([self.count, self.count].map(u16::to_le_bytes).concat());
+        self.out.extend(sizes.map(u32::to_le_bytes).concat());
+        self.out.extend([0, 0]);
+        self.out
+    }
 }
 
 #[cfg(test)]
@@ -330,7 +362,10 @@ pub(crate) mod tests {
 
     #[test]
     fn written_files() {
-        let data = write([("a/ü", b"one".as_slice()), ("c", b"")]);
+        let mut writer = Writer::new(Some(Time::from_unix(1_582_934_400)));
+        writer.store("a/ü", b"one");
+        writer.add("c", b"");
+        let data = writer.finish();
         let zip = Zip::open(&data).unwrap();
         assert_eq!(zip.read("a/ü").unwrap(), b"one");
         assert_eq!(zip.read("c").unwrap(), b"");

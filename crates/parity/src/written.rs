@@ -4,6 +4,7 @@ use blocks::document::Document;
 use render::Mode;
 use render::html::Options;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 /// The documents in a file with results; `None` for one that is refused.
 fn documents(path: &str) -> Vec<Option<Document>> {
@@ -71,6 +72,78 @@ pub fn latex(path: &str) -> Vec<Value> {
             ])
         };
         out.push(("server", json!([text, files.iter().map(file).collect::<Vec<_>>()])));
+        out
+    })
+}
+
+fn shown(png: &[u8]) -> String {
+    use pictures::Pixels;
+    let pixels = pictures::open(png).expect("a picture").pixels;
+    let alpha: Vec<u8> = match &pixels {
+        Pixels::Rgba(image) => image.data.iter().map(|pixel| pixel[3]).collect(),
+        Pixels::GrayAlpha(image) => image.data.iter().map(|pixel| pixel[1]).collect(),
+        _ => Vec::new(),
+    };
+    let image = pixels.to_rgb();
+    let hash = Sha256::new().chain_update(format!("{} {} ", image.w, image.h));
+    crate::hex(&hash.chain_update(image.data.as_flattened()).chain_update(alpha).finalize())
+}
+
+/// Books. PNG files are named after what they show, see `to_epub.py`.
+fn epub_parts(data: &[u8]) -> Value {
+    let zip = pack::Zip::open(data).expect("an own file");
+    let mut names = Vec::new();
+    let mut parts = Vec::new();
+    for entry in &zip.entries {
+        let (name, data) = (entry.name.clone(), zip.read(&entry.name).expect("an own part"));
+        let text = if let Some(old) = name.strip_prefix("EPUB/assets/").and_then(|name| name.strip_suffix(".png")) {
+            names.push((old.to_string(), shown(&data)));
+            String::new()
+        } else if name.starts_with("EPUB/assets") {
+            crate::digest(&data)
+        } else {
+            String::from_utf8(data).expect("text")
+        };
+        parts.push((name, text, entry.method));
+    }
+    for (name, text, ..) in &mut parts {
+        for (old, new) in &names {
+            (*name, *text) = (name.replace(old, new), text.replace(old, new));
+        }
+        if name.ends_with(".opf") {
+            let text_without = pyext::re!(r#"id="asset-\d+" "#).sub("", text).into_owned();
+            let mut lines: Vec<&str> = text_without.split('\n').collect();
+            lines.sort_unstable();
+            *text = lines.join("\n");
+        }
+    }
+    parts.sort();
+    json!([crate::hex(&data[10..14]), parts])
+}
+
+pub fn epub(path: &str) -> Vec<Value> {
+    use pyext::date::Time;
+    use render::epub::{Options, render};
+    let parts = |written: Result<Vec<u8>, String>| match written {
+        Ok(data) => epub_parts(&data),
+        Err(why) => {
+            eprintln!("{why}");
+            json!("error")
+        }
+    };
+    each(path, |mut document| {
+        let old = Time { year: 1972, month: 2, day: 29, hour: 1, minute: 2, second: 3 };
+        let options = Options { modified: Some(old), ..Options::default() };
+        let mut out = vec![("default", parts(render(&document, &options, None)))];
+        let options = Options {
+            title: Some(" <A> & \u{1}ü ".into()),
+            authors: vec![" A. B ".into(), "C & D".into()],
+            language: Some(" zh-Hans-CN ".into()),
+            identifier: Some(" urn:isbn:1 ".into()),
+            modified: Some(Time { year: 2020, month: 3, day: 1, hour: 0, minute: 30, second: 59 }),
+        };
+        let files = render::files::take_pictures(&mut document);
+        out.push(("server", parts(files.and_then(|files| render(&document, &options, Some(&files))))));
         out
     })
 }

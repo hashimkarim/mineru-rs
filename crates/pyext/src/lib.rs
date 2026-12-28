@@ -2,6 +2,7 @@
 
 mod argsort;
 mod casefold_data;
+pub mod date;
 pub mod difflib;
 pub mod env;
 pub mod log;

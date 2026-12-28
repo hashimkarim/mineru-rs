@@ -11,6 +11,7 @@ base64.workspace = true
 blocks.workspace = true
 config.workspace = true
 pack.workspace = true
+pictures.workspace = true
 render.workspace = true
 encoding_rs.workspace = true
 docvortex-core.workspace = true

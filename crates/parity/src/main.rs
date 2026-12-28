@@ -89,6 +89,7 @@ fn main() {
             "render" => self::render::lines(&path),
             "to_html" => written::html(&path),
             "to_lists" => written::lists(&path),
+            "to_epub" => written::epub(&path),
             "to_docx" => written::docx(&path),
             "to_latex" => written::latex(&path),
             "risk" => risk::lines(&path),

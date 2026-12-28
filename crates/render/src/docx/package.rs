@@ -121,7 +121,9 @@ impl Package {
             }
             parts.push((name.into(), part));
         }
-        pack::write(parts.iter().map(|(name, data)| (name.as_str(), data.as_slice())))
+        let mut zip = pack::Writer::new(None);
+        parts.iter().for_each(|(name, data)| zip.add(name, data));
+        zip.finish()
     }
 }
 

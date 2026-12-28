@@ -26,7 +26,7 @@ impl Moment {
 impl Display for Moment {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let date = |days| {
-            let (y, m, d) = civil_from_days(days);
+            let (y, m, d) = pyext::date::civil_from_days(days);
             format!("{y:04}-{m:02}-{d:02}")
         };
         match *self {
@@ -45,28 +45,6 @@ pub enum Epoch {
     Mac,
 }
 
-/// Days since 1970-01-01 of a date.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let year = y.rem_euclid(400);
-    let day = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-    era * 146_097 + year * 365 + year / 4 - year / 100 + day - 719_468
-}
-
-/// The date of a number of days since 1970-01-01.
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day = z.rem_euclid(146_097);
-    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
-    let rest = day - (365 * year + year / 4 - year / 100);
-    let m = (5 * rest + 2) / 153;
-    let d = rest - (153 * m + 2) / 5 + 1;
-    let m = if m < 10 { m + 3 } else { m - 9 };
-    (year + era * 400 + i64::from(m <= 2), m, d)
-}
-
 fn clock(us: i64) -> String {
     let (s, us) = (us / 1_000_000, us % 1_000_000);
     let clock = format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60);
@@ -75,7 +53,7 @@ fn clock(us: i64) -> String {
 
 /// A date and time, if the year is one Python has.
 fn date_time(days: i64, us: i64) -> Option<Moment> {
-    (1..=9999).contains(&civil_from_days(days).0).then_some(Moment::DateTime(days, us))
+    (1..=9999).contains(&pyext::date::civil_from_days(days).0).then_some(Moment::DateTime(days, us))
 }
 
 /// `from_excel(value)`; `None` if it is out of range.
@@ -97,8 +75,8 @@ pub fn from_serial(value: f64, epoch: Epoch) -> Option<Moment> {
         return None;
     }
     let start = match epoch {
-        Epoch::Windows => days_from_civil(1899, 12, 30),
-        Epoch::Mac => days_from_civil(1904, 1, 1),
+        Epoch::Windows => pyext::date::days_from_civil(1899, 12, 30),
+        Epoch::Mac => pyext::date::days_from_civil(1904, 1, 1),
     };
     date_time(start + day as i64 + extra, us)
 }
@@ -137,12 +115,12 @@ fn microseconds(value: f64) -> Option<i128> {
 /// 1904-01-01, without parts of a second.
 pub fn after(value: f64, epoch: Epoch) -> Option<Date> {
     let start = match epoch {
-        Epoch::Windows => days_from_civil(1899, 12, 31),
-        Epoch::Mac => days_from_civil(1904, 1, 1),
+        Epoch::Windows => pyext::date::days_from_civil(1899, 12, 31),
+        Epoch::Mac => pyext::date::days_from_civil(1904, 1, 1),
     };
     let us = microseconds(value)?;
     let day_us = i128::from(DAY_US);
-    let (year, month, day) = civil_from_days(start + us.div_euclid(day_us) as i64);
+    let (year, month, day) = pyext::date::civil_from_days(start + us.div_euclid(day_us) as i64);
     let clock = clock((us.rem_euclid(day_us) as i64) / 1_000_000 * 1_000_000);
     (1..=9999).contains(&year).then(|| Date { day: format!("{year}-{month:02}-{day:02}"), clock })
 }
@@ -178,8 +156,8 @@ pub fn from_iso(text: &str) -> Option<Moment> {
         if m.get(1).is_none() {
             return Some(Moment::Time(us));
         }
-        let days = days_from_civil(y, month, d);
-        if y < 1 || !(1..=12).contains(&month) || civil_from_days(days) != (y, month, d) {
+        let days = pyext::date::days_from_civil(y, month, d);
+        if y < 1 || !(1..=12).contains(&month) || pyext::date::civil_from_days(days) != (y, month, d) {
             return None;
         }
         return Some(if m.get(5).is_some() { Moment::DateTime(days, us) } else { Moment::Date(days) });
