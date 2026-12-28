@@ -47,7 +47,7 @@ fn has_lines(kind: Kind) -> bool {
     matches!(kind, Text | RefText | DocTitle | ParagraphTitle | Caption | Footnote)
 }
 
-fn is_natural(kind: Kind) -> bool {
+pub fn is_natural(kind: Kind) -> bool {
     use Kind::*;
     has_lines(kind) || matches!(kind, AsideText | Header | Footer | PageNumber | PageFootnote | List | Index)
 }

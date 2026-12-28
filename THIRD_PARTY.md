@@ -7,6 +7,8 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | MinerU | 4.5.6 | MinerU Open Source License (Apache-2.0 with additional terms) | the whole repository |
 | DocVortex | 0.10.0 | MIT, parts Apache-2.0 and BSD-3-Clause ([licence](vendor/docvortex/LICENSE.md)) | `vendor/docvortex`: two of its Rust crates as published; its Python parts are ported in `crates` |
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `ftfy`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup`, `xml`; the sessions in `vision` |
+| mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
+| Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, part of the program |
 | CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup` |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |

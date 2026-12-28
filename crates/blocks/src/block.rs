@@ -14,7 +14,8 @@ pub type BBox = [f64; 4];
 
 macro_rules! kinds {
     ($($kind:ident $name:literal,)*) => {
-        /// What a block is. The last five only stand in what is found on a page.
+        /// What a block is. Those from `Algorithm` on only stand in what is found on
+        /// a page.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Kind { $($kind,)* }
 
@@ -65,6 +66,11 @@ kinds! {
     Footnote "footnote",
     FormulaNumber "formula_number",
     Phonetic "phonetic",
+    Title "title",
+    ListItem "list_item",
+    ImageBlock "image_block",
+    EquationBlock "equation_block",
+    Unknown "unknown",
 }
 
 impl Kind {

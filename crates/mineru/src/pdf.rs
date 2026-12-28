@@ -18,11 +18,11 @@ use pyext::log::Logger;
 use tagged::Found;
 use tagged::tree::Tree;
 
-use crate::error::{Code, Error, Result};
+use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::selection::Selection;
 use crate::transcribe::PageReader;
-use crate::{basic, found, inline_images, layout, properties, visuals, window};
+use crate::{basic, found, high, inline_images, layout, properties, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -50,6 +50,8 @@ pub struct Options {
     pub window: usize,
     /// How long pages are divided; `None` if they stay as they are.
     pub long_pages: Option<paginate::Options>,
+    /// Whether `advanced` describes pictures.
+    pub describes_pictures: bool,
 }
 
 impl Options {
@@ -63,6 +65,7 @@ impl Options {
             straightens: true,
             window: 64,
             long_pages: Some(paginate::Options::default()),
+            describes_pictures: true,
         }
     }
 }
@@ -87,7 +90,15 @@ fn read_pictures(
         let end = count.min(start + options.window.max(1));
         out.extend(match options.tier {
             Tier::Flash => window::read_flash(data, start..end, models, &how)?,
-            _ => basic::read(data, start..end, models, &how, is_scan)?,
+            Tier::Basic => basic::read(data, start..end, models, &how, is_scan)?,
+            _ => {
+                let task = high::Task {
+                    finds_blocks: options.tier == Tier::Advanced,
+                    describes: options.describes_pictures,
+                    is_only_page: count == 1,
+                };
+                high::read(data, start..end, models, models.reader()?, &how, task, is_scan)?
+            }
         });
     }
     Ok(out)
@@ -216,9 +227,6 @@ fn read(
         Ocr::Txt => false,
         Ocr::Ocr => true,
     };
-    if !matches!(options.tier, Tier::Flash | Tier::Basic) {
-        return Err(Error::new(Code::InvalidRequest, "only the tiers flash and basic are there so far"));
-    }
     let (mut sizes, mut transforms) = (Vec::new(), Vec::new());
     let mut pages = if is_scan || options.tier != Tier::Flash {
         let found = read_pictures(&data, document.page_count(), models, options, is_scan)?;

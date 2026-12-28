@@ -137,6 +137,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `mineru::pdf`, `mineru-kit parse`: `flash` | done for text and scans (lines, tables' orientation, straightened pages), page ranges, zip output, long pages; the configuration file not started | `parity/stage.sh flash`: middle JSON and Markdown equal on olmocr (420 of 420 lines in 210 files), sub10 (20 of 20), docs (10 of 10 in five documents, 292 pages), docs-small (4 of 4) and hostile (10 of 10). `parity/stage.sh archive`: every file in the zip archive, with the pictures byte by byte, for all pages and for `-p 1,3-4,r2`: equal on sub10 (98 of 98 files), hostile (30 of 30) and docs-small (273 of 273) |
 | `mineru-kit parse`: `basic` | done but for what `flash` lacks too | `parity/stage.sh basic`: middle JSON and Markdown equal on sub10, hostile, docs-small (17 files) and on 8 made pages with seals (`make_seals.py`); olmocr 420 of 420 lines in 210 files; docs 10 of 10 lines in five documents (292 pages) |
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
+| `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off; the engines not started | with the row below |
+| `mineru::{high,review}`: the tiers `standard` and `advanced` | in progress: pages done, no engine yet | `parity/stage.sh high sub10`: middle JSON and Markdown equal, 20 of 20 lines, with the answers that the large model gave to Python (`parity/answers.py`) |
 | Everything else | not started | |
 
 ## Deliberate differences

@@ -1,0 +1,16 @@
+[package]
+name = "vlm"
+description = "The model that reads parts of pages: what it is asked, and what its answers mean"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+blocks.workspace = true
+imgops.workspace = true
+png.workspace = true
+pyext.workspace = true
+serde_json.workspace = true
+ttf-parser.workspace = true

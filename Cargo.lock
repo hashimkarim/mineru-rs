@@ -588,6 +588,7 @@ dependencies = [
  "tagged",
  "unicode-normalization",
  "vision",
+ "vlm",
  "xml",
 ]
 
@@ -778,6 +779,7 @@ dependencies = [
  "tables",
  "tagged",
  "vision",
+ "vlm",
  "zip",
 ]
 
@@ -1276,6 +1278,19 @@ dependencies = [
  "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "vlm"
+version = "4.5.6"
+dependencies = [
+ "base64",
+ "blocks",
+ "imgops",
+ "png",
+ "pyext",
+ "serde_json",
+ "ttf-parser",
 ]
 
 [[package]]

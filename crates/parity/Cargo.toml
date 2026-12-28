@@ -22,6 +22,7 @@ pdfobj.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 vision.workspace = true
+vlm.workspace = true
 tables.workspace = true
 tagged.workspace = true
 zip.workspace = true

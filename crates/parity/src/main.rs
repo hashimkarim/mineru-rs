@@ -1,6 +1,7 @@
 //! `parity STAGE FILE...` writes one JSON line per page or file. The scripts in
 //! `parity/` write the same lines from Python.
 
+mod answers;
 mod bent;
 mod cells;
 mod classify;
@@ -66,6 +67,8 @@ fn main() {
             "classify" => classify::lines(&path),
             "flash" => finals::lines(&path, blocks::document::Tier::Flash),
             "basic" => finals::lines(&path, blocks::document::Tier::Basic),
+            "high" => finals::lines(&path, blocks::document::Tier::Standard),
+            "xhigh" => finals::lines(&path, blocks::document::Tier::Advanced),
             "archive" => finals::archives(&path, blocks::document::Tier::Flash),
             "archive_basic" => finals::archives(&path, blocks::document::Tier::Basic),
             "fill" => fill::lines(&path),
@@ -85,11 +88,16 @@ fn main() {
 
 /// The models of the reference.
 fn models() -> mineru::models::Models {
-    mineru::models::Models::new(std::env::var_os("MODELS").expect("MODELS is set").into())
+    let folder = std::env::var_os("MODELS").expect("MODELS is set");
+    mineru::models::Models::new(folder.into()).with_reader(answers::reader())
 }
 
 fn digest(data: &[u8]) -> String {
-    Sha256::digest(data)[..8].iter().map(|b| format!("{b:02x}")).collect()
+    hex(&Sha256::digest(data)[..8])
+}
+
+fn hex(data: &[u8]) -> String {
+    data.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A name as text: UTF-8, else GBK, else Latin-1.

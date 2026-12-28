@@ -206,7 +206,12 @@ pub fn has_text(kind: Kind) -> bool {
 
 /// Which lines each block holds, by its place on the page. A piece belongs to
 /// the first block that holds most of it.
-pub fn assign(blocks: &[Block], pieces: Vec<Piece>, size: Size) -> Vec<(usize, Vec<Line>)> {
+pub fn assign(
+    blocks: &[Block],
+    pieces: Vec<Piece>,
+    size: Size,
+    has_text: impl Fn(Kind) -> bool,
+) -> Vec<(usize, Vec<Line>)> {
     let mut left: Vec<Option<Piece>> = pieces.into_iter().map(Some).collect();
     let mut out = Vec::new();
     for (at, block) in blocks.iter().enumerate().filter(|(_, b)| has_text(b.kind)) {

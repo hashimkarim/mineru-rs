@@ -47,6 +47,7 @@ tagged = { path = "crates/tagged" }
 tables = { path = "crates/tables" }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
+vlm = { path = "crates/vlm" }
 vision = { path = "crates/vision" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 

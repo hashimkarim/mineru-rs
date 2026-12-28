@@ -304,6 +304,8 @@ pub struct Straight {
     pub matrix: Matrix,
     /// From shares of the new page to shares of the old one, by rows.
     pub to_source: [[f64; 3]; 3],
+    /// It was bent, and not only turned by right angles.
+    pub is_bent: bool,
 }
 
 /// Straightens a page that the layout model found to be turned or bent.
@@ -316,6 +318,7 @@ pub fn straighten(page: &Rgb, scale: f64, shape: &Shape) -> Option<Straight> {
         let weak = weaker(size, &full, plan.turns, shape);
         Some(weak.and_then(|weak| frame(size, &weak, shape, plan.is_only_sheared)).unwrap_or(whole))
     });
+    let is_bent = framed.is_some();
     let (image, matrix, scale) = match framed {
         Some(Frame { matrix, size, scale: more }) => {
             // Pixels are at their middles.
@@ -335,7 +338,7 @@ pub fn straighten(page: &Rgb, scale: f64, shape: &Shape) -> Option<Straight> {
     let back = product(&diagonal(1.0 / w, 1.0 / h), &inverse(&matrix)?);
     let back = product(&back, &diagonal(image.w as f64, image.h as f64));
     let to_source = std::array::from_fn(|r| std::array::from_fn(|c| back[r * 3 + c]));
-    Some(Straight { image, scale, matrix, to_source })
+    Some(Straight { image, scale, matrix, to_source, is_bent })
 }
 
 #[cfg(test)]

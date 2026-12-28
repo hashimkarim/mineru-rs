@@ -3,6 +3,10 @@
 
 use blocks::block::{BBox, Block, Kind, Picture};
 use imgops::{Rgb, encode_webp};
+use native::geom;
+
+/// So much of a block in a group of pictures belongs to it.
+pub const IN_GROUP: f64 = 0.8;
 
 /// What `bbox` (pixels) covers of a page, turned upright.
 pub fn crop(page: &Rgb, bbox: BBox, angle: i32) -> Option<Picture> {
@@ -25,9 +29,19 @@ pub fn needs_picture(block: &Block) -> bool {
     is_visual(block.kind) && block.image.inline.is_none()
 }
 
+/// Makes one picture of each group of pictures, without the blocks in it.
+fn join_groups(blocks: &mut Vec<Block>) {
+    let is_group = |b: &Block| b.kind == Kind::ImageBlock;
+    let groups: Vec<BBox> = blocks.iter().filter(|b| is_group(b)).filter_map(|b| geom::valid(b.bbox?)).collect();
+    let is_inside = |b: BBox| groups.iter().any(|group| geom::share_in(&b, group) >= IN_GROUP);
+    blocks.retain(|b| is_group(b) || !b.bbox.and_then(geom::valid).is_some_and(is_inside));
+    blocks.iter_mut().filter(|b| b.kind == Kind::ImageBlock).for_each(|b| b.kind = Kind::Image);
+}
+
 /// Gives the blocks of a page their pictures. `None` if one of them has no
 /// size on the page.
-pub fn attach(blocks: &mut [Block], page: &Rgb) -> Option<()> {
+pub fn attach(blocks: &mut Vec<Block>, page: &Rgb) -> Option<()> {
+    join_groups(blocks);
     let (w, h) = (page.w as f64, page.h as f64);
     for block in blocks.iter_mut().filter(|b| needs_picture(b)) {
         let [x0, y0, x1, y1] = block.bbox?;

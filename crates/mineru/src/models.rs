@@ -19,6 +19,7 @@ pub struct Models {
     text: OnceLock<text::Model>,
     formulas: OnceLock<formula::Model>,
     tables: OnceLock<tables::Models>,
+    reader: OnceLock<vlm::Reader>,
     pub languages: Guesser,
 }
 
@@ -66,6 +67,16 @@ impl Models {
 
     pub fn tables(&self) -> Result<&tables::Models> {
         self.get(&self.tables, "Table", tables::Models::open)
+    }
+
+    /// The same with a model that reads parts of pages.
+    pub fn with_reader(self, reader: vlm::Reader) -> Self {
+        Self { reader: reader.into(), ..self }
+    }
+
+    /// The model that reads parts of pages.
+    pub fn reader(&self) -> Result<&vlm::Reader> {
+        self.reader.get().ok_or_else(|| "there is no model for this tier".into())
     }
 
     /// Fails if a model is missing that scans need in the tier `flash`.

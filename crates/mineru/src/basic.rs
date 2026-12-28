@@ -26,7 +26,7 @@ use crate::models::Models;
 use crate::native_text::{self, MAX_CHARS};
 use crate::ocr::{self, Area, Pixels, Strip};
 use crate::window::{self, Found, Options, Page};
-use crate::{seals, visuals};
+use crate::{high, seals, visuals};
 
 const LOG: Logger = Logger("mineru");
 
@@ -39,21 +39,23 @@ const TABLE_TEXT: f64 = 0.9;
 const SMALL_FORMULA: f64 = 0.035;
 const CERTAIN_FORMULA: f64 = 0.90;
 
-struct Formula {
-    place: Place,
+pub(crate) struct Formula {
+    pub place: Place,
     /// In pixels.
-    bbox: BBox,
-    latex: String,
+    pub bbox: BBox,
+    pub latex: String,
+    /// How `latex` is to be taken, if that is known.
+    pub form: Option<Form>,
 }
 
 /// A page with what this tier needs besides.
-struct Work {
-    page: Page,
+pub(crate) struct Work {
+    pub page: Page,
     /// What the file says, if that is to be used.
-    source: Option<PageSource>,
-    formulas: Vec<Formula>,
+    pub source: Option<PageSource>,
+    pub formulas: Vec<Formula>,
     /// Where no text is to be looked for.
-    masks: Vec<BBox>,
+    pub masks: Vec<BBox>,
 }
 
 fn is_blank(block: &Block) -> bool {
@@ -62,7 +64,7 @@ fn is_blank(block: &Block) -> bool {
 
 /// The table that holds the middle of `item`; of several the one that covers
 /// most of it.
-fn owner(item: &BBox, tables: &[BBox]) -> Option<usize> {
+pub(crate) fn owner(item: &BBox, tables: &[BBox]) -> Option<usize> {
     let (x, y) = (geom::center_x(item), geom::center_y(item));
     let common = |t: &BBox| {
         let w = item[2].min(t[2]) - item[0].max(t[0]);
@@ -75,14 +77,14 @@ fn owner(item: &BBox, tables: &[BBox]) -> Option<usize> {
 
 impl Page {
     /// The pixels of a block, not rounded.
-    fn place(&self, block: &Block) -> Option<BBox> {
+    pub fn place(&self, block: &Block) -> Option<BBox> {
         let (b, [w, h]) = (block.bbox?, self.pixels());
         geom::coerce([b[0] * w, b[1] * h, b[2] * w, b[3] * h])
     }
 
     /// The pixels of a region. As in Python, what lies in the first pixel is
     /// the whole page.
-    fn place_of(&self, region: &Region) -> Option<BBox> {
+    pub fn place_of(&self, region: &Region) -> Option<BBox> {
         let (b, [w, h]) = (region.bbox.map(|v| v as f64), self.pixels());
         if b.iter().all(|v| (0.0..=1.0).contains(v)) {
             return geom::coerce([b[0] * w, b[1] * h, b[2] * w, b[3] * h]);
@@ -128,7 +130,11 @@ fn common_angle(runs: &[Run], table: &BBox, rotation: i32) -> Option<i32> {
 
 /// Turns tables as the text of the file runs in them, and as they look where
 /// that says too little.
-fn stand_tables(work: &mut [Work], models: &Models) -> vision::Result<()> {
+pub(crate) fn stand_tables(
+    work: &mut [&mut Work],
+    models: &Models,
+    place: &dyn Fn(&Page, &Region) -> Option<Pixels>,
+) -> vision::Result<()> {
     let angles = |work: &Work| -> HashMap<Pixels, i32> {
         let page = &work.page;
         let mut tables = page.regions.iter().filter(|r| r.label == Label::Table).peekable();
@@ -140,14 +146,14 @@ fn stand_tables(work: &mut [Work], models: &Models) -> vision::Result<()> {
         };
         tables.filter_map(angle).collect()
     };
-    let known: Vec<HashMap<Pixels, i32>> = work.iter().map(angles).collect();
+    let known: Vec<HashMap<Pixels, i32>> = work.iter().map(|w| angles(w)).collect();
     let mut pages: Vec<&mut Page> = work.iter_mut().map(|w| &mut w.page).collect();
-    window::stand_tables(&mut pages, models, &|page, region| known[page].get(&region.bbox).copied())
+    window::stand_tables(&mut pages, models, &|page, region| known[page].get(&region.bbox).copied(), place)
 }
 
 /// Fills tables whose cells are certain from the file, and removes what was
 /// found in them.
-fn recover_tables(page: &mut Page, source: &PageSource) {
+pub(crate) fn recover_tables(page: &mut Page, source: &PageSource) {
     use Kind::*;
     let is_table = |b: &(usize, &Block)| b.1.kind == Table;
     let place = |(i, b): (usize, &Block)| Some((i, page.place(b)?));
@@ -210,20 +216,29 @@ fn formulas(page: &Page) -> Vec<Formula> {
         let is_small = geom::width(&bbox).max(geom::height(&bbox)) <= w.min(h) * SMALL_FORMULA;
         let is_text =
             place == Place::Inline && region.score < CERTAIN_FORMULA && is_small && owner(&bbox, &tables).is_some();
-        (!is_text).then(|| Formula { place, bbox, latex: String::new() })
+        (!is_text).then(|| Formula { place, bbox, latex: String::new(), form: None })
     };
     page.regions.iter().filter_map(formula).collect()
 }
 
 /// Reads the formulas of a window.
 fn read_formulas(work: &mut [Work], models: &Models) -> vision::Result<()> {
-    let mut crops = Vec::new();
     let mut places = Vec::new();
     for (page, w) in work.iter_mut().enumerate() {
         w.formulas = formulas(&w.page);
         w.masks = w.formulas.iter().map(|f| f.bbox).collect();
-        let image = &w.page.image;
-        for (at, formula) in w.formulas.iter().enumerate() {
+        places.extend((0..w.formulas.len()).map(|at| (page, at)));
+    }
+    read_latex(work, places, models)
+}
+
+/// Reads some formulas, given by their page and number.
+pub(crate) fn read_latex(work: &mut [Work], wanted: Vec<(usize, usize)>, models: &Models) -> vision::Result<()> {
+    let mut crops = Vec::new();
+    let mut places = Vec::new();
+    for (page, at) in wanted {
+        let (image, formula) = (&work[page].page.image, &work[page].formulas[at]);
+        {
             let within = |v: f64, most: usize| v.clamp(0.0, most as f64) as usize;
             let [x0, y0, x1, y1] = formula.bbox;
             let corners = [within(x0, image.w), within(y0, image.h), within(x1, image.w), within(y1, image.h)];
@@ -273,6 +288,9 @@ fn dollar_parts(latex: &str) -> Option<Vec<String>> {
 fn piece(formula: &Formula, page: &Page) -> Option<Piece> {
     let bbox = lines::in_points(formula.bbox, page.size, page.scale)?;
     let latex = pyext::strip(&formula.latex);
+    if let Some(form) = formula.form {
+        return Some(Piece::new(bbox, latex.into(), form));
+    }
     let Some(parts) = dollar_parts(latex) else { return Some(Piece::new(bbox, latex.into(), Form::Formula)) };
     let shown = |(i, part): (usize, &String)| if i % 2 == 1 { format!(r"\({part}\)") } else { part.clone() };
     let text: String = parts.iter().enumerate().map(shown).collect();
@@ -472,7 +490,7 @@ struct Filled {
 
 /// Puts text and formulas into lines, and these into blocks. `strips` are the
 /// lines on the picture, which hold `read` if the page is a scan.
-fn fill(work: &mut Work, strips: Vec<Strip>, read: Option<Vec<ocr::Line>>) -> Filled {
+fn fill(work: &mut Work, strips: Vec<Strip>, read: Option<Vec<ocr::Line>>, holds_lines: fn(Kind) -> bool) -> Filled {
     let page = &work.page;
     let inline = || work.formulas.iter().filter(|f| f.place == Place::Inline);
     let mut pieces: Vec<Piece> = inline().filter_map(|f| piece(f, page)).collect();
@@ -480,7 +498,7 @@ fn fill(work: &mut Work, strips: Vec<Strip>, read: Option<Vec<ocr::Line>>) -> Fi
         read.unwrap_or_else(|| strips.iter().map(|s| ocr::Line { bbox: s.bbox, text: String::new() }).collect());
     pieces.extend(window::pieces(page, found));
     let Some(source) = work.source.take() else {
-        let lines = lines::assign(&page.blocks, pieces, page.size);
+        let lines = lines::assign(&page.blocks, pieces, page.size, holds_lines);
         return Filled { lines, text: PageText::silent(PageSource::empty(page.size)) };
     };
     let places = |kind: Kind| page.blocks.iter().filter(move |b| b.kind == kind).filter_map(|b| page.points(b));
@@ -500,7 +518,7 @@ fn fill(work: &mut Work, strips: Vec<Strip>, read: Option<Vec<ocr::Line>>) -> Fi
         PageText::silent(source)
     };
     let pieces = native_text::fill(pieces, &text.source, &page.image, page.scale);
-    let mut lines = lines::assign(&page.blocks, pieces, page.size);
+    let mut lines = lines::assign(&page.blocks, pieces, page.size, holds_lines);
     if is_readable {
         let bodies = page.blocks.iter().enumerate().filter(|(_, b)| b.kind == Kind::Text);
         let bodies = bodies.filter_map(|(i, b)| Some((i, page.points(b)?))).collect();
@@ -536,7 +554,7 @@ fn native_kind(kind: Kind) -> Option<native::model::Kind> {
 }
 
 /// Reads the text on seals.
-fn read_seals(page: &mut Page, models: &Models) -> vision::Result<()> {
+pub(crate) fn read_seals(page: &mut Page, models: &Models) -> vision::Result<()> {
     if !page.blocks.iter().any(seals::is_seal) {
         return Ok(());
     }
@@ -573,12 +591,35 @@ fn style(blocks: &mut [Block], text: &PageText) {
 }
 
 /// Runs over the pages of a window, several at a time.
-fn each<A: Send, B: Send>(items: Vec<A>, f: impl Fn(A) -> vision::Result<B> + Sync) -> vision::Result<Vec<B>> {
+pub(crate) fn each<A: Send, B: Send>(
+    items: Vec<A>,
+    f: impl Fn(A) -> vision::Result<B> + Sync,
+) -> vision::Result<Vec<B>> {
     let items: Vec<Mutex<Option<A>>> = items.into_iter().map(|item| Mutex::new(Some(item))).collect();
     spread(items.len(), |at| {
         let item = items[at].lock().unwrap_or_else(PoisonError::into_inner).take();
         f(item.ok_or("an item is taken once")?)
     })
+}
+
+/// Draws the pages of a window, finds what is on them, and reads the text of
+/// the file if it has some.
+pub(crate) fn look(
+    data: &Arc<[u8]>,
+    window: &Range<usize>,
+    models: &Models,
+    options: &Options,
+    is_scan: bool,
+) -> Result<Vec<Work>> {
+    let failed = |e: Error| -> vision::Error { Box::new(e) };
+    let look = |at| {
+        let document = Document::open(data.clone())?;
+        let index = window.start + at;
+        let page = window::look(&document, index, models.layout()?, options).map_err(failed)?;
+        let source = if is_scan { None } else { Some(PageSource::read(&document, index)?) };
+        Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
+    };
+    timed("layout", || spread(window.len(), look)).map_err(Error::from)
 }
 
 /// Reads the pages of a window. The text of files that have it is taken from
@@ -590,18 +631,8 @@ pub fn read(
     options: &Options,
     is_scan: bool,
 ) -> Result<Vec<Found>> {
-    let failed = |e: Error| -> vision::Error { Box::new(e) };
-    let mut work = timed("layout", || {
-        spread(window.len(), |at| {
-            let document = Document::open(data.clone())?;
-            let index = window.start + at;
-            let page = window::look(&document, index, models.layout()?, options).map_err(failed)?;
-            let source = if is_scan { None } else { Some(PageSource::read(&document, index)?) };
-            Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
-        })
-    })
-    .map_err(Error::from)?;
-    timed("turning tables", || stand_tables(&mut work, models))?;
+    let mut work = look(data, &window, models, options, is_scan)?;
+    timed("turning tables", || stand_tables(&mut work.iter_mut().collect::<Vec<_>>(), models, &Page::crop_place))?;
     let mut work = each(work, |mut w| {
         w.page.build_blocks(is_scan);
         if let Some(source) = &w.source {
@@ -613,15 +644,50 @@ pub fn read(
     timed("tables", || read_tables(&mut work, models))?;
     work.iter_mut().for_each(fill_formulas);
     read_numbers(&mut work, models)?;
+    let steps = Steps {
+        is_scan,
+        reads_lines: true,
+        has_escapes: false,
+        has_text: lines::has_text,
+        holds_lines: lines::has_text,
+        last: &|_, page| read_seals(page, models),
+    };
+    finish(work, models, &steps)
+}
+
+/// How the text gets into the blocks.
+pub(crate) struct Steps<'a> {
+    pub is_scan: bool,
+    /// Whether the lines of scans are read, or only looked for.
+    pub reads_lines: bool,
+    /// Whether blocks have text of the large model, which escapes dollars.
+    pub has_escapes: bool,
+    /// In which blocks lines are looked for.
+    pub has_text: fn(Kind) -> bool,
+    /// Which blocks can have lines.
+    pub holds_lines: fn(Kind) -> bool,
+    /// What is done with each page at the end.
+    pub last: &'a (dyn Fn(usize, &mut Page) -> vision::Result<()> + Sync),
+}
+
+/// Puts the lines of the pages into their blocks, and gives these their
+/// pictures.
+pub(crate) fn finish(mut work: Vec<Work>, models: &Models, steps: &Steps) -> Result<Vec<Found>> {
+    let is_scan = steps.is_scan;
+    let reads_lines = is_scan && steps.reads_lines;
     work.iter_mut().for_each(|w| window::join_numbers(&mut w.page.blocks));
     let mut strips = timed("finding lines", || {
         spread(work.len(), |at| {
-            let how =
-                Area { masks: work[at].masks.clone(), looks_twice: is_scan, only_places: !is_scan, ..Area::default() };
-            window::find_lines(&work[at].page, models.lines()?, &how)
+            let how = Area {
+                masks: work[at].masks.clone(),
+                looks_twice: is_scan,
+                only_places: !reads_lines,
+                ..Area::default()
+            };
+            window::find_lines(&work[at].page, models.lines()?, &how, steps.has_text)
         })
     })?;
-    let read = if is_scan {
+    let read = if reads_lines {
         timed("reading lines", || ocr::read(models.text()?, std::mem::take(&mut strips)))?
             .into_iter()
             .map(Some)
@@ -632,7 +698,7 @@ pub fn read(
     strips.resize_with(work.len(), Vec::new);
     let parts: Vec<_> = work.into_iter().zip(strips).zip(read).collect();
     let mut filled = each(parts, |((mut w, strips), read)| {
-        let filled = fill(&mut w, strips, read);
+        let filled = fill(&mut w, strips, read, steps.holds_lines);
         Ok((w.page, filled))
     })?;
     if !is_scan {
@@ -641,13 +707,15 @@ pub fn read(
         timed("reading lines", || native_text::read_pending(models.text()?, pieces))?;
     }
     let done = timed("finishing pages", || {
-        each(filled, |(mut page, Filled { mut lines, text })| {
+        each(filled.into_iter().enumerate().collect(), |(at, (mut page, Filled { mut lines, text }))| {
             if !is_scan {
                 native_text::drop_private(&mut lines);
             }
-            window::fill(&mut page, lines, is_scan.then_some(models))?;
+            let escaped = if steps.has_escapes { high::escaped_dollars(&page.blocks) } else { Vec::new() };
+            window::fill(&mut page, lines, reads_lines.then_some(models))?;
             style(&mut page.blocks, &text);
-            read_seals(&mut page, models)?;
+            escaped.into_iter().for_each(|at| high::unescape_dollars(&mut page.blocks[at]));
+            (steps.last)(at, &mut page)?;
             visuals::attach(&mut page.blocks, &page.image).ok_or("a picture cannot be cut out")?;
             Ok(Found { blocks: page.blocks, straightened: page.straightened })
         })

@@ -22,4 +22,5 @@ tables.workspace = true
 tagged.workspace = true
 unicode-normalization.workspace = true
 vision.workspace = true
+vlm.workspace = true
 xml.workspace = true
