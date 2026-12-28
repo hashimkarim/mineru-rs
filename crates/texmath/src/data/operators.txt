@@ -1,0 +1,1106 @@
+# Operators of MathML: text, form and properties. Made by tools/gen_formula_tables.py from mathml2omml 0.0.2.
+‘	prefix	f
+’	postfix	f
+“	prefix	f
+”	postfix	f
+(	prefix	fs
+)	postfix	fs
+[	prefix	fs
+]	postfix	fs
+{	prefix	fs
+|	prefix	fs
+|	postfix	fs
+||	prefix	fs
+||	postfix	fs
+|||	prefix	fs
+|||	postfix	fs
+}	postfix	fs
+‖	prefix	fs
+‖	postfix	fs
+⌈	prefix	fs
+⌉	postfix	fs
+⌊	prefix	fs
+⌋	postfix	fs
+〈	prefix	fs
+〉	postfix	fs
+❲	prefix	fs
+❳	postfix	fs
+⟦	prefix	fs
+⟧	postfix	fs
+⟨	prefix	fs
+⟩	postfix	fs
+⟪	prefix	fs
+⟫	postfix	fs
+⟬	prefix	fs
+⟭	postfix	fs
+⟮	prefix	fs
+⟯	postfix	fs
+⦀	prefix	fs
+⦀	postfix	fs
+⦃	prefix	fs
+⦄	postfix	fs
+⦅	prefix	fs
+⦆	postfix	fs
+⦇	prefix	fs
+⦈	postfix	fs
+⦉	prefix	fs
+⦊	postfix	fs
+⦋	prefix	fs
+⦌	postfix	fs
+⦍	prefix	fs
+⦎	postfix	fs
+⦏	prefix	fs
+⦐	postfix	fs
+⦑	prefix	fs
+⦒	postfix	fs
+⦓	prefix	fs
+⦔	postfix	fs
+⦕	prefix	fs
+⦖	postfix	fs
+⦗	prefix	fs
+⦘	postfix	fs
+⧼	prefix	fs
+⧽	postfix	fs
+;	infix	
+, 	infix	
+⁣	infix	
+∴	infix	
+∵	infix	
+->	infix	
+..	postfix	
+...	postfix	
+:	infix	
+϶	infix	
+…	infix	
+⋮	infix	
+⋯	infix	
+⋱	infix	
+∋	infix	
+⊢	infix	
+⊣	infix	
+⊤	infix	
+⊨	infix	
+⊩	infix	
+⊬	infix	
+⊭	infix	
+⊮	infix	
+⊯	infix	
+∨	infix	
+&&	infix	
+∧	infix	
+∀	prefix	
+∃	prefix	
+∄	prefix	
+∁	infix	
+∈	infix	
+∉	infix	
+∌	infix	
+⊂	infix	
+⊂⃒	infix	
+⊃	infix	
+⊃⃒	infix	
+⊄	infix	
+⊅	infix	
+⊆	infix	
+⊇	infix	
+⊈	infix	
+⊉	infix	
+⊊	infix	
+⊋	infix	
+<=	infix	
+≤	infix	
+≥	infix	
+>	infix	
+>=	infix	
+≯	infix	
+<	infix	
+≮	infix	
+≈	infix	
+∼	infix	
+≉	infix	
+≢	infix	
+≠	infix	
+!=	infix	
+*=	infix	
++=	infix	
+-=	infix	
+/=	infix	
+:=	infix	
+=	infix	
+==	infix	
+∝	infix	
+∤	infix	
+∥	infix	
+∦	infix	
+≁	infix	
+≃	infix	
+≄	infix	
+≅	infix	
+≆	infix	
+≇	infix	
+≍	infix	
+≔	infix	
+≗	infix	
+≙	infix	
+≚	infix	
+≛	infix	
+≜	infix	
+≟	infix	
+≡	infix	
+≨	infix	
+≩	infix	
+≪	infix	
+≪̸	infix	
+≫	infix	
+≫̸	infix	
+≭	infix	
+≰	infix	
+≱	infix	
+≺	infix	
+≻	infix	
+≼	infix	
+≽	infix	
+⊀	infix	
+⊁	infix	
+⊥	infix	
+⊴	infix	
+⊵	infix	
+⋉	infix	
+⋊	infix	
+⋋	infix	
+⋌	infix	
+⋔	infix	
+⋖	infix	
+⋗	infix	
+⋘	infix	
+⋙	infix	
+⋪	infix	
+⋫	infix	
+⋬	infix	
+⋭	infix	
+■	infix	
+□	infix	
+▪	infix	
+▫	infix	
+▭	infix	
+▮	infix	
+▯	infix	
+▰	infix	
+▱	infix	
+△	infix	
+▴	infix	
+▵	infix	
+▶	infix	
+▷	infix	
+▸	infix	
+▹	infix	
+▼	infix	
+▽	infix	
+▾	infix	
+▿	infix	
+◀	infix	
+◁	infix	
+◂	infix	
+◃	infix	
+◄	infix	
+◅	infix	
+◆	infix	
+◇	infix	
+◈	infix	
+◉	infix	
+◌	infix	
+◍	infix	
+◎	infix	
+●	infix	
+◖	infix	
+◗	infix	
+◦	infix	
+⧀	infix	
+⧁	infix	
+⧣	infix	
+⧤	infix	
+⧥	infix	
+⧦	infix	
+⧳	infix	
+⪇	infix	
+⪈	infix	
+⪯	infix	
+⪯̸	infix	
+⪰	infix	
+⪰̸	infix	
+⁄	infix	s
+∆	infix	
+∊	infix	
+∍	infix	
+∎	infix	
+∕	infix	s
+∗	infix	
+∘	infix	
+∙	infix	
+∟	infix	
+∣	infix	
+∶	infix	
+∷	infix	
+∸	infix	
+∹	infix	
+∺	infix	
+∻	infix	
+∽	infix	
+∽̱	infix	
+∾	infix	
+∿	infix	
+≂	infix	
+≂̸	infix	
+≊	infix	
+≋	infix	
+≌	infix	
+≎	infix	
+≎̸	infix	
+≏	infix	
+≏̸	infix	
+≐	infix	
+≑	infix	
+≒	infix	
+≓	infix	
+≕	infix	
+≖	infix	
+≘	infix	
+≝	infix	
+≞	infix	
+≣	infix	
+≦	infix	
+≦̸	infix	
+≧	infix	
+≬	infix	
+≲	infix	
+≳	infix	
+≴	infix	
+≵	infix	
+≶	infix	
+≷	infix	
+≸	infix	
+≹	infix	
+≾	infix	
+≿	infix	
+≿̸	infix	
+⊌	infix	
+⊍	infix	
+⊎	infix	
+⊏	infix	
+⊏̸	infix	
+⊐	infix	
+⊐̸	infix	
+⊑	infix	
+⊒	infix	
+⊓	infix	
+⊔	infix	
+⊚	infix	
+⊛	infix	
+⊜	infix	
+⊝	infix	
+⊦	infix	
+⊧	infix	
+⊪	infix	
+⊫	infix	
+⊰	infix	
+⊱	infix	
+⊲	infix	
+⊳	infix	
+⊶	infix	
+⊷	infix	
+⊹	infix	
+⊺	infix	
+⊻	infix	
+⊼	infix	
+⊽	infix	
+⊾	infix	
+⊿	infix	
+⋄	infix	
+⋆	infix	
+⋇	infix	
+⋈	infix	
+⋍	infix	
+⋎	infix	
+⋏	infix	
+⋐	infix	
+⋑	infix	
+⋒	infix	
+⋓	infix	
+⋕	infix	
+⋚	infix	
+⋛	infix	
+⋜	infix	
+⋝	infix	
+⋞	infix	
+⋟	infix	
+⋠	infix	
+⋡	infix	
+⋢	infix	
+⋣	infix	
+⋤	infix	
+⋥	infix	
+⋦	infix	
+⋧	infix	
+⋨	infix	
+⋩	infix	
+⋰	infix	
+⋲	infix	
+⋳	infix	
+⋴	infix	
+⋵	infix	
+⋶	infix	
+⋷	infix	
+⋸	infix	
+⋹	infix	
+⋺	infix	
+⋻	infix	
+⋼	infix	
+⋽	infix	
+⋾	infix	
+⋿	infix	
+▲	infix	
+❘	infix	
+⦁	infix	
+⦂	infix	
+⦠	infix	
+⦡	infix	
+⦢	infix	
+⦣	infix	
+⦤	infix	
+⦥	infix	
+⦦	infix	
+⦧	infix	
+⦨	infix	
+⦩	infix	
+⦪	infix	
+⦫	infix	
+⦬	infix	
+⦭	infix	
+⦮	infix	
+⦯	infix	
+⦰	infix	
+⦱	infix	
+⦲	infix	
+⦳	infix	
+⦴	infix	
+⦵	infix	
+⦶	infix	
+⦷	infix	
+⦸	infix	
+⦹	infix	
+⦺	infix	
+⦻	infix	
+⦼	infix	
+⦽	infix	
+⦾	infix	
+⦿	infix	
+⧂	infix	
+⧃	infix	
+⧄	infix	
+⧅	infix	
+⧆	infix	
+⧇	infix	
+⧈	infix	
+⧉	infix	
+⧊	infix	
+⧋	infix	
+⧌	infix	
+⧍	infix	
+⧎	infix	
+⧏	infix	
+⧏̸	infix	
+⧐	infix	
+⧐̸	infix	
+⧑	infix	
+⧒	infix	
+⧓	infix	
+⧔	infix	
+⧕	infix	
+⧖	infix	
+⧗	infix	
+⧘	infix	
+⧙	infix	
+⧛	infix	
+⧜	infix	
+⧝	infix	
+⧞	infix	
+⧠	infix	
+⧡	infix	
+⧢	infix	
+⧧	infix	
+⧨	infix	
+⧩	infix	
+⧪	infix	
+⧫	infix	
+⧬	infix	
+⧭	infix	
+⧮	infix	
+⧰	infix	
+⧱	infix	
+⧲	infix	
+⧵	infix	
+⧶	infix	
+⧷	infix	
+⧸	infix	
+⧹	infix	
+⧺	infix	
+⧻	infix	
+⧾	infix	
+⧿	infix	
+⨝	infix	
+⨞	infix	
+⨟	infix	
+⨠	infix	
+⨡	infix	
+⨢	infix	
+⨣	infix	
+⨤	infix	
+⨥	infix	
+⨦	infix	
+⨧	infix	
+⨨	infix	
+⨩	infix	
+⨪	infix	
+⨫	infix	
+⨬	infix	
+⨭	infix	
+⨮	infix	
+⨰	infix	
+⨱	infix	
+⨲	infix	
+⨳	infix	
+⨴	infix	
+⨵	infix	
+⨶	infix	
+⨷	infix	
+⨸	infix	
+⨹	infix	
+⨺	infix	
+⨻	infix	
+⨼	infix	
+⨽	infix	
+⨾	infix	
+⩀	infix	
+⩁	infix	
+⩂	infix	
+⩃	infix	
+⩄	infix	
+⩅	infix	
+⩆	infix	
+⩇	infix	
+⩈	infix	
+⩉	infix	
+⩊	infix	
+⩋	infix	
+⩌	infix	
+⩍	infix	
+⩎	infix	
+⩏	infix	
+⩐	infix	
+⩑	infix	
+⩒	infix	
+⩓	infix	
+⩔	infix	
+⩕	infix	
+⩖	infix	
+⩗	infix	
+⩘	infix	
+⩙	infix	
+⩚	infix	
+⩛	infix	
+⩜	infix	
+⩝	infix	
+⩞	infix	
+⩟	infix	
+⩠	infix	
+⩡	infix	
+⩢	infix	
+⩣	infix	
+⩤	infix	
+⩥	infix	
+⩦	infix	
+⩧	infix	
+⩨	infix	
+⩩	infix	
+⩪	infix	
+⩫	infix	
+⩬	infix	
+⩭	infix	
+⩮	infix	
+⩯	infix	
+⩰	infix	
+⩱	infix	
+⩲	infix	
+⩳	infix	
+⩴	infix	
+⩵	infix	
+⩶	infix	
+⩷	infix	
+⩸	infix	
+⩹	infix	
+⩺	infix	
+⩻	infix	
+⩼	infix	
+⩽	infix	
+⩽̸	infix	
+⩾	infix	
+⩾̸	infix	
+⩿	infix	
+⪀	infix	
+⪁	infix	
+⪂	infix	
+⪃	infix	
+⪄	infix	
+⪅	infix	
+⪆	infix	
+⪉	infix	
+⪊	infix	
+⪋	infix	
+⪌	infix	
+⪍	infix	
+⪎	infix	
+⪏	infix	
+⪐	infix	
+⪑	infix	
+⪒	infix	
+⪓	infix	
+⪔	infix	
+⪕	infix	
+⪖	infix	
+⪗	infix	
+⪘	infix	
+⪙	infix	
+⪚	infix	
+⪛	infix	
+⪜	infix	
+⪝	infix	
+⪞	infix	
+⪟	infix	
+⪠	infix	
+⪡	infix	
+⪡̸	infix	
+⪢	infix	
+⪢̸	infix	
+⪣	infix	
+⪤	infix	
+⪥	infix	
+⪦	infix	
+⪧	infix	
+⪨	infix	
+⪩	infix	
+⪪	infix	
+⪫	infix	
+⪬	infix	
+⪭	infix	
+⪮	infix	
+⪱	infix	
+⪲	infix	
+⪳	infix	
+⪴	infix	
+⪵	infix	
+⪶	infix	
+⪷	infix	
+⪸	infix	
+⪹	infix	
+⪺	infix	
+⪻	infix	
+⪼	infix	
+⪽	infix	
+⪾	infix	
+⪿	infix	
+⫀	infix	
+⫁	infix	
+⫂	infix	
+⫃	infix	
+⫄	infix	
+⫅	infix	
+⫆	infix	
+⫇	infix	
+⫈	infix	
+⫉	infix	
+⫊	infix	
+⫋	infix	
+⫌	infix	
+⫍	infix	
+⫎	infix	
+⫏	infix	
+⫐	infix	
+⫑	infix	
+⫒	infix	
+⫓	infix	
+⫔	infix	
+⫕	infix	
+⫖	infix	
+⫗	infix	
+⫘	infix	
+⫙	infix	
+⫚	infix	
+⫛	infix	
+⫝	infix	
+⫝̸	infix	
+⫞	infix	
+⫟	infix	
+⫠	infix	
+⫡	infix	
+⫢	infix	
+⫣	infix	
+⫤	infix	
+⫥	infix	
+⫦	infix	
+⫧	infix	
+⫨	infix	
+⫩	infix	
+⫪	infix	
+⫫	infix	
+⫬	infix	
+⫭	infix	
+⫮	infix	
+⫯	infix	
+⫰	infix	
+⫱	infix	
+⫲	infix	
+⫳	infix	
+⫴	infix	
+⫵	infix	
+⫶	infix	
+⫷	infix	
+⫸	infix	
+⫹	infix	
+⫺	infix	
+⫻	infix	
+⫽	infix	
+⫾	infix	
+|	infix	fs
+||	infix	fs
+|||	infix	fs
+←	infix	sa
+↑	infix	s
+→	infix	sa
+↓	infix	s
+↔	infix	sa
+↕	infix	s
+↖	infix	s
+↗	infix	s
+↘	infix	s
+↙	infix	s
+↚	infix	a
+↛	infix	a
+↜	infix	sa
+↝	infix	sa
+↞	infix	sa
+↟	infix	sa
+↠	infix	sa
+↡	infix	s
+↢	infix	sa
+↣	infix	sa
+↤	infix	sa
+↥	infix	s
+↦	infix	sa
+↧	infix	s
+↨	infix	s
+↩	infix	sa
+↪	infix	sa
+↫	infix	sa
+↬	infix	sa
+↭	infix	sa
+↮	infix	a
+↯	infix	s
+↰	infix	s
+↱	infix	s
+↲	infix	s
+↳	infix	s
+↴	infix	s
+↵	infix	s
+↶	infix	a
+↷	infix	a
+↸	infix	
+↹	infix	sa
+↺	infix	
+↻	infix	
+↼	infix	sa
+↽	infix	sa
+↾	infix	s
+↿	infix	s
+⇀	infix	sa
+⇁	infix	sa
+⇂	infix	s
+⇃	infix	s
+⇄	infix	sa
+⇅	infix	s
+⇆	infix	sa
+⇇	infix	sa
+⇈	infix	s
+⇉	infix	sa
+⇊	infix	s
+⇋	infix	sa
+⇌	infix	sa
+⇍	infix	a
+⇎	infix	a
+⇏	infix	a
+⇐	infix	sa
+⇑	infix	s
+⇒	infix	sa
+⇓	infix	s
+⇔	infix	sa
+⇕	infix	s
+⇖	infix	s
+⇗	infix	s
+⇘	infix	s
+⇙	infix	s
+⇚	infix	sa
+⇛	infix	sa
+⇜	infix	sa
+⇝	infix	sa
+⇞	infix	
+⇟	infix	
+⇠	infix	sa
+⇡	infix	s
+⇢	infix	sa
+⇣	infix	s
+⇤	infix	sa
+⇥	infix	sa
+⇦	infix	sa
+⇧	infix	s
+⇨	infix	sa
+⇩	infix	s
+⇪	infix	s
+⇫	infix	s
+⇬	infix	s
+⇭	infix	s
+⇮	infix	s
+⇯	infix	s
+⇰	infix	sa
+⇱	infix	
+⇲	infix	
+⇳	infix	s
+⇴	infix	a
+⇵	infix	s
+⇶	infix	sa
+⇷	infix	a
+⇸	infix	a
+⇹	infix	a
+⇺	infix	a
+⇻	infix	a
+⇼	infix	a
+⇽	infix	sa
+⇾	infix	sa
+⇿	infix	sa
+⊸	infix	
+⟰	infix	s
+⟱	infix	s
+⟵	infix	sa
+⟶	infix	sa
+⟷	infix	sa
+⟸	infix	sa
+⟹	infix	sa
+⟺	infix	sa
+⟻	infix	sa
+⟼	infix	sa
+⟽	infix	sa
+⟾	infix	sa
+⟿	infix	sa
+⤀	infix	a
+⤁	infix	a
+⤂	infix	a
+⤃	infix	a
+⤄	infix	a
+⤅	infix	a
+⤆	infix	a
+⤇	infix	a
+⤈	infix	
+⤉	infix	
+⤊	infix	s
+⤋	infix	s
+⤌	infix	sa
+⤍	infix	sa
+⤎	infix	sa
+⤏	infix	sa
+⤐	infix	sa
+⤑	infix	a
+⤒	infix	s
+⤓	infix	s
+⤔	infix	a
+⤕	infix	a
+⤖	infix	a
+⤗	infix	a
+⤘	infix	a
+⤙	infix	a
+⤚	infix	a
+⤛	infix	a
+⤜	infix	a
+⤝	infix	a
+⤞	infix	a
+⤟	infix	a
+⤠	infix	a
+⤡	infix	s
+⤢	infix	s
+⤣	infix	
+⤤	infix	
+⤥	infix	
+⤦	infix	
+⤧	infix	
+⤨	infix	
+⤩	infix	
+⤪	infix	
+⤫	infix	
+⤬	infix	
+⤭	infix	
+⤮	infix	
+⤯	infix	
+⤰	infix	
+⤱	infix	
+⤲	infix	
+⤳	infix	a
+⤴	infix	
+⤵	infix	
+⤶	infix	
+⤷	infix	
+⤸	infix	
+⤹	infix	
+⤺	infix	a
+⤻	infix	a
+⤼	infix	a
+⤽	infix	a
+⤾	infix	
+⤿	infix	
+⥀	infix	
+⥁	infix	
+⥂	infix	a
+⥃	infix	a
+⥄	infix	a
+⥅	infix	a
+⥆	infix	a
+⥇	infix	a
+⥈	infix	a
+⥉	infix	
+⥊	infix	a
+⥋	infix	a
+⥌	infix	
+⥍	infix	
+⥎	infix	sa
+⥏	infix	s
+⥐	infix	sa
+⥑	infix	s
+⥒	infix	sa
+⥓	infix	sa
+⥔	infix	s
+⥕	infix	s
+⥖	infix	s
+⥗	infix	s
+⥘	infix	s
+⥙	infix	s
+⥚	infix	sa
+⥛	infix	sa
+⥜	infix	s
+⥝	infix	s
+⥞	infix	sa
+⥟	infix	sa
+⥠	infix	s
+⥡	infix	s
+⥢	infix	a
+⥣	infix	
+⥤	infix	a
+⥥	infix	
+⥦	infix	a
+⥧	infix	a
+⥨	infix	a
+⥩	infix	a
+⥪	infix	a
+⥫	infix	a
+⥬	infix	a
+⥭	infix	a
+⥮	infix	s
+⥯	infix	s
+⥰	infix	a
+⥱	infix	a
+⥲	infix	a
+⥳	infix	a
+⥴	infix	a
+⥵	infix	a
+⥶	infix	a
+⥷	infix	a
+⥸	infix	a
+⥹	infix	a
+⥺	infix	a
+⥻	infix	a
+⥼	infix	a
+⥽	infix	a
+⥾	infix	
+⥿	infix	
+⦙	infix	
+⦚	infix	
+⦛	infix	
+⦜	infix	
+⦝	infix	
+⦞	infix	
+⦟	infix	
+⧟	infix	
+⧯	infix	
+⧴	infix	
+⭅	infix	s
+⭆	infix	s
++	infix	
++	prefix	
+-	infix	
+-	prefix	
+±	infix	
+±	prefix	
+−	infix	
+−	prefix	
+∓	infix	
+∓	prefix	
+∔	infix	
+⊞	infix	
+⊟	infix	
+∑	prefix	lm
+⨊	prefix	lm
+⨋	prefix	l
+∬	prefix	l
+∭	prefix	l
+⊕	infix	
+⊖	infix	
+⊘	infix	
+⨁	prefix	lm
+∫	prefix	l
+∮	prefix	l
+∯	prefix	l
+∰	prefix	l
+∱	prefix	l
+∲	prefix	l
+∳	prefix	l
+⨌	prefix	l
+⨍	prefix	l
+⨎	prefix	l
+⨏	prefix	l
+⨐	prefix	lm
+⨑	prefix	lm
+⨒	prefix	lm
+⨓	prefix	lm
+⨔	prefix	lm
+⨕	prefix	l
+⨖	prefix	l
+⨗	prefix	l
+⨘	prefix	l
+⨙	prefix	l
+⨚	prefix	l
+⨛	prefix	l
+⨜	prefix	l
+⋃	prefix	lm
+⨃	prefix	lm
+⨄	prefix	lm
+⋀	prefix	lm
+⋁	prefix	lm
+⋂	prefix	lm
+⨀	prefix	lm
+⨂	prefix	lm
+⨅	prefix	lm
+⨆	prefix	lm
+⨇	prefix	lm
+⨈	prefix	lm
+⨉	prefix	lm
+⫼	prefix	lm
+⫿	prefix	lm
+≀	infix	
+∏	prefix	lm
+∐	prefix	lm
+∩	infix	
+∪	infix	
+*	infix	
+.	infix	
+×	infix	
+•	infix	
+⁃	infix	
+⁢	infix	
+⊠	infix	
+⊡	infix	
+⋅	infix	
+⨯	infix	
+⨿	infix	
+·	infix	
+⊗	infix	
+%	infix	
+\	infix	
+∖	infix	
+/	infix	
+÷	infix	
+∠	prefix	
+∡	prefix	
+∢	prefix	
+¬	prefix	
+⊙	infix	
+∂	prefix	
+∇	prefix	
+**	infix	
+<>	infix	
+^	infix	
+′	postfix	
+♭	postfix	
+♮	postfix	
+♯	postfix	
+!	postfix	
+!!	postfix	
+//	infix	
+@	infix	
+?	infix	
+ⅅ	prefix	
+ⅆ	prefix	
+√	prefix	s
+∛	prefix	
+∜	prefix	
+⁡	infix	
+"	postfix	a
+&	postfix	
+'	postfix	a
+++	postfix	
+--	postfix	
+^	postfix	sa
+_	postfix	sa
+`	postfix	a
+~	postfix	sa
+¨	postfix	a
+ª	postfix	a
+¯	postfix	sa
+°	postfix	
+²	postfix	a
+³	postfix	a
+´	postfix	a
+¸	postfix	a
+¹	postfix	a
+º	postfix	a
+ˆ	postfix	sa
+ˇ	postfix	sa
+ˉ	postfix	sa
+ˊ	postfix	a
+ˋ	postfix	a
+ˍ	postfix	sa
+˘	postfix	a
+˙	postfix	a
+˚	postfix	a
+˜	postfix	sa
+˝	postfix	a
+˷	postfix	sa
+̂	postfix	sa
+̑	postfix	a
+‚	postfix	a
+‛	postfix	a
+„	postfix	a
+‟	postfix	a
+″	postfix	a
+‴	postfix	a
+‵	postfix	a
+‶	postfix	a
+‷	postfix	a
+‾	postfix	sa
+⁗	postfix	a
+⁤	infix	
+⃛	postfix	a
+⃜	postfix	a
+⎴	postfix	sa
+⎵	postfix	sa
+⏜	postfix	sa
+⏝	postfix	sa
+⏞	postfix	sa
+⏟	postfix	sa
+⏠	postfix	sa
+⏡	postfix	sa
+_	infix	

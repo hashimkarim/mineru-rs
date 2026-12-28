@@ -30,6 +30,10 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | lxml | 6.2.1 | BSD-3-Clause | `crates/markup`: behaviour of its trees |
 | dwml, as changed by DocVortex | | Apache-2.0 | `crates/equations/src/omml.rs` and tables in `data.rs` |
 | pylatexenc | 2.11 | MIT | `crates/equations/src/data.rs`: which characters are which commands |
+| latex2mathml | 3.81.1 | MIT | `crates/texmath`: LaTeX as MathML |
+| unimathsymbols.txt (Günter Milde), as in latex2mathml | 2011 | LPPL-1.3+ | `crates/texmath/src/data/symbols.txt`: a table made from it, changed as its first lines say |
+| mathml2omml | 0.0.2 | MIT | `crates/texmath`: MathML as Office Math, with its table of operators |
+| pylatexenc | 2.11 | MIT | `crates/texmath/src/data/arguments.txt`: which arguments commands have |
 | mammoth | 1.13.1 | BSD-2-Clause | `crates/mammoth` (from marker-rs): tables of Word files as HTML |
 | python-docx | 1.2.0 | MIT | `crates/office/src/word`: which parts, styles and properties are found; `default-styles.xml` as published |
 | pypptx-with-oxml | 1.0.3 | MIT | `crates/office/src/slides`: which parts, shapes and places are found |

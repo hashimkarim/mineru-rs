@@ -1,0 +1,12 @@
+[package]
+name = "texmath"
+description = "LaTeX formulas as MathML and as Office Math"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+soup.workspace = true
+xml.workspace = true

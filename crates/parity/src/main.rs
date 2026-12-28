@@ -69,6 +69,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
+            "omml" => written::formulas(&path),
             "equations" => self::equations::lines(path.as_ref()),
             "bent" => bent::lines(&path),
             "drawing" => drawing::lines(path.as_ref()),

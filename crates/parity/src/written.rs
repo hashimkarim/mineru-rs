@@ -74,3 +74,16 @@ pub fn latex(path: &str) -> Vec<Value> {
         out
     })
 }
+
+/// Formulas, one in each line, as MathML and as Office Math.
+pub fn formulas(path: &str) -> Vec<Value> {
+    let text = std::fs::read_to_string(path).expect("a readable file");
+    let lines = text.lines().map(|line| {
+        let formula: String = serde_json::from_str(line).expect("a formula");
+        let (body, tag) = texmath::split_tag(&formula);
+        let math = |is_block| texmath::mathml(&formula, is_block).ok();
+        let office = texmath::omml(body, false).ok().map(|math| math.to_string());
+        json!({"formula": formula, "tag": tag, "inline": math(false), "block": math(true), "office": office})
+    });
+    lines.collect()
+}

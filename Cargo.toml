@@ -35,6 +35,7 @@ pdfium = { path = "crates/pdfium" }
 equations = { path = "crates/equations" }
 mammoth = { path = "crates/mammoth" }
 mathml = { path = "crates/mathml" }
+texmath = { path = "crates/texmath" }
 media = { path = "crates/media" }
 metafile = { path = "crates/metafile" }
 markup = { path = "crates/markup" }

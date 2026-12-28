@@ -32,5 +32,6 @@ vision.workspace = true
 vlm.workspace = true
 xml.workspace = true
 tables.workspace = true
+texmath.workspace = true
 tagged.workspace = true
 zip.workspace = true
