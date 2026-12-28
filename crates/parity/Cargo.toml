@@ -21,6 +21,7 @@ glyphs.workspace = true
 imgops.workspace = true
 markup.workspace = true
 metafile.workspace = true
+library.workspace = true
 mineru.workspace = true
 paginate.workspace = true
 native.workspace = true

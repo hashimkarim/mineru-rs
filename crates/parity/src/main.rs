@@ -33,6 +33,7 @@ mod risk;
 mod tables;
 mod tagged;
 mod titles;
+mod words;
 mod written;
 
 use std::io::Write;
@@ -70,6 +71,7 @@ fn main() {
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
             "omml" => written::formulas(&path),
+            "words" => words::lines(&path),
             "equations" => self::equations::lines(path.as_ref()),
             "bent" => bent::lines(&path),
             "drawing" => drawing::lines(path.as_ref()),

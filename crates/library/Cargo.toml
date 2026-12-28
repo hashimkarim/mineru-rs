@@ -1,0 +1,27 @@
+[package]
+name = "library"
+description = "The document library: files, their contents and a search index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+cores.workspace = true
+client.workspace = true
+config.workspace = true
+docvortex-pdfium.workspace = true
+flate2.workspace = true
+getrandom.workspace = true
+mineru.workspace = true
+notify.workspace = true
+paginate.workspace = true
+pdfdoc.workspace = true
+pyext.workspace = true
+render.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+unicode-normalization.workspace = true

@@ -11,7 +11,7 @@ const LOG: Logger = Logger("mineru");
 
 /// Page numbers from 1. Those that count from the end of the file are
 /// negative.
-type Range = (i64, i64);
+pub type Range = (i64, i64);
 
 /// The pages to convert, as given: `1-5,8,r3-r1`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -90,26 +90,46 @@ impl Selection {
         Error::new(Code::PageRangeInvalid, format!("Invalid page range '{}': {reason}", self.given))
     }
 
-    /// The pages from 0 of a file with `count` pages, in their order. `None`
-    /// for all of them.
-    fn pages(&self, count: usize) -> Result<Option<Vec<usize>>> {
-        let Some(ranges) = &self.ranges else { return Ok(None) };
-        let last = count as i64;
-        let mut is_chosen = vec![false; count];
+    /// The ranges as given, if none of them counts from the end.
+    pub fn absolute(&self) -> Option<Vec<Range>> {
+        let ranges = self.ranges.as_ref()?;
+        ranges.iter().all(|(start, end)| *start > 0 && *end > 0).then(|| ranges.clone())
+    }
+
+    /// The ranges in a file with `count` pages, in the order as given.
+    pub fn resolve(&self, count: i64) -> Result<Vec<Range>> {
+        if count <= 0 {
+            return Err(self.error("document has no available pages"));
+        }
+        let Some(ranges) = &self.ranges else { return Ok(vec![(1, count)]) };
+        let mut out = Vec::new();
         for (start, end) in ranges {
-            let place = |page: i64| if page > 0 { page } else { last + page + 1 };
+            let place = |page: i64| if page > 0 { page } else { count + page + 1 };
             let (start, end) = (place(*start), place(*end));
             if start > end {
                 return Err(self.error("reversed ranges are not supported"));
             }
-            for page in start.max(1)..=end.min(last) {
-                is_chosen[page as usize - 1] = true;
+            if start.max(1) <= end.min(count) {
+                out.push((start.max(1), end.min(count)));
             }
         }
-        let pages: Vec<usize> = (0..count).filter(|page| is_chosen[*page]).collect();
-        if pages.is_empty() {
+        if out.is_empty() {
             return Err(self.error("selection does not contain any available pages"));
         }
+        Ok(out)
+    }
+
+    /// The pages from 0 of a file with `count` pages, in their order. `None`
+    /// for all of them.
+    fn pages(&self, count: usize) -> Result<Option<Vec<usize>>> {
+        if self.ranges.is_none() {
+            return Ok(None);
+        }
+        let mut is_chosen = vec![false; count];
+        for (start, end) in self.resolve(count as i64)? {
+            is_chosen[start as usize - 1..end as usize].fill(true);
+        }
+        let pages: Vec<usize> = (0..count).filter(|page| is_chosen[*page]).collect();
         Ok((pages.len() < count).then_some(pages))
     }
 

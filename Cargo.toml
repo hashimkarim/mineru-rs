@@ -53,8 +53,10 @@ pack = { path = "crates/pack" }
 paginate = { path = "crates/paginate" }
 pdfobj = { path = "crates/pdfobj" }
 mineru = { path = "crates/mineru" }
+library = { path = "crates/library" }
 native = { path = "crates/native" }
 pictures = { path = "crates/pictures" }
+notify = "8"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 png = "0.18"
 pyext = { path = "crates/pyext" }
