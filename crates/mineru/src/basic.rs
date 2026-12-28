@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use blocks::block::{BBox, Block, Content, Kind};
 use cores::timed;
@@ -609,29 +609,36 @@ pub(crate) fn each<A: Send, B: Send>(
 /// Draws the pages of a window, finds what is on them, and reads the text of
 /// the file if it has some.
 pub(crate) fn look(
-    data: &Arc<[u8]>,
+    document: &Document,
     window: &Range<usize>,
     models: &Models,
     options: &Options,
     is_scan: bool,
 ) -> Result<Vec<Work>> {
-    let with = |document: &Document, index, page| {
-        let source = if is_scan { None } else { Some(PageSource::read(document, index)?) };
-        Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
-    };
-    timed("layout", || window::look(data, window, models, options, with))
+    let data = document.data();
+    let look = || window::look(data, window, models, options);
+    // Drawing changes the fonts that text is measured with.
+    let pages = timed("layout", || if document.is_ordered() { pdfdoc::apart(look) } else { look() })?;
+    let mut sources = if is_scan {
+        Vec::new()
+    } else {
+        timed("text", || document.each(window.len(), 1, |document, at| PageSource::read(document, window.start + at)))?
+    }
+    .into_iter();
+    let work = |page| Work { page, source: sources.next(), formulas: Vec::new(), masks: Vec::new() };
+    Ok(pages.into_iter().map(work).collect())
 }
 
 /// Reads the pages of a window. The text of files that have it is taken from
 /// them.
 pub fn read(
-    data: &Arc<[u8]>,
+    document: &Document,
     window: Range<usize>,
     models: &Models,
     options: &Options,
     is_scan: bool,
 ) -> Result<Vec<Found>> {
-    let mut work = look(data, &window, models, options, is_scan)?;
+    let mut work = look(document, &window, models, options, is_scan)?;
     timed("turning tables", || stand_tables(&mut work.iter_mut().collect::<Vec<_>>(), models, &Page::crop_place))?;
     let mut work = each(work, |mut w| {
         w.page.build_blocks(is_scan);

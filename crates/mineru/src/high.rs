@@ -3,7 +3,6 @@
 //! `backend/analysis/pdf/{window,layout,tables,inline_recognition,wide_text}.py`.
 
 use std::ops::Range;
-use std::sync::Arc;
 
 use blocks::block::{BBox, Block, Content, Kind};
 use blocks::span;
@@ -454,7 +453,7 @@ fn read_blocks(
 
 /// Reads the pages of a window.
 pub fn read(
-    data: &Arc<[u8]>,
+    document: &Document,
     window: Range<usize>,
     models: &Models,
     reader: &Reader,
@@ -462,7 +461,7 @@ pub fn read(
     task: Task,
     is_scan: bool,
 ) -> Result<Vec<Found>> {
-    let mut work = basic::look(data, &window, models, options, is_scan)?;
+    let mut work = basic::look(document, &window, models, options, is_scan)?;
     let is_bent = |w: &Work| w.page.straightened.as_ref().is_some_and(|s| s.is_bent);
     let local: Vec<bool> = work.iter().map(|w| !task.finds_blocks || is_bent(w)).collect();
     timed("turning tables", || {
@@ -484,8 +483,7 @@ pub fn read(
         .zip(&local)
         .map(|(w, is_local)| if *is_local { Vec::new() } else { w.page.blocks.clone() })
         .collect();
-    let document = Document::open(data.clone())?;
-    timed("reading blocks", || read_blocks(&document, &mut work, &local, reader, task, is_scan))?;
+    timed("reading blocks", || read_blocks(document, &mut work, &local, reader, task, is_scan))?;
     for ((w, found), _) in work.iter_mut().zip(&found).zip(&local).filter(|(_, is_local)| !**is_local) {
         let source = w.source.as_ref();
         let has_text = |boxes: &[BBox]| {

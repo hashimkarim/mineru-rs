@@ -113,6 +113,7 @@ def convert(program, side, one):
     name, files, args, features, more, has_faults = one
     form = "markdown" if "Markdown" in name else "middle_json"
     root = ROOT / name.replace(" ", "-").replace(",", "") / side
+    shutil.rmtree(root, ignore_errors=True)
     (root / "home").mkdir(parents=True)
     (root / "home/models").symlink_to(Path(os.environ["MINERU_HOME"], "models"))
     server = Server(("127.0.0.1", 0), Model)

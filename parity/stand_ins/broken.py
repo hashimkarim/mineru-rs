@@ -7,6 +7,7 @@ answers what $FAULT names. It notes in $APPLIED that it did; a fault that was
 never applied proves nothing.
 """
 
+import ctypes
 import json
 import math
 import os
@@ -150,7 +151,9 @@ def serve(program, args):
 def start(program, args, **more):
     """The real program, by the name of this one: `mineru` is a link."""
     real = REAL / ("parity" if program == "parity" else "mineru-kit")
-    return subprocess.Popen([program, *args], executable=real, **more)
+    # It ends with this program, also when that is killed.
+    follow = lambda: ctypes.CDLL(None).prctl(1, signal.SIGKILL)
+    return subprocess.Popen([program, *args], executable=real, preexec_fn=follow, **more)
 
 
 def main():

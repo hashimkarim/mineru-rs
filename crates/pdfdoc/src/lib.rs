@@ -21,6 +21,7 @@ pub mod images;
 pub mod links;
 pub mod marks;
 pub mod objects;
+mod order;
 pub mod paths;
 pub mod rasters;
 pub mod render;
@@ -28,6 +29,7 @@ pub mod text;
 pub mod unicode;
 
 pub use fonts::library;
+pub use order::apart;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
@@ -46,6 +48,8 @@ pub struct Document {
     /// `None` if the objects cannot be read.
     file: OnceCell<Option<pdfobj::File>>,
     repairs: RefCell<unicode::Repairs>,
+    /// See [`order`].
+    is_ordered: bool,
 }
 
 /// Everything a page holds, before any of it is interpreted.
@@ -68,7 +72,7 @@ impl Document {
     pub fn open(data: Arc<[u8]>) -> pdfium::Result<Self> {
         let pdf = fonts::library()?.open_bytes(data.to_vec(), None)?;
         let _ = pdf.init_forms();
-        Ok(Self { pdf, data, file: OnceCell::new(), repairs: RefCell::default() })
+        Ok(Self { pdf, data, file: OnceCell::new(), repairs: RefCell::default(), is_ordered: false })
     }
 
     /// The file itself.

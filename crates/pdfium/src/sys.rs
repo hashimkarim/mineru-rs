@@ -178,6 +178,7 @@ fns! {
     FPDFTextObj_SetTextRenderMode: fn(Ptr, c_int) -> c_int;
     FPDFTextObj_GetFont: fn(Ptr) -> Ptr;
     FPDFFont_GetBaseFontName: fn(Ptr, Ptr, usize) -> usize;
+    FPDFFont_GetFamilyName: fn(Ptr, Ptr, usize) -> usize;
     FPDFFont_GetIsEmbedded: fn(Ptr) -> c_int;
     FPDFText_GetTextObject: fn(Ptr, c_int) -> Ptr;
     FPDFText_GetFillColor: fn(Ptr, c_int, *mut c_uint, *mut c_uint, *mut c_uint, *mut c_uint) -> c_int;

@@ -195,21 +195,18 @@ pub fn analyze(
     transcriber: Option<&(dyn Transcriber + Sync)>,
 ) -> pdfium::Result<Vec<Found>> {
     let count = document.page_count();
-    // Each thread needs a document of its own.
-    let data = document.data();
-    let start = |_: usize| Document::open(data.clone());
     let by_reader = || transcriber.map(|t| t as &dyn Transcriber);
     let is_trusted = !tree.roots.is_empty() && !tree.is_out_of_order();
     if !is_trusted {
         let read = |document: &Document, index: usize| {
             collect::prepare(Contents::read(document, index)?, document, index, by_reader(), false)
         };
-        let sources = pipeline::collect(cores::each(count, 1, start, read)?, &Rest);
+        let sources = pipeline::collect(document.each(count, 1, read)?, &Rest);
         let pages = pipeline::analyze(sources, &[], &Rest, &mut ()).into_iter();
         return Ok(forget_repeated(pages.map(Found::from).collect()));
     }
 
-    let mut parts: Vec<Part> = cores::each(count, 1, start, |document, index| {
+    let mut parts: Vec<Part> = document.each(count, 1, |document, index| {
         let page = Page::read(document, index);
         let found = Assembler::new(tree, &page, document).run();
         pdfium::Result::Ok(Part { page, found })
@@ -222,7 +219,7 @@ pub fn analyze(
         let read = |document: &Document, index: usize| {
             pdfium::Result::Ok((Vec::new(), Some(parts[index].evidence(&Contents::read(document, index)?, may_repeat))))
         };
-        cores::each(count, 1, start, read)?.into_iter().unzip()
+        document.each(count, 1, read)?.into_iter().unzip()
     } else {
         let read = |document: &Document, index: usize| {
             let mut contents = Contents::read(document, index)?;
@@ -232,7 +229,7 @@ pub fn analyze(
             pdfium::Result::Ok((input, evidence))
         };
         let (inputs, mut evidence): (Vec<_>, Vec<Option<Evidence>>) =
-            cores::each(count, 1, start, read)?.into_iter().unzip();
+            document.each(count, 1, read)?.into_iter().unzip();
         let with_header: Vec<usize> =
             (0..count).filter(|i| evidence[*i].is_some() && parts[*i].has_reference_header()).collect();
         let found = pipeline::analyze(pipeline::collect(inputs, &Rest), &with_header, &Rest, &mut ());
@@ -258,7 +255,7 @@ pub fn analyze(
         with_alt: frames::siblings(tree, true),
     };
     order::mend(&mut pages, &sizes, &context.loose, tree.declares_ua);
-    let blocks = cores::each(count, 1, start, |document, index| {
+    let blocks = document.each(count, 1, |document, index| {
         pdfium::Result::Ok(finish(document, &parts[index], pages[index].clone(), &context))
     })?;
     let mut found = Vec::new();

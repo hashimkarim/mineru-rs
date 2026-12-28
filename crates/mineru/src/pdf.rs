@@ -116,18 +116,13 @@ impl Options {
 
 /// The blocks of the pages of a file, found on their pictures. For the tier
 /// `flash` that is only done with scans.
-fn read_pictures(
-    data: &Arc<[u8]>,
-    count: usize,
-    models: &Models,
-    options: &Options,
-    is_scan: bool,
-) -> Result<Vec<window::Found>> {
+fn read_pictures(document: &Document, models: &Models, options: &Options, is_scan: bool) -> Result<Vec<window::Found>> {
     // before pages are read for nothing
     match options.tier {
         Tier::Flash => models.check_first()?,
         _ => models.check_all()?,
     }
+    let (data, count) = (document.data(), document.page_count());
     let straightens = options.straightens && is_scan;
     let how = window::Options { drawing: options.drawing, straightens, stop: options.stop.clone() };
     let mut out = Vec::new();
@@ -136,14 +131,14 @@ fn read_pictures(
         let end = count.min(start + options.window.max(1));
         out.extend(match options.tier {
             Tier::Flash => window::read_flash(data, start..end, models, &how)?,
-            Tier::Basic => basic::read(data, start..end, models, &how, is_scan)?,
+            Tier::Basic => basic::read(document, start..end, models, &how, is_scan)?,
             _ => {
                 let task = high::Task {
                     finds_blocks: options.tier == Tier::Advanced,
                     describes: options.describes_pictures,
                     is_only_page: count == 1,
                 };
-                high::read(data, start..end, models, models.reader()?, &how, task, is_scan)?
+                high::read(document, start..end, models, models.reader()?, &how, task, is_scan)?
             }
         });
     }
@@ -152,21 +147,19 @@ fn read_pictures(
 
 /// The blocks of the pages of a file with text, from what the file says and,
 /// where that is doubtful, from the layout model.
-fn read_text(data: &Arc<[u8]>, document: &Document, models: &Models, options: &Options) -> Result<Vec<Vec<Block>>> {
-    let open = |_: usize| Document::open(data.clone());
+fn read_text(document: &Document, models: &Models, options: &Options) -> Result<Vec<Vec<Block>>> {
     let reader = PageReader { models, drawing: options.drawing };
     let found = match document.file().and_then(Tree::read) {
         Some(tree) => tagged::analyze(document, &tree, Some(&reader))?,
         None => {
-            let inputs = cores::each(document.page_count(), 1, open, |document, index| {
-                collect::read_page(document, index, Some(&reader))
-            })?;
+            let inputs = document
+                .each(document.page_count(), 1, |document, index| collect::read_page(document, index, Some(&reader)))?;
             let mut pages = pipeline::analyze(pipeline::collect(inputs, document), &[], document, &mut ());
             risk::forget_repeated(pages.iter_mut().map(|page| &mut page.risk));
             pages.into_iter().map(Found::from).collect()
         }
     };
-    let judged = cores::each(found.len(), 4, open, |document, index| {
+    let judged = document.each(found.len(), 4, |document, index| {
         let page: &Found = &found[index];
         let mut blocks = page.blocks.clone();
         blocks::normalize::normalize(&mut blocks);
@@ -273,9 +266,12 @@ fn read(
         Ocr::Txt => false,
         Ocr::Ocr => true,
     };
+    if !is_scan {
+        document.look_for_changing_fonts();
+    }
     let (mut sizes, mut transforms) = (Vec::new(), Vec::new());
     let mut pages = if is_scan || options.tier != Tier::Flash {
-        let found = read_pictures(&data, document.page_count(), models, options, is_scan)?;
+        let found = read_pictures(&document, models, options, is_scan)?;
         let take = |(index, page): (usize, window::Found)| {
             sizes.push(page.straightened.as_ref().map(|s| s.size));
             transforms.extend(page.straightened.map(|s| (numbers[index], s.to_source)));
@@ -283,7 +279,7 @@ fn read(
         };
         found.into_iter().enumerate().map(take).collect()
     } else {
-        let mut pages = read_text(&data, &document, models, options)?;
+        let mut pages = read_text(&document, models, options)?;
         attach_pictures(&data, &mut pages, options)?;
         pages
     };

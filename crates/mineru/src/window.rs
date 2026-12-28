@@ -134,16 +134,14 @@ impl Page {
     }
 }
 
-/// Draws the pages of a window and finds what is on them. `with` is given each
-/// page and its number. The layout model gets the pages in pairs, as in
+/// Draws the pages of a window and finds what is on them. The layout model gets the pages in pairs, as in
 /// Python: its last digits depend on this.
-pub(crate) fn look<T: Send>(
+pub(crate) fn look(
     data: &Arc<[u8]>,
     window: &std::ops::Range<usize>,
     models: &Models,
     options: &Options,
-    with: impl Fn(&Document, usize, Page) -> vision::Result<T> + Sync,
-) -> crate::error::Result<Vec<T>> {
+) -> crate::error::Result<Vec<Page>> {
     let look = |pair: std::ops::Range<usize>| {
         // Each pair opens the document, as threads cannot share it.
         let document = Document::open(data.clone())?;
@@ -156,10 +154,7 @@ pub(crate) fn look<T: Send>(
         let shapes = models.layout()?.read_shapes(&images)?;
         let pages = pair.zip(drawn).zip(shapes);
         pages
-            .map(|((at, (image, scale)), shape)| {
-                let index = window.start + at;
-                with(&document, index, page(&document, index, image, scale, &shape, options)?)
-            })
+            .map(|((at, (image, scale)), shape)| Ok(page(&document, window.start + at, image, scale, &shape, options)?))
             .collect()
     };
     spread_pairs(window.len(), look).map_err(crate::error::Error::from)
@@ -374,7 +369,7 @@ pub fn read_flash(
     models: &Models,
     options: &Options,
 ) -> crate::error::Result<Vec<Found>> {
-    let mut pages = look(data, &window, models, options, |_, _, page| Ok(page))?;
+    let mut pages = look(data, &window, models, options)?;
     stand_tables(&mut pages.iter_mut().collect::<Vec<_>>(), models, &|_, _| None, &Page::crop_place)?;
     pages.iter_mut().for_each(|page| page.build_blocks(false));
     let strips = spread(pages.len(), |at| find_lines(&pages[at], models.lines()?, &Area::default(), lines::has_text))?;

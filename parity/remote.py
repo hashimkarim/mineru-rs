@@ -186,7 +186,8 @@ def run(command, url, path, folder, *more):
     target.unlink(missing_ok=True)
     env = os.environ | {"MINERU_MODEL_ONNX_DEVICE": "cpu", "MINERU_LOG__LEVEL": "error"}
     answer = subprocess.run([*command, "parse", str(path), "-o", str(target), "--remote-url", url, "--api-key", "secret", *more], capture_output=True, text=True, env=env, timeout=100)
-    return answer.returncode, contents(target.read_bytes()) if target.exists() else None, (answer.stdout + answer.stderr)[-600:]
+    others = sorted(path.name for path in Path(folder).iterdir() if path != target)
+    return answer.returncode, (others, contents(target.read_bytes()) if target.exists() else None), (answer.stdout + answer.stderr)[-600:]
 
 
 def main(program):
