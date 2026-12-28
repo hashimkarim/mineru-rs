@@ -15,7 +15,7 @@ use pdfdoc::render::Options as Drawing;
 use pyext::log::Logger;
 use vision::layout::{Label, Region};
 use vision::shapes::Quad;
-use vision::{detect, layout, spread};
+use vision::{detect, layout, spread, spread_pairs};
 
 use crate::lines::{self, Line, Piece};
 use crate::models::Models;
@@ -134,17 +134,47 @@ impl Page {
     }
 }
 
-/// Draws a page and finds what is where on it.
-pub(crate) fn look(
+/// Draws the pages of a window and finds what is on them. `with` is given each
+/// page and its number. The layout model gets the pages in pairs, as in
+/// Python: its last digits depend on this.
+pub(crate) fn look<T: Send>(
+    data: &Arc<[u8]>,
+    window: &std::ops::Range<usize>,
+    models: &Models,
+    options: &Options,
+    with: impl Fn(&Document, usize, Page) -> vision::Result<T> + Sync,
+) -> crate::error::Result<Vec<T>> {
+    let look = |pair: std::ops::Range<usize>| {
+        // Each pair opens the document, as threads cannot share it.
+        let document = Document::open(data.clone())?;
+        let draw = |at| {
+            options.stop.check()?;
+            Ok(document.draw(window.start + at, options.drawing)?)
+        };
+        let drawn = pair.clone().map(draw).collect::<crate::error::Result<Vec<_>>>()?;
+        let images: Vec<_> = drawn.iter().map(|(image, _)| image).collect();
+        let shapes = models.layout()?.read_shapes(&images)?;
+        let pages = pair.zip(drawn).zip(shapes);
+        pages
+            .map(|((at, (image, scale)), shape)| {
+                let index = window.start + at;
+                with(&document, index, page(&document, index, image, scale, &shape, options)?)
+            })
+            .collect()
+    };
+    spread_pairs(window.len(), look).map_err(crate::error::Error::from)
+}
+
+/// The page with what the model found on it, made straight if it is not.
+fn page(
     document: &Document,
     index: usize,
-    model: &layout::Model,
+    image: Rgb,
+    scale: f64,
+    shape: &layout::Shape,
     options: &Options,
 ) -> crate::error::Result<Page> {
-    options.stop.check()?;
-    let (image, scale) = document.draw(index, options.drawing)?;
-    let shape = model.read_shape(&image)?;
-    let straight = options.straightens.then(|| straighten(&image, scale, &shape)).flatten();
+    let straight = options.straightens.then(|| straighten(&image, scale, shape)).flatten();
     let page = match straight {
         None => {
             let regions = shape.regions(image.w, image.h);
@@ -344,13 +374,7 @@ pub fn read_flash(
     models: &Models,
     options: &Options,
 ) -> crate::error::Result<Vec<Found>> {
-    let failed = |e: crate::error::Error| -> vision::Error { Box::new(e) };
-    // Each page opens the document, as threads cannot share it.
-    let mut pages = spread(window.len(), |at| {
-        let document = Document::open(data.clone())?;
-        look(&document, window.start + at, models.layout()?, options).map_err(failed)
-    })
-    .map_err(crate::error::Error::from)?;
+    let mut pages = look(data, &window, models, options, |_, _, page| Ok(page))?;
     stand_tables(&mut pages.iter_mut().collect::<Vec<_>>(), models, &|_, _| None, &Page::crop_place)?;
     pages.iter_mut().for_each(|page| page.build_blocks(false));
     let strips = spread(pages.len(), |at| find_lines(&pages[at], models.lines()?, &Area::default(), lines::has_text))?;

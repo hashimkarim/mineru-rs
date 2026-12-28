@@ -100,16 +100,13 @@ impl Model {
 
     /// The regions of each page.
     pub fn read(&self, pages: &[&Rgb]) -> Result<Vec<Vec<Region>>> {
-        let shapes = self.run(pages)?;
+        let shapes = self.read_shapes(pages)?;
         Ok(shapes.into_iter().zip(pages).map(|(shape, page)| shape.regions(page.w, page.h)).collect())
     }
 
-    /// The same with the corners of the regions and how the page is bent.
-    pub fn read_shape(&self, page: &Rgb) -> Result<Shape> {
-        Ok(self.run(&[page])?.pop().ok_or("the layout model gives no page")?)
-    }
-
-    fn run(&self, pages: &[&Rgb]) -> Result<Vec<Shape>> {
+    /// The same with the corners of the regions and how the page is bent. The
+    /// last digits depend on how many pages are read at once.
+    pub fn read_shapes(&self, pages: &[&Rgb]) -> Result<Vec<Shape>> {
         let n = pages.len();
         if n == 0 {
             return Ok(Vec::new());

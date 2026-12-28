@@ -225,7 +225,7 @@ impl Writer<'_> {
         if let Some(name) = block.hints.places.first().map(|place| place.name())
             && self.placed.insert(name.clone())
         {
-            let places = serde_json::to_string(&block.hints.places).expect("places can be written");
+            let places = crate::output::dense_json(&block.hints.places).expect("places can be written");
             out.push(format!("data-docvortex-trace-id=\"{name}\""));
             out.push(format!("data-docvortex-sources=\"{}\"", html_escape(&places)));
         }

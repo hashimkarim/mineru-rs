@@ -41,9 +41,26 @@ impl Formatter for PythonJson {
     }
 }
 
+/// JSON without spaces, with numbers as Python writes them.
+struct PythonFloats;
+
+impl Formatter for PythonFloats {
+    fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
+        writer.write_all(pyext::float_repr(value).as_bytes())
+    }
+}
+
+pub fn dense_json(value: &impl Serialize) -> serde_json::Result<String> {
+    written(value, PythonFloats)
+}
+
 pub fn python_json(value: &impl Serialize) -> serde_json::Result<String> {
+    written(value, PythonJson::default())
+}
+
+fn written(value: &impl Serialize, formatter: impl Formatter) -> serde_json::Result<String> {
     let mut out = Vec::new();
-    value.serialize(&mut serde_json::Serializer::with_formatter(&mut out, PythonJson::default()))?;
+    value.serialize(&mut serde_json::Serializer::with_formatter(&mut out, formatter))?;
     Ok(String::from_utf8(out).expect("JSON is UTF-8"))
 }
 

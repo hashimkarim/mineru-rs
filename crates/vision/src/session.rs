@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::io::Read;
 use std::mem::ManuallyDrop;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -251,6 +252,17 @@ const WORKERS: usize = 4;
 /// `[f(0), f(1), ..., f(n - 1)]`, for work that is mostly in models. It runs
 /// on few threads, as each needs memory for a page.
 pub fn spread<T: Send>(n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
+    spread_over(WORKERS, n, f)
+}
+
+/// The same for pairs of `0..n`, with half as many at once, so that it takes
+/// no more memory. The last pair may be a single one.
+pub fn spread_pairs<T: Send>(n: usize, f: impl Fn(Range<usize>) -> Result<Vec<T>> + Sync) -> Result<Vec<T>> {
+    let pairs = spread_over(WORKERS / 2, n.div_ceil(2), |at| f(2 * at..n.min(2 * at + 2)))?;
+    Ok(pairs.into_iter().flatten().collect())
+}
+
+fn spread_over<T: Send>(workers: usize, n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
     let most = MOST_THREADS.get();
     let next = AtomicUsize::new(0);
     let work = |threads: &usize, _| {
@@ -265,7 +277,7 @@ pub fn spread<T: Send>(n: usize, f: impl Fn(usize) -> Result<T> + Sync) -> Resul
             }
         })
     };
-    let parts: Result<Vec<Vec<(usize, T)>>> = cores::each(n.min(WORKERS), 1, |threads| Ok(threads.min(most)), work);
+    let parts: Result<Vec<Vec<(usize, T)>>> = cores::each(n.min(workers), 1, |threads| Ok(threads.min(most)), work);
     let mut done: Vec<(usize, T)> = parts?.into_iter().flatten().collect();
     done.sort_by_key(|(i, _)| *i);
     Ok(done.into_iter().map(|(_, out)| out).collect())

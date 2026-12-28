@@ -171,15 +171,19 @@ pub fn place_title(items: &mut [Item], own: usize, page: (f64, f64)) -> Result<(
         put(item, area, fit);
         return Ok(());
     }
-    let mut small: Option<(Rect, Fit)> = None;
+    let least = |item: &mut Item, area: Rect| {
+        fit_box(&mut item.parts, (area[2] - area[0], area[3] - area[1]), size.min(6.0) / item.base, Some(item.base))
+    };
+    let mut small: Option<(f64, Rect)> = None;
     for area in areas {
-        let room = (area[2] - area[0], area[3] - area[1]);
-        let fit = fit_box(&mut item.parts, room, size.min(6.0) / item.base, Some(item.base))?;
-        if small.as_ref().is_none_or(|(_, known)| fit.scale > known.scale) {
-            small = Some((area, fit));
+        let scale = least(item, area)?.scale;
+        if small.is_none_or(|(known, _)| scale > known) {
+            small = Some((scale, area));
         }
     }
-    if let Some((area, fit)) = small {
+    if let Some((_, area)) = small {
+        // Once more, as lines that are broken again can differ.
+        let fit = least(item, area)?;
         put(item, area, fit);
     }
     Ok(())

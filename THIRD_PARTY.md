@@ -16,6 +16,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |
 | NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |
 | x86-simd-sort (Intel, as in NumPy) | fa944ef | BSD-3-Clause | `crates/pyext`: the order of `argsort` |
+| pypdf | 7.2.0 | BSD-3-Clause ([text](licenses/pypdf-7.2.0.txt)) | `crates/pdfobj`: how damaged files are read, which streams can be unpacked and what is in a page |
 | pypdfium2 | 5.16.1 | Apache-2.0 or BSD-3-Clause | `crates/pdfium` |
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |

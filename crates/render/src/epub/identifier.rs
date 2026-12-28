@@ -1,13 +1,11 @@
 //! The name of a book that nobody named: a UUID made from all that is in it.
 
-use std::io;
-
 use blocks::document::Document;
-use serde::Serialize;
-use serde_json::ser::Formatter;
 use serde_json::{Map, Value, json};
 use sha1::{Digest, Sha1};
 use sha2::Sha256;
+
+use crate::output::dense_json;
 
 /// The same document always gets the same name, and the one that Python gives
 /// it.
@@ -38,10 +36,8 @@ pub fn of(document: &Document, title: &str, authors: &[String], language: &str) 
     }
     let mut all = json!({"middle_json": middle, "title": title, "authors": authors, "language": language});
     all.sort_all_objects();
-    let mut text = Vec::new();
-    let mut writer = serde_json::Serializer::with_formatter(&mut text, PythonFloats);
-    all.serialize(&mut writer).expect("memory takes all");
-    let digest: String = Sha256::digest(&text).iter().map(|byte| format!("{byte:02x}")).collect();
+    let text = dense_json(&all).expect("a document is JSON");
+    let digest: String = Sha256::digest(text).iter().map(|byte| format!("{byte:02x}")).collect();
     // Version 5: a name in the space of the addresses.
     const ADDRESSES: [u8; 16] =
         [0x6B, 0xA7, 0xB8, 0x11, 0x9D, 0xAD, 0x11, 0xD1, 0x80, 0xB4, 0x00, 0xC0, 0x4F, 0xD4, 0x30, 0xC8];
@@ -95,14 +91,5 @@ fn complete(node: &mut Value) {
         if let Some(bbox) = bbox.map(|body| body["bbox"].clone()) {
             block["bbox"] = bbox;
         }
-    }
-}
-
-/// JSON without spaces, with numbers as Python writes them.
-struct PythonFloats;
-
-impl Formatter for PythonFloats {
-    fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
-        writer.write_all(pyext::float_repr(value).as_bytes())
     }
 }

@@ -15,7 +15,7 @@ pub mod shapes;
 pub mod text;
 mod weights;
 
-pub use session::{Bound, Input, Outputs, Session, Tensor, prepare, spread, with_threads};
+pub use session::{Bound, Input, Outputs, Session, Tensor, prepare, spread, spread_pairs, with_threads};
 
 const LOG: pyext::log::Logger = pyext::log::Logger("vision");
 

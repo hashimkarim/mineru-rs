@@ -20,7 +20,7 @@ use vision::layout::{Label, Region};
 use vision::shapes::{Quad, cut, lay_down};
 use vision::spread;
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::lines::{self, Form, Line, Piece};
 use crate::models::Models;
 use crate::native_text::{self, MAX_CHARS};
@@ -615,15 +615,11 @@ pub(crate) fn look(
     options: &Options,
     is_scan: bool,
 ) -> Result<Vec<Work>> {
-    let failed = |e: Error| -> vision::Error { Box::new(e) };
-    let look = |at| {
-        let document = Document::open(data.clone())?;
-        let index = window.start + at;
-        let page = window::look(&document, index, models.layout()?, options).map_err(failed)?;
-        let source = if is_scan { None } else { Some(PageSource::read(&document, index)?) };
+    let with = |document: &Document, index, page| {
+        let source = if is_scan { None } else { Some(PageSource::read(document, index)?) };
         Ok(Work { page, source, formulas: Vec::new(), masks: Vec::new() })
     };
-    timed("layout", || spread(window.len(), look)).map_err(Error::from)
+    timed("layout", || window::look(data, window, models, options, with))
 }
 
 /// Reads the pages of a window. The text of files that have it is taken from
