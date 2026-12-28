@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use blocks::document::Tier;
 use client::{Detail, Parsed, Status};
 use markup::page;
+use mineru::device;
 use mineru::input::{self, Origin};
 use mineru::models::Models;
 use mineru::pdf::Stop;
@@ -29,8 +30,6 @@ const LOG: Logger = Logger("mineru.server");
 /// How the server converts.
 pub struct Settings {
     pub tiers: Vec<Tier>,
-    /// Whether they were chosen for this computer.
-    pub is_automatic: bool,
     /// How many files are converted at a time.
     pub concurrency: usize,
     /// The longest time for a file.
@@ -132,7 +131,7 @@ impl Local {
 
     /// What the models run on, once that is known.
     pub fn device(&self) -> Option<&'static str> {
-        (self.settings.is_automatic || self.models.are_used()).then_some("cpu")
+        device::selected().map(|selection| selection.device())
     }
 
     /// Fails if the server cannot convert.
@@ -153,7 +152,12 @@ impl Local {
             Ok(()) => LOG.info(&format!("the models for the tier {} are ready", tier.name())),
             Err(e) => {
                 LOG.error(&format!("the models cannot be loaded: {e}"));
-                *held(&self.unloaded) = Some(Detail::new("model_preload_failed", e.to_string()));
+                let code = match &e {
+                    e if e.is::<vlm::Unavailable>() => "engine_dead",
+                    e if e.is::<fetch::Missing>() => "model_preload_files_missing",
+                    _ => "model_preload_failed",
+                };
+                *held(&self.unloaded) = Some(Detail::new(code, e.to_string()));
             }
         }
     }

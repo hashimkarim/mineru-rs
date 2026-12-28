@@ -5,6 +5,7 @@
 mod remote;
 mod state;
 
+use std::fmt;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
@@ -18,6 +19,18 @@ const LOG: Logger = Logger("models");
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Files of models that are neither here nor where they are loaded from.
+#[derive(Debug)]
+pub struct Missing(String);
+
+impl fmt::Display for Missing {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Missing {}
 
 /// A set of models that is published together.
 #[derive(Debug)]
@@ -174,13 +187,13 @@ impl Store {
         match self.source {
             Source::Site(site) => Ok(site),
             Source::Auto => Ok(remote::nearest()),
-            Source::Local => Err(format!(
+            Source::Local => Err(Missing(format!(
                 "Model repo {} is not ready under {}; missing or invalid: {}. Run: mineru-kit models download {}",
                 repo.name,
                 self.place(repo).display(),
                 missing.join(", "),
                 repo.name
-            )
+            ))
             .into()),
         }
     }
@@ -190,7 +203,7 @@ impl Store {
         let (place, waiting) = (self.place(repo), self.folder.join(".downloads").join(repo.name));
         for (name, expected) in &wanted.0 {
             if !remote.files.0.contains_key(name) {
-                return Err(format!("{} of {} is not on {}", name, repo.name, remote.site.name()).into());
+                return Err(Missing(format!("{} of {} is not on {}", name, repo.name, remote.site.name())).into());
             }
             let (part, target) = (waiting.join(name), place.join(name));
             for path in [&part, &target] {

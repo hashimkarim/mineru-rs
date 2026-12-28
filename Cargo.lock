@@ -2326,6 +2326,7 @@ dependencies = [
  "blocks",
  "client",
  "config",
+ "fetch",
  "flate2",
  "getrandom 0.4.4",
  "http-body",
@@ -2344,6 +2345,7 @@ dependencies = [
  "tokio",
  "ureq",
  "url",
+ "vlm",
 ]
 
 [[package]]

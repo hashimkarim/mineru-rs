@@ -81,6 +81,10 @@ impl Selection {
         Self { card: None, reason }
     }
 
+    pub fn device(&self) -> &'static str {
+        if self.card.is_some() { "gpu" } else { "cpu" }
+    }
+
     /// The way models run on a card, if one was considered.
     pub fn backend(&self) -> Option<&'static str> {
         use Reason::{ConfiguredCpu, Failed, NoCard, UnsupportedPlatform};
@@ -319,17 +323,22 @@ fn select(store: &Store) -> Result<Selection> {
     }
 }
 
+static SELECTION: OnceLock<Selection> = OnceLock::new();
+
+/// What `selection` has decided, if it was asked.
+pub fn selected() -> Option<&'static Selection> {
+    SELECTION.get()
+}
+
 /// Decides once for this process where models run, and makes them do so.
 /// `store` has the model that is measured with.
 pub fn selection(store: &Store) -> &'static Selection {
-    static SELECTION: OnceLock<Selection> = OnceLock::new();
     SELECTION.get_or_init(|| {
         let selection = select(store).unwrap_or_else(|why| {
             LOG.warning(&format!("no graphics card can be chosen; the processor is used: {why}"));
             Selection::processor(Reason::Failed)
         });
-        let device = selection.card.as_ref().map_or("cpu", |_| "gpu");
-        LOG.info(&format!("the models run on: {device} ({})", selection.reason.name()));
+        LOG.info(&format!("the models run on: {} ({})", selection.device(), selection.reason.name()));
         if let Some(card) = &selection.card {
             let is_new = selection.reason == Reason::Discrete;
             let note = move || {

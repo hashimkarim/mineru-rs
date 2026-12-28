@@ -147,7 +147,6 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let models = settings::models(&config, best)?;
     let settings = Settings {
         tiers,
-        is_automatic: tier == "auto",
         concurrency: number(&args, "--concurrency", 1, 1)?,
         task_timeout: Duration::from_secs(number(&args, "--task-timeout", 3600, 1)?),
         url_timeout: Duration::from_secs(number(&args, "--url-timeout", 60, 1)?),
