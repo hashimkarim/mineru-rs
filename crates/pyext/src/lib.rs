@@ -81,6 +81,11 @@ pub fn quote(text: &[u8]) -> String {
 
 /// `urllib.parse.unquote`
 pub fn unquote(text: &str) -> String {
+    String::from_utf8_lossy(&unquote_bytes(text)).into_owned()
+}
+
+/// `urllib.parse.unquote_to_bytes`
+pub fn unquote_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let hex = |i: usize| bytes.get(i).and_then(|b| (*b as char).to_digit(16));
     let (mut out, mut i) = (Vec::new(), 0);
@@ -96,5 +101,5 @@ pub fn unquote(text: &str) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }

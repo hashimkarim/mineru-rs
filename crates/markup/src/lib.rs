@@ -5,6 +5,8 @@ pub mod encoding;
 pub mod epub;
 mod formula;
 pub mod html;
+pub mod mhtml;
+mod mime;
 pub mod page;
 mod project;
 mod resources;

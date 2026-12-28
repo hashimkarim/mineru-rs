@@ -12,6 +12,7 @@ use pyext::unquote;
 use pyext::url::{self, LINK_SCHEMES, Local, Url, safe_link};
 
 use crate::anchors::Anchors;
+use crate::mhtml::Archive;
 use crate::page::Source;
 use crate::project::{Context, Found};
 use crate::tree::Id;
@@ -29,10 +30,12 @@ struct State {
     files: HashMap<PathBuf, Picture>,
     uris: HashMap<String, Picture>,
     /// The first limit that was passed.
-    limit: Option<String>,
+    limit: Option<Error>,
 }
 
-pub struct Resources {
+pub struct Resources<'a> {
+    /// The files that were saved with the page.
+    archive: Option<&'a Archive<'a>>,
     /// Where the page is from.
     uri: String,
     /// What the page says that links start from.
@@ -108,8 +111,8 @@ fn read_start(path: &Path, limit: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
-impl Resources {
-    pub fn new(source: &Source, base: Option<&str>) -> Self {
+impl<'a> Resources<'a> {
+    pub fn new(source: &Source, base: Option<&str>, archive: Option<&'a Archive<'a>>) -> Self {
         let uri = pyext::strip(source.uri.as_deref().unwrap_or_default()).to_string();
         let base = pyext::strip(base.unwrap_or_default()).to_string();
         let folders = source.folder.as_ref().map(|folder| {
@@ -118,7 +121,7 @@ impl Resources {
             (root, start)
         });
         let web_base = web_base(&uri, &base);
-        Self { uri, base, web_base, folders, anchors: Anchors::default(), state: RefCell::default() }
+        Self { archive, uri, base, web_base, folders, anchors: Anchors::default(), state: RefCell::default() }
     }
 
     pub fn set_anchors(&mut self, anchors: Anchors) {
@@ -127,11 +130,11 @@ impl Resources {
 
     /// The first limit that a picture or a stylesheet passed.
     pub fn check(&self) -> Result<()> {
-        self.state.borrow().limit.clone().map_or(Ok(()), |why| Err(Error::Unusable(why)))
+        self.state.borrow().limit.clone().map_or(Ok(()), Err)
     }
 
     fn stop(&self, why: &str) {
-        self.state.borrow_mut().limit.get_or_insert_with(|| why.into());
+        self.state.borrow_mut().limit.get_or_insert_with(|| Error::Unusable(why.into()));
     }
 
     /// The place in this page that a link leads to.
@@ -181,7 +184,7 @@ impl Resources {
         let mut state = self.state.borrow_mut();
         state.image_bytes += bytes;
         if state.image_bytes > MAX_IMAGES {
-            state.limit.get_or_insert_with(|| "the pictures are too large together".into());
+            state.limit.get_or_insert_with(|| Error::Unusable("the pictures are too large together".into()));
         }
     }
 
@@ -204,6 +207,25 @@ impl Resources {
         self.charge(data.len());
         self.state.borrow_mut().files.insert(path, picture.clone());
         Some(picture)
+    }
+
+    fn saved_picture(&self, source: &str) -> Option<Picture> {
+        let archive = self.archive?;
+        let read = |data: &[u8]| {
+            if data.len() > MAX_IMAGE {
+                return Err(Error::Unusable("a picture is too large".into()));
+            }
+            let is_svg = media::looks_like_svg(data);
+            let picture = if is_svg { media::svg_to_png(data, None) } else { media::recognize(data) };
+            if picture.is_some() {
+                self.charge(data.len());
+            }
+            Ok(picture)
+        };
+        archive.picture(archive.find(source, &self.base)?, read).unwrap_or_else(|e| {
+            self.state.borrow_mut().limit.get_or_insert(e);
+            None
+        })
     }
 
     fn uri_picture(&self, uri: &str) -> Option<Picture> {
@@ -240,6 +262,10 @@ impl Resources {
     }
 
     pub fn stylesheet(&self, href: &str) -> Result<Option<String>> {
+        if let Some(archive) = self.archive {
+            let part = archive.find(href, &self.base);
+            return part.map_or(Ok(None), |part| archive.stylesheet(part, |bytes| self.charge_css(bytes)));
+        }
         let Some(path) = self.local_path(href).filter(|path| path.is_file()) else { return Ok(None) };
         let Some(data) = read_start(&path, MAX_CSS) else { return Ok(None) };
         self.charge_css(data.len())?;
@@ -248,7 +274,7 @@ impl Resources {
     }
 }
 
-impl Context for Resources {
+impl Context for Resources<'_> {
     fn link(&self, href: &str) -> Option<String> {
         let mut href = pyext::strip(href).to_string();
         if let Some(base) = &self.web_base
@@ -293,6 +319,8 @@ impl Context for Resources {
         if source.is_empty() {
         } else if pyext::casefold(source).starts_with("data:") {
             found.picture = self.uri_picture(source);
+        } else if let Some(picture) = self.saved_picture(source) {
+            found.picture = Some(picture);
         } else {
             found.url = self.web_picture(source);
             if found.url.is_none() {

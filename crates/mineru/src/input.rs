@@ -65,7 +65,7 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
 }
 
 /// Formats without pages of a fixed size, which only have one way to be read.
-const PLAIN: &[&str] = &["csv", "epub", "html", "tsv"];
+const PLAIN: &[&str] = &["csv", "epub", "html", "mhtml", "tsv"];
 
 /// What a file says about itself. Damage there does not keep it from being
 /// read.
@@ -106,6 +106,10 @@ fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, 
         "html" => {
             let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
             let (properties, blocks) = page::convert(data, &source)?;
+            (properties, vec![blocks])
+        }
+        "mhtml" => {
+            let (properties, blocks) = markup::mhtml::convert(data)?;
             (properties, vec![blocks])
         }
         "epub" => markup::epub::convert(data)?,

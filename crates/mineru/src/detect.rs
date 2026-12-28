@@ -259,6 +259,9 @@ pub fn kind(data: &[u8], extension: &str, guesser: &Guesser) -> Result<String> {
     if data.starts_with(b"%PDF") {
         return Ok("pdf".into());
     }
+    if markup::mhtml::is_archive(&data[..data.len().min(HEAD)]) {
+        return Ok("mhtml".into());
+    }
     let guess = guesser.kind(data).map_err(Error::failed)?;
     let head = &data[..data.len().min(HEAD)];
     if guess == BINARY && head.starts_with(b"\xff\xd8\xff") && has_jpeg_head(head) {

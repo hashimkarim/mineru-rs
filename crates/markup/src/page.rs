@@ -10,6 +10,7 @@ use blocks::span::{self, Styles};
 use crate::anchors::{Anchors, Html};
 use crate::encoding::Coding;
 use crate::formula::{self, Formula, is_tex_script, words};
+use crate::mhtml::Archive;
 use crate::project::{Projector, XML_LANG};
 use crate::resources::Resources;
 use crate::style::Stylesheet;
@@ -351,9 +352,23 @@ fn output_size(blocks: &[Block]) -> usize {
 
 /// Reads a page: what it says about itself and its blocks.
 pub fn convert(data: &[u8], source: &Source) -> Result<(Properties, Vec<Block>)> {
+    convert_saved(data, source, None, None)
+}
+
+/// Reads a page that may have been saved with its files and a title.
+pub(crate) fn convert_saved(
+    data: &[u8],
+    source: &Source,
+    archive: Option<&Archive>,
+    subject: Option<String>,
+) -> Result<(Properties, Vec<Block>)> {
     let (mut tree, root) = parse(data, source.encoding.as_deref())?;
-    let properties = properties(&tree, root);
-    let head = Head::read(&tree, root);
+    let mut properties = properties(&tree, root);
+    let mut head = Head::read(&tree, root);
+    if let Some(subject) = subject {
+        properties.title.get_or_insert_with(|| subject.clone());
+        head.title.get_or_insert(subject);
+    }
     mark_formulas(&mut tree, root)?;
     remove_active(&mut tree, root)?;
     let body = tree.all(root).find(|id| tree.name(*id) == "body");
@@ -363,7 +378,10 @@ pub fn convert(data: &[u8], source: &Source) -> Result<(Properties, Vec<Block>)>
         tree.append(body, root);
         body
     });
-    let mut resources = Resources::new(source, head.base.as_deref());
+    let mut resources = Resources::new(source, head.base.as_deref(), archive);
+    if let Some(archive) = archive {
+        archive.choose_pictures(&mut tree, body, head.base.as_deref().unwrap_or_default());
+    }
     let mut sheet = Stylesheet::default();
     for css in &head.css {
         match css {

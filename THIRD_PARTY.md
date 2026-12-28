@@ -9,7 +9,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `ftfy`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup`, `xml`; the sessions in `vision` |
 | mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
 | Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, part of the program |
-| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec` |
+| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec`; the rules of `email` in `crates/markup/src/mime.rs` |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |
 | NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |
