@@ -16,7 +16,10 @@ use mineru::selection::Selection;
 use render::Delimiters;
 
 use crate::args::{Args, Opt};
-use crate::{output, settings, usage};
+use mineru::settings;
+use render::output;
+
+use crate::usage;
 
 const HELP: &str = "\
 Usage: mineru-kit parse [OPTIONS] INPUTS...

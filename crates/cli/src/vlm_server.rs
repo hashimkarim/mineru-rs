@@ -8,7 +8,9 @@ use std::process::{Command, ExitCode};
 use fetch::{LARGE, LARGE_FILES, Source};
 use mineru::error::{Error, Result};
 
-use crate::{settings, usage};
+use mineru::settings;
+
+use crate::usage;
 
 const HELP: &str = "\
 Usage: mineru-kit vlm-server [OPTIONS]

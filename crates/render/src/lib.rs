@@ -11,6 +11,7 @@ pub mod html;
 mod items;
 pub mod latex;
 pub mod markdown;
+pub mod output;
 mod plan;
 pub mod structured;
 

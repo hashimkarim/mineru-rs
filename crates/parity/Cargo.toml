@@ -22,7 +22,6 @@ imgops.workspace = true
 markup.workspace = true
 metafile.workspace = true
 mineru.workspace = true
-mineru-cli.workspace = true
 paginate.workspace = true
 native.workspace = true
 pyext.workspace = true

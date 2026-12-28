@@ -1081,6 +1081,7 @@ name = "mineru"
 version = "4.5.6"
 dependencies = [
  "blocks",
+ "config",
  "cores",
  "docvortex-core",
  "fetch",
@@ -1095,6 +1096,7 @@ dependencies = [
  "pdfium",
  "pdfobj",
  "pyext",
+ "render",
  "soup",
  "tables",
  "tagged",
@@ -1113,11 +1115,8 @@ dependencies = [
  "fetch",
  "libc",
  "mineru",
- "pack",
  "pyext",
  "render",
- "serde",
- "serde_json",
  "vision",
  "vlm",
 ]
@@ -1357,7 +1356,6 @@ dependencies = [
  "markup",
  "metafile",
  "mineru",
- "mineru-cli",
  "native",
  "pack",
  "paginate",

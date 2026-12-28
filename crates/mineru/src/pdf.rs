@@ -2,6 +2,7 @@
 //! `backend/analysis/pdf/{pipeline,window}.py`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use blocks::block::Block;
 use blocks::document::{Divided, Document as Parsed, PageLayout, Properties, TextSource, Tier, whole_points};
@@ -35,6 +36,24 @@ pub enum Ocr {
     Ocr,
 }
 
+/// Asks a conversion that is running to end soon.
+#[derive(Clone, Debug, Default)]
+pub struct Stop(Arc<AtomicBool>);
+
+impl Stop {
+    pub fn ask(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_asked(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn check(&self) -> Result<()> {
+        if self.is_asked() { Err(Error::failed("the conversion was stopped")) } else { Ok(()) }
+    }
+}
+
 /// How to convert a document.
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -52,6 +71,7 @@ pub struct Options {
     pub long_pages: Option<paginate::Options>,
     /// Whether `advanced` describes pictures.
     pub describes_pictures: bool,
+    pub stop: Stop,
 }
 
 impl Options {
@@ -66,6 +86,7 @@ impl Options {
             window: 64,
             long_pages: Some(paginate::Options::default()),
             describes_pictures: true,
+            stop: Stop::default(),
         }
     }
 }
@@ -84,9 +105,11 @@ fn read_pictures(
         Tier::Flash => models.check_first()?,
         _ => models.check_all()?,
     }
-    let how = window::Options { drawing: options.drawing, straightens: options.straightens && is_scan };
+    let straightens = options.straightens && is_scan;
+    let how = window::Options { drawing: options.drawing, straightens, stop: options.stop.clone() };
     let mut out = Vec::new();
     for start in (0..count).step_by(options.window.max(1)) {
+        options.stop.check()?;
         let end = count.min(start + options.window.max(1));
         out.extend(match options.tier {
             Tier::Flash => window::read_flash(data, start..end, models, &how)?,

@@ -178,6 +178,13 @@ pub fn split_name(path: &Path) -> (String, String) {
 /// Converts a file with this content. Its name helps to tell its kind, and a
 /// page may use files next to it.
 pub fn convert(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
+    // A fault in the port ends with this file. Nothing that the closure uses
+    // is changed half-way: the models are only read.
+    let run = std::panic::AssertUnwindSafe(|| convert_known(data, path, models, options));
+    std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
+}
+
+fn convert_known(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
     let kind = detect::kind(&data, &split_name(path).1.to_lowercase(), &models.languages)?;
     if detect::is_image(&kind) {
         convert_image(&data, models, options)

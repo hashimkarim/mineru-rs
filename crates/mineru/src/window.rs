@@ -21,6 +21,7 @@ use crate::lines::{self, Line, Piece};
 use crate::models::Models;
 use crate::ocr::{self, Area, Pixels, Strip};
 use crate::orientation::{Stand, stands};
+use crate::pdf::Stop;
 use crate::rectify::{Straight, place, straighten};
 use crate::{inline_images, visuals};
 
@@ -140,6 +141,7 @@ pub(crate) fn look(
     model: &layout::Model,
     options: &Options,
 ) -> crate::error::Result<Page> {
+    options.stop.check()?;
     let (image, scale) = document.draw(index, options.drawing)?;
     let shape = model.read_shape(&image)?;
     let straight = options.straightens.then(|| straighten(&image, scale, &shape)).flatten();
@@ -327,11 +329,12 @@ pub fn join_numbers(blocks: &mut Vec<Block>) {
 }
 
 /// How the pages are read.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Options {
     pub drawing: Drawing,
     /// Whether pages that were turned or bent are made straight.
     pub straightens: bool,
+    pub stop: Stop,
 }
 
 /// Reads the pages of a window from their pictures, for the tier `flash`.

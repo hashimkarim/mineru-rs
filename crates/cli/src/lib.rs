@@ -2,9 +2,7 @@
 
 mod args;
 mod models;
-pub mod output;
 mod parse;
-mod settings;
 mod vlm_server;
 
 use std::process::ExitCode;

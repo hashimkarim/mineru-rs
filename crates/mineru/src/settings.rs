@@ -5,16 +5,19 @@ use std::time::Duration;
 use blocks::document::Tier;
 use config::{Config, Device, LargeEngine, SmallBackend, Vlm};
 use fetch::{Source, Store};
-use mineru::error::Result;
-use mineru::input;
-use mineru::models::Models;
-use mineru::pdf::Options;
 use pyext::log::{self, Logger};
 use render::Delimiters;
 
-use crate::usage;
+use crate::error::{Code, Error, Result};
+use crate::input;
+use crate::models::Models;
+use crate::pdf::Options;
 
 const LOG: Logger = Logger("mineru");
+
+fn usage(message: String) -> Error {
+    Error::new(Code::InvalidRequest, message)
+}
 
 /// Reads the settings. From then on, messages are written as they say.
 pub fn load() -> Result<Config> {

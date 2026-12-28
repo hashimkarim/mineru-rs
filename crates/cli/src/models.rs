@@ -7,7 +7,9 @@ use fetch::{LARGE, LARGE_TORCH, REPOS, Repo, SMALL, SMALL_TORCH, Source};
 use mineru::error::{Error, Result};
 
 use crate::args::{Args, Opt};
-use crate::{settings, usage};
+use mineru::settings;
+
+use crate::usage;
 
 const HELP: &str = "\
 Usage: mineru-kit models [OPTIONS] COMMAND [ARGS]...
