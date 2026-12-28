@@ -41,6 +41,7 @@ corpus() { # name: its files, one per line
     made-odf) find "$D/made/$1" -type f ;; # see parity/make_odf.py
     made-rtf) find "$D/made/$1" -type f ;; # see parity/make_rtf.py
     made-xls) find "$D/made/$1" -type f ;; # see parity/make_xls.py
+    made-doc) find "$D/made/$1" -type f ;; # see parity/make_doc.py
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py
     made-mhtml) find "$D/made/$1" -type f ;; # see parity/make_mhtml.py
