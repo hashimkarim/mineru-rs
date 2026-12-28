@@ -119,8 +119,8 @@ def serve(program, args):
         try:
             while data := source.recv(65536):
                 if alters and not APPLIED.exists():
-                    for old, new in ((b'"object":"', b'"object":"X'), (b'"object": "', b'"object": "X')):
-                        start = data.find(old)
+                    for old in (b'"object":"', b'"object": "', b'"code":"', b'"code": "'):
+                        start, new = data.find(old), old + b"X"
                         if start >= 0:
                             data = data[:start] + new + data[start + len(new):]
                             done()
