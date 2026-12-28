@@ -1,0 +1,11 @@
+[package]
+name = "typeset"
+description = "Paragraphs, tables and pages as PDF files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mathdraw.workspace = true
+pyext.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "mathdraw"
+description = "Lays out MathML formulas as shapes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+texmath.workspace = true
+xml.workspace = true

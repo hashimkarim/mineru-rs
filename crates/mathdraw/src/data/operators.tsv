@@ -1,0 +1,328 @@
+(	prefix	0em	0em	s
+)	postfix	0em	0em	s
+[	prefix	0em	0em	s
+]	postfix	0em	0em	s
+{	prefix	0em	0em	s
+}	postfix	0em	0em	s
+”	postfix	0em	0em	
+’	postfix	0em	0em	
+⟨	prefix	0em	0em	s
+⌈	prefix	0em	0em	s
+⟪	prefix	0em	0em	s
+⌊	prefix	0em	0em	s
+“	prefix	0em	0em	
+‘	prefix	0em	0em	
+⟩	postfix	0em	0em	s
+⌉	postfix	0em	0em	s
+⟫	postfix	0em	0em	s
+⌋	postfix	0em	0em	s
+,	infix	0em	verythickmathspace	
+,	postfix	0em	0em	
+─	infix	0em	0em	sz
+;	infix	0em	thickmathspace	
+;	postfix	0em	0em	
+≔	infix	thickmathspace	thickmathspace	
+∵	infix	thickmathspace	thickmathspace	
+∴	infix	thickmathspace	thickmathspace	
+❘	infix	thickmathspace	thickmathspace	s
+//	infix	thickmathspace	thickmathspace	
+∷	infix	thickmathspace	thickmathspace	
+&amp;	prefix	0em	thickmathspace	
+&amp;	postfix	thickmathspace	0em	
+⩮	infix	thickmathspace	thickmathspace	
+-=	infix	thickmathspace	thickmathspace	
++=	infix	thickmathspace	thickmathspace	
+/=	infix	thickmathspace	thickmathspace	
+->	infix	thickmathspace	thickmathspace	
+:	infix	thickmathspace	thickmathspace	
+..	postfix	mediummathspace	0em	
+...	postfix	mediummathspace	0em	
+∋	infix	thickmathspace	thickmathspace	
+⫤	infix	thickmathspace	thickmathspace	
+⊨	infix	thickmathspace	thickmathspace	
+⊤	infix	thickmathspace	thickmathspace	
+⊣	infix	thickmathspace	thickmathspace	
+⊢	infix	thickmathspace	thickmathspace	
+⥰	infix	thickmathspace	thickmathspace	
+|	infix	0em	0em	s
+‖	infix	0em	0em	s
+||	infix	0em	0em	
+⩔	infix	mediummathspace	mediummathspace	s
+&&	infix	thickmathspace	thickmathspace	
+⩓	infix	mediummathspace	mediummathspace	s
+&	infix	thickmathspace	thickmathspace	
+!	prefix	0em	thickmathspace	
+⫬	prefix	0em	thickmathspace	
+∃	prefix	0em	thickmathspace	
+∀	prefix	0em	thickmathspace	
+∄	prefix	0em	thickmathspace	
+∈	infix	thickmathspace	thickmathspace	
+∉	infix	thickmathspace	thickmathspace	
+∌	infix	thickmathspace	thickmathspace	
+⋤	infix	thickmathspace	thickmathspace	
+⋢	infix	thickmathspace	thickmathspace	
+⋥	infix	thickmathspace	thickmathspace	
+⋣	infix	thickmathspace	thickmathspace	
+⊄	infix	thickmathspace	thickmathspace	
+⊈	infix	thickmathspace	thickmathspace	
+⊅	infix	thickmathspace	thickmathspace	
+⊉	infix	thickmathspace	thickmathspace	
+⊏	infix	thickmathspace	thickmathspace	
+⊑	infix	thickmathspace	thickmathspace	
+⊐	infix	thickmathspace	thickmathspace	
+⊒	infix	thickmathspace	thickmathspace	
+⋐	infix	thickmathspace	thickmathspace	
+⊆	infix	thickmathspace	thickmathspace	
+⊃	infix	thickmathspace	thickmathspace	
+⊇	infix	thickmathspace	thickmathspace	
+⇐	infix	thickmathspace	thickmathspace	s
+⇔	infix	thickmathspace	thickmathspace	s
+⇒	infix	thickmathspace	thickmathspace	s
+⥐	infix	thickmathspace	thickmathspace	s
+⥞	infix	thickmathspace	thickmathspace	s
+↽	infix	thickmathspace	thickmathspace	s
+⥖	infix	thickmathspace	thickmathspace	s
+⥟	infix	thickmathspace	thickmathspace	s
+⇁	infix	thickmathspace	thickmathspace	s
+⥗	infix	thickmathspace	thickmathspace	s
+←	infix	thickmathspace	thickmathspace	s
+⇤	infix	thickmathspace	thickmathspace	s
+⇆	infix	thickmathspace	thickmathspace	s
+↔	infix	thickmathspace	thickmathspace	s
+⥎	infix	thickmathspace	thickmathspace	s
+↤	infix	thickmathspace	thickmathspace	s
+⥚	infix	thickmathspace	thickmathspace	s
+↼	infix	thickmathspace	thickmathspace	s
+⥒	infix	thickmathspace	thickmathspace	s
+↙	infix	thickmathspace	thickmathspace	s
+↘	infix	thickmathspace	thickmathspace	s
+→	infix	thickmathspace	thickmathspace	s
+⇥	infix	thickmathspace	thickmathspace	s
+⇄	infix	thickmathspace	thickmathspace	s
+↦	infix	thickmathspace	thickmathspace	s
+⥛	infix	thickmathspace	thickmathspace	s
+⇀	infix	thickmathspace	thickmathspace	s
+⥓	infix	thickmathspace	thickmathspace	s
+↖	infix	thickmathspace	thickmathspace	s
+↗	infix	thickmathspace	thickmathspace	s
+<	infix	thickmathspace	thickmathspace	
+>	infix	thickmathspace	thickmathspace	
+≠	infix	thickmathspace	thickmathspace	
+⩵	infix	thickmathspace	thickmathspace	
+≤	infix	thickmathspace	thickmathspace	
+≥	infix	thickmathspace	thickmathspace	
+≡	infix	thickmathspace	thickmathspace	
+≍	infix	thickmathspace	thickmathspace	
+≐	infix	thickmathspace	thickmathspace	
+∥	infix	thickmathspace	thickmathspace	
+=	infix	thickmathspace	thickmathspace	
+≂	infix	thickmathspace	thickmathspace	
+⇌	infix	thickmathspace	thickmathspace	s
+⋛	infix	thickmathspace	thickmathspace	
+≧	infix	thickmathspace	thickmathspace	
+⪢	infix	thickmathspace	thickmathspace	
+≷	infix	thickmathspace	thickmathspace	
+⩾	infix	thickmathspace	thickmathspace	
+≳	infix	thickmathspace	thickmathspace	
+≎	infix	thickmathspace	thickmathspace	
+≏	infix	thickmathspace	thickmathspace	
+⊲	infix	thickmathspace	thickmathspace	
+⧏	infix	thickmathspace	thickmathspace	
+⊴	infix	thickmathspace	thickmathspace	
+⋚	infix	thickmathspace	thickmathspace	
+≦	infix	thickmathspace	thickmathspace	
+≶	infix	thickmathspace	thickmathspace	
+⪡	infix	thickmathspace	thickmathspace	
+⩽	infix	thickmathspace	thickmathspace	
+≲	infix	thickmathspace	thickmathspace	
+≫	infix	thickmathspace	thickmathspace	
+≪	infix	thickmathspace	thickmathspace	
+≢	infix	thickmathspace	thickmathspace	
+≭	infix	thickmathspace	thickmathspace	
+∦	infix	thickmathspace	thickmathspace	
+≄	infix	thickmathspace	thickmathspace	
+≯	infix	thickmathspace	thickmathspace	
+≱	infix	thickmathspace	thickmathspace	
+≩	infix	thickmathspace	thickmathspace	
+≹	infix	thickmathspace	thickmathspace	
+≵	infix	thickmathspace	thickmathspace	
+⋪	infix	thickmathspace	thickmathspace	
+⋬	infix	thickmathspace	thickmathspace	
+≮	infix	thickmathspace	thickmathspace	
+≰	infix	thickmathspace	thickmathspace	
+≸	infix	thickmathspace	thickmathspace	
+≴	infix	thickmathspace	thickmathspace	
+⊀	infix	thickmathspace	thickmathspace	
+⪵	infix	thickmathspace	thickmathspace	
+⋠	infix	thickmathspace	thickmathspace	
+⋫	infix	thickmathspace	thickmathspace	
+⋭	infix	thickmathspace	thickmathspace	
+⊁	infix	thickmathspace	thickmathspace	
+⪶	infix	thickmathspace	thickmathspace	
+⋡	infix	thickmathspace	thickmathspace	
+⋩	infix	thickmathspace	thickmathspace	
+≁	infix	thickmathspace	thickmathspace	
+≇	infix	thickmathspace	thickmathspace	
+≉	infix	thickmathspace	thickmathspace	
+∤	infix	thickmathspace	thickmathspace	
+≺	infix	thickmathspace	thickmathspace	
+⪯	infix	thickmathspace	thickmathspace	
+≼	infix	thickmathspace	thickmathspace	
+≾	infix	thickmathspace	thickmathspace	
+∝	infix	thickmathspace	thickmathspace	
+⇋	infix	thickmathspace	thickmathspace	s
+⊳	infix	thickmathspace	thickmathspace	
+⧐	infix	thickmathspace	thickmathspace	
+⊵	infix	thickmathspace	thickmathspace	
+≻	infix	thickmathspace	thickmathspace	
+⪰	infix	thickmathspace	thickmathspace	
+≽	infix	thickmathspace	thickmathspace	
+≿	infix	thickmathspace	thickmathspace	
+∼	infix	thickmathspace	thickmathspace	
+≃	infix	thickmathspace	thickmathspace	
+≅	infix	thickmathspace	thickmathspace	
+≈	infix	thickmathspace	thickmathspace	
+⊥	infix	thickmathspace	thickmathspace	
+∣	infix	thickmathspace	thickmathspace	
+⊔	infix	mediummathspace	mediummathspace	s
+⋃	infix	mediummathspace	mediummathspace	s
+⊎	infix	mediummathspace	mediummathspace	s
+−	infix	mediummathspace	mediummathspace	
++	infix	mediummathspace	mediummathspace	
+⋂	infix	mediummathspace	mediummathspace	s
+∓	infix	mediummathspace	mediummathspace	
+±	infix	mediummathspace	mediummathspace	
+⊓	infix	mediummathspace	mediummathspace	s
+⋁	prefix	0em	thinmathspace	slm
+⊖	prefix	0em	thinmathspace	lm
+⊕	prefix	0em	thinmathspace	lm
+∑	prefix	0em	thinmathspace	slm
+⋃	prefix	0em	thinmathspace	slm
+⊎	prefix	0em	thinmathspace	slm
+lim	prefix	0em	thinmathspace	m
+max	prefix	0em	thinmathspace	m
+min	prefix	0em	thinmathspace	m
+⊖	infix	thinmathspace	thinmathspace	
+⊕	infix	thinmathspace	thinmathspace	
+∫	prefix	0em	0em	sl
+∬	prefix	0em	0em	sl
+∭	prefix	0em	0em	sl
+∰	prefix	0em	0em	sl
+∲	prefix	0em	0em	sl
+∮	prefix	0em	0em	sl
+∳	prefix	0em	0em	sl
+∯	prefix	0em	0em	sl
+∫	infix	0em	0em	sl
+∲	infix	0em	0em	sl
+∮	infix	0em	0em	sl
+∳	infix	0em	0em	sl
+∯	infix	0em	0em	sl
+⋓	infix	thinmathspace	thinmathspace	
+⋒	infix	thinmathspace	thinmathspace	
+≀	infix	thinmathspace	thinmathspace	
+⋀	prefix	0em	thinmathspace	slm
+⊗	prefix	0em	thinmathspace	lm
+∐	prefix	0em	thinmathspace	slm
+∏	prefix	0em	thinmathspace	slm
+⋂	prefix	0em	thinmathspace	slm
+∐	infix	thinmathspace	thinmathspace	
+⋆	infix	thinmathspace	thinmathspace	
+⊙	prefix	0em	thinmathspace	lm
+*	infix	thinmathspace	thinmathspace	
+	infix	0em	0em	
+·	infix	thinmathspace	thinmathspace	
+⊗	infix	thinmathspace	thinmathspace	
+⋁	infix	thinmathspace	thinmathspace	
+⋀	infix	thinmathspace	thinmathspace	
+⋄	infix	thinmathspace	thinmathspace	
+∖	infix	thinmathspace	thinmathspace	s
+/	infix	0em	0em	
+−	prefix	0em	veryverythinmathspace	
++	prefix	0em	veryverythinmathspace	
+∓	prefix	0em	veryverythinmathspace	
+±	prefix	0em	veryverythinmathspace	
+.	infix	0em	0em	
+⨯	infix	verythinmathspace	verythinmathspace	
+×	infix	verythinmathspace	verythinmathspace	
+÷	infix	verythinmathspace	verythinmathspace	
+**	infix	verythinmathspace	verythinmathspace	
+⊙	infix	verythinmathspace	verythinmathspace	
+∘	infix	verythinmathspace	verythinmathspace	
+□	prefix	0em	verythinmathspace	
+∇	prefix	0em	verythinmathspace	
+∂	prefix	0em	verythinmathspace	
+ⅅ	prefix	0em	verythinmathspace	
+ⅆ	prefix	0em	verythinmathspace	
+√	prefix	0em	verythinmathspace	s
+⇓	infix	verythinmathspace	verythinmathspace	s
+⟸	infix	verythinmathspace	verythinmathspace	s
+⟺	infix	verythinmathspace	verythinmathspace	s
+⟹	infix	verythinmathspace	verythinmathspace	s
+⇑	infix	verythinmathspace	verythinmathspace	s
+⇕	infix	verythinmathspace	verythinmathspace	s
+↓	infix	verythinmathspace	verythinmathspace	s
+⤓	infix	verythinmathspace	verythinmathspace	s
+⇵	infix	verythinmathspace	verythinmathspace	s
+↧	infix	verythinmathspace	verythinmathspace	s
+⥡	infix	verythinmathspace	verythinmathspace	s
+⇃	infix	verythinmathspace	verythinmathspace	s
+⥙	infix	verythinmathspace	verythinmathspace	s
+⥑	infix	verythinmathspace	verythinmathspace	s
+⥠	infix	verythinmathspace	verythinmathspace	s
+↿	infix	verythinmathspace	verythinmathspace	s
+⥘	infix	verythinmathspace	verythinmathspace	s
+⟵	infix	verythinmathspace	verythinmathspace	s
+⟷	infix	verythinmathspace	verythinmathspace	s
+⟶	infix	verythinmathspace	verythinmathspace	s
+⥯	infix	verythinmathspace	verythinmathspace	s
+⥝	infix	verythinmathspace	verythinmathspace	s
+⇂	infix	verythinmathspace	verythinmathspace	s
+⥕	infix	verythinmathspace	verythinmathspace	s
+⥏	infix	verythinmathspace	verythinmathspace	s
+⥜	infix	verythinmathspace	verythinmathspace	s
+↾	infix	verythinmathspace	verythinmathspace	s
+⥔	infix	verythinmathspace	verythinmathspace	s
+↑	infix	verythinmathspace	verythinmathspace	s
+⤒	infix	verythinmathspace	verythinmathspace	s
+⇅	infix	verythinmathspace	verythinmathspace	s
+↕	infix	verythinmathspace	verythinmathspace	s
+⥮	infix	verythinmathspace	verythinmathspace	s
+↥	infix	verythinmathspace	verythinmathspace	s
+^	infix	verythinmathspace	verythinmathspace	
+'	postfix	verythinmathspace	0em	
+!	postfix	verythinmathspace	0em	
+!!	postfix	verythinmathspace	0em	
+~	infix	verythinmathspace	verythinmathspace	
+@	infix	verythinmathspace	verythinmathspace	
+--	postfix	verythinmathspace	0em	
+--	prefix	0em	verythinmathspace	
+++	postfix	verythinmathspace	0em	
+++	prefix	0em	verythinmathspace	
+ 	infix	0em	0em	
+?	infix	verythinmathspace	verythinmathspace	
+_	infix	verythinmathspace	verythinmathspace	
+˘	postfix	0em	0em	
+¸	postfix	0em	0em	
+`	postfix	0em	0em	
+˙	postfix	0em	0em	
+˝	postfix	0em	0em	
+←	postfix	0em	0em	s
+↔	postfix	0em	0em	s
+⥎	postfix	0em	0em	s
+↼	postfix	0em	0em	s
+´	postfix	0em	0em	
+→	postfix	0em	0em	s
+⇀	postfix	0em	0em	s
+˜	postfix	0em	0em	s
+¨	postfix	0em	0em	
+ˇ	postfix	0em	0em	s
+̂	postfix	0em	0em	s
+‾	postfix	0em	0em	s
+⏞	postfix	0em	0em	s
+⎴	postfix	0em	0em	s
+⏜	postfix	0em	0em	s
+…	postfix	0em	0em	
+_	postfix	0em	0em	s
+⏟	postfix	0em	0em	s
+⎵	postfix	0em	0em	s
+⏝	postfix	0em	0em	s

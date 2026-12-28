@@ -52,6 +52,7 @@ mathml = { path = "crates/mathml" }
 texmath = { path = "crates/texmath" }
 media = { path = "crates/media" }
 metafile = { path = "crates/metafile" }
+mathdraw = { path = "crates/mathdraw" }
 markup = { path = "crates/markup" }
 office = { path = "crates/office" }
 ofd = { path = "crates/ofd" }
@@ -88,6 +89,7 @@ unicode-width = "0.2"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 url = "2"
 vlm = { path = "crates/vlm" }
+typeset = { path = "crates/typeset" }
 vision = { path = "crates/vision" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 

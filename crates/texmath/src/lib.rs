@@ -23,14 +23,49 @@ const MAX_DEPTH: usize = 240;
 
 /// The formula as MathML.
 pub fn mathml(latex: &str, is_block: bool) -> Result<String> {
+    let math = build::formula(&source(latex)?, is_block)?;
+    // Characters stand as references in the tree, and as text after this.
+    let markup = soup::unescape(&math.to_string());
+    if markup.contains('\\') { Err(Unsupported) } else { Ok(markup) }
+}
+
+/// The formula as MathML with the changes that ziamath makes before it draws.
+/// Characters stand as references in it.
+pub fn drawable(latex: &str, is_block: bool) -> Result<String> {
+    let latex = source(latex)?;
+    let latex = pyext::re!(r"\\binom\{(.+?)\}\{(.+?)\}").sub_with(&latex, |found| {
+        format!(r"\left( {} \atop {} \right)", &found[1], &found[2])
+    });
+    let latex = pyext::re!(r"\\mathrm\{(.+?)\}").sub_with(&latex, |found| format!(r"\mathrm {{{}}}", &found[1])).into_owned();
+    let latex = latex.replace("||", "‖").replace(r"\begin{aligned}", r"\begin{align*}");
+    let latex = latex.replace(r"\end{aligned}", r"\end{align*}");
+    let math = build::formula(&latex, is_block)?.to_string();
+    let markup = math.replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&");
+    // ziamath knows one function more.
+    let markup = markup.replace(r">\arg<", ">arg<");
+    if markup.contains('\\') {
+        return Err(Unsupported);
+    }
+    const CHANGES: [(&str, &str); 8] = [
+        (">&#x02191;", " stretchy=\"false\">&#x02191;"),
+        (">&#x02193;", " stretchy=\"false\">&#x02193;"),
+        ("<mi>&#x027E8;", "<mi stretchy=\"false\">&#x027E8;"),
+        ("<mi>&#x027E9;", "<mi stretchy=\"false\">&#x027E9;"),
+        ("<mo stretchy=\"false\">&#x0005E;", "<mo stretchy=\"false\">&#710;"),
+        ("<mo>&#x0005E;", "<mo>&#x00302;"),
+        ("<mo>&#x0007E;", "<mo>&#x00303;"),
+        ("columnspacing=\"0em 2em\"", "columnspacing=\"0em 0.3em\""),
+    ];
+    Ok(CHANGES.iter().fold(markup, |markup, (old, new)| markup.replace(old, new)))
+}
+
+/// The formula without its labels, and with `eqnarray` as an array.
+fn source(latex: &str) -> Result<String> {
     if pyext::re!(r"\\(?:newcommand|def|DeclareMathOperator|newenvironment)(?![A-Za-z])").is_match(latex) {
         return Err(Unsupported);
     }
     let unlabeled = if latex.contains(r"\label") { labels::without(latex)? } else { latex.to_owned() };
-    let math = build::formula(&as_array(&unlabeled).unwrap_or(unlabeled), is_block)?;
-    // Characters stand as references in the tree, and as text after this.
-    let markup = soup::unescape(&math.to_string());
-    if markup.contains('\\') { Err(Unsupported) } else { Ok(markup) }
+    Ok(as_array(&unlabeled).unwrap_or(unlabeled))
 }
 
 /// `eqnarray` as an array of three columns.

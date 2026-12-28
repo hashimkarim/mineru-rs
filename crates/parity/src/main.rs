@@ -12,6 +12,7 @@ mod early;
 mod equations;
 mod fill;
 mod finals;
+mod drawn;
 mod formulas;
 mod image;
 mod judged;
@@ -54,6 +55,7 @@ fn main() {
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
+            "drawn" => drawn::lines(&path),
             "formulas" => formulas::lines(&path),
             "paragraphs" => paragraphs::lines(&path),
             "titles" => titles::lines(&path),
