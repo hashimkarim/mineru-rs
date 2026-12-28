@@ -44,6 +44,8 @@ impl Document {
     pub fn look_for_changing_fonts(&mut self) {
         let count = self.page_count();
         if count < 2 {
+            // Nothing is lost by the order, so there is no need to look.
+            self.is_ordered = true;
             return;
         }
         let data = &self.data;
