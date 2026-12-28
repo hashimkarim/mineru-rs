@@ -72,7 +72,7 @@ def main(path):
     finally:
         pipeline._finalize_prepared_page, pipeline._materialize_document_inline = finalize, materialize
     for page in pages:
-        print(json.dumps(page, ensure_ascii=False))
+        print(json.dumps(page, ensure_ascii=False, sort_keys=True))
 
 
 if __name__ == "__main__":

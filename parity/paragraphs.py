@@ -127,7 +127,7 @@ def main(path):
     places = [places_of(source) for source in sources]
     for name, is_bare in (("real", False), ("bare", True)):
         for i, page in enumerate(read(sources, [([], [])] * len(sources) if is_bare else places, is_bare)):
-            print(json.dumps({"file": path, "mode": name, "page": i} | page, ensure_ascii=False))
+            print(json.dumps({"file": path, "mode": name, "page": i} | page, ensure_ascii=False, sort_keys=True))
 
 
 if __name__ == "__main__":

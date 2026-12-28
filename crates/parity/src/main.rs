@@ -100,7 +100,11 @@ fn main() {
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),
         };
-        for line in lines {
+        for mut line in lines {
+            // What only these stages show has no order of its own.
+            if matches!(stage.as_str(), "native" | "paragraphs") {
+                line.sort_all_objects();
+            }
             writeln!(out, "{line}").expect("stdout");
         }
     }

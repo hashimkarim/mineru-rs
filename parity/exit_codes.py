@@ -1,4 +1,4 @@
-"""parity/exit_codes.py: how `mineru-kit` of Python and of the port ends when
+"""parity/exit_codes.py [<mineru-kit of the port>]: how `mineru-kit` of Python and of the port ends when
 it is called in right and wrong ways."""
 
 import os
@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 DATA = os.environ["MINERU_RS_DATA"]
 PYTHON = DATA + "/envs/mineru/bin/mineru-kit"
-PORT = DATA + "/target/release/mineru-kit"
+PORT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else DATA + "/target/release/mineru-kit"
 FOLDER = DATA + "/tmp/exit-codes"
 os.makedirs(FOLDER, exist_ok=True)
 GOOD = os.environ["MINERU_RS_CORPORA"] + "/sub10/12.pdf"

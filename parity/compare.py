@@ -1,6 +1,8 @@
 """compare.py REFERENCE PORT < files: compares the JSON lines of both sides.
 
-Every value has to be equal, numbers bit by bit. Prints where the first
+Every value has to be equal, numbers bit by bit, and of the same kind, with the
+names of an object in the same order. NUMBERS=1 takes 1 and 1.0 as equal, for
+stages whose numbers are not written into any file as they are. Prints where the first
 differences are. PNG files inside of texts are compared by their mode, size and
 every pixel, because the two sides pack them with other libraries. SVG files
 inside of texts are compared letter by letter, but for the PNG files in them.
@@ -8,6 +10,7 @@ inside of texts are compared letter by letter, but for the PNG files in them.
 import base64, collections, hashlib, io, json, os, re, sys
 
 SHOWN = int(os.environ.get("SHOWN", "15"))
+NUMBERS = os.environ.get("NUMBERS") == "1"
 
 
 PNG = re.compile(r"(iVBORw0KGgo[A-Za-z0-9+/=]+)")
@@ -37,10 +40,14 @@ def pixels(found):
 
 def differences(a, b, path=""):
     if type(a) is not type(b):
-        if {type(a), type(b)} == {int, float} and a == b:
+        if NUMBERS and {type(a), type(b)} == {int, float} and a == b:
             return
         yield path, a, b
+    elif isinstance(a, float) and repr(a) != repr(b):
+        yield path, a, b
     elif isinstance(a, dict):
+        if a.keys() == b.keys() and list(a) != list(b):
+            yield f"{path}.order", list(a), list(b)
         for key in list(a) + [k for k in b if k not in a]:
             if key not in a or key not in b:
                 yield f"{path}.{key}", a.get(key, "(missing)"), b.get(key, "(missing)")

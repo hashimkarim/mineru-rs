@@ -24,6 +24,8 @@ export MINERU_WEBGPU_LIBRARY="${MINERU_WEBGPU_LIBRARY:-$MINERU_RS_DATA/envs/mine
 export MINERU_UPDATE_CHECK_ENABLED=false
 # Test documents, shared with marker-rs and read-only.
 export MINERU_RS_CORPORA="${MINERU_RS_CORPORA:-/mnt/mir-project/cache/marker-rs/bench}"
+# The scorer of the olmOCR-Bench with its browser, also of marker-rs.
+export MINERU_RS_SCORER="${MINERU_RS_SCORER:-/mnt/mir-project/cache/marker-rs}"
 # No core dumps: systemd stores them on the system disk.
 ulimit -S -c 0
 # The same build of llama.cpp as the reference.

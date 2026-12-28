@@ -576,6 +576,10 @@ pub(crate) fn read_seals(page: &mut Page, models: &Models) -> vision::Result<()>
 /// Puts links and styles into the text of blocks.
 fn style(blocks: &mut [Block], text: &PageText) {
     let output = |(at, block): (usize, &mut Block)| {
+        // The items of a list say what it holds, and lines belong to them.
+        if block.kind == Kind::List && matches!(&block.content, Content::Plain(text) if text.is_empty()) {
+            return None;
+        }
         let content = std::mem::take(&mut block.content);
         let (Some(kind), Some(bbox)) = (native_kind(block.kind), block.bbox) else {
             block.content = content;
