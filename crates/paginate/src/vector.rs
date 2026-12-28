@@ -20,7 +20,7 @@ use crate::content::{
 use crate::image::deflate;
 use crate::plan::Options;
 use crate::stop::{Step, Stop, limit, unsupported};
-use crate::streams::{dict_of, is_name, is_set, numbers};
+use crate::streams::{dict_of, is_name, numbers};
 
 const MOST_BYTES: usize = 256 << 20;
 const MOST_SAVED: usize = 256;
@@ -645,7 +645,7 @@ pub fn divide(file: &File, page: &Page, cuts: &[f64], content: &Content) -> Step
         return unsupported("oc_wrapped_form");
     }
     // Patterns do not move with the content, so that the page's box has to.
-    let has_patterns = is_set(file.get(&splitter.scope.resources, "Pattern"));
+    let has_patterns = !dict_of(file, &splitter.scope.resources, "Pattern").0.is_empty();
     let mut pages = Vec::new();
     let mut total = 0;
     for (index, cut) in cuts.windows(2).enumerate() {

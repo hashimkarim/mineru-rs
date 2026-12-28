@@ -2,6 +2,7 @@
 //! `document/_single_image_pdf.py`. Such a picture is divided as it is.
 
 use imgops::{Gray, Image, Rgb};
+use pdfdoc::Document;
 use pdfobj::{Dict, File, Object, Stream};
 use pictures::{Pixels, Profile};
 
@@ -11,6 +12,7 @@ use crate::stop::{Step, Stop, invalid, limit, unsupported};
 use crate::streams::{dict_of, inflate, is_name, read};
 use crate::{Error, streams};
 
+const MOST_BYTES: usize = 256 << 20;
 const MOST_CONTENT: usize = 65536;
 const MOST_OPERATIONS: usize = 4096;
 const MOST_STREAMS: usize = 16;
@@ -402,6 +404,33 @@ pub fn is_long_image(file: &File, image: &Dict, rotation: f64, options: &Options
         std::mem::swap(&mut w, &mut h);
     }
     w >= LEAST_WIDTH && h as f64 > w as f64 * options.target_ratio * 1.5
+}
+
+/// The pixels of the picture that a file is, if they are just what is seen on
+/// its only page, in colour, not turned, and at least `least_width` wide.
+pub fn read_single_picture(document: &Document, least_width: usize, most_pixels: usize) -> Option<Rgb> {
+    if document.data().len() > MOST_BYTES || document.pdf.is_encrypted() {
+        return None;
+    }
+    let file = document.file().filter(|file| !file.is_flawed())?;
+    let [page] = &file.pages[..] else { return None };
+    let root = dict_of(file, &file.trailer, "Root");
+    let rotation = file.get(&page.dict, "Rotate").map_or(Some(0.0), |v| v.number());
+    if root.has("AcroForm") || root.has("OCProperties") || rotation != Some(0.0) {
+        return None;
+    }
+    let drawing = drawing(file, &page.dict, page_box(file, &page.dict).ok()?, false).ok()?;
+    let entry = |key: &str| file.get(&drawing.image.dict, key);
+    let is_wide = entry("Width").and_then(|v| v.int()).is_some_and(|width| width >= least_width as i64);
+    if !is_wide || !is_name(&entry("ColorSpace"), "DeviceRGB") {
+        return None;
+    }
+    let options = Options { max_source_pixels: most_pixels, ..Options::default() };
+    let pixels = match samples(file, &drawing, &options, false).ok()?.0 {
+        Samples::Jpeg(data) => pictures::open(&data).ok()?.pixels,
+        Samples::Raw(pixels) => pixels,
+    };
+    if let Pixels::Rgb(image) = pixels { Some(image) } else { None }
 }
 
 /// Divides the picture that a page is. With `is_inside` it may leave a margin,

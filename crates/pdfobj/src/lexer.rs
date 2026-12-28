@@ -15,6 +15,8 @@ const MAX_DEPTH: usize = 128;
 pub struct Lexer<'a> {
     pub data: &'a [u8],
     pub at: usize,
+    /// Whether a dictionary had two values for a key.
+    pub has_repeated_key: bool,
 }
 
 /// An operand or an operator of a content stream.
@@ -25,7 +27,7 @@ pub enum Token {
 
 impl<'a> Lexer<'a> {
     pub fn new(data: &'a [u8], at: usize) -> Self {
-        Self { data, at }
+        Self { data, at, has_repeated_key: false }
     }
 
     pub fn peek(&self) -> Option<u8> {
@@ -200,7 +202,10 @@ impl<'a> Lexer<'a> {
                         break;
                     }
                     match self.nested(references, depth + 1)? {
-                        Token::Object(value) => dict.set(&key, value),
+                        Token::Object(value) => {
+                            self.has_repeated_key |= dict.0.iter().any(|(known, _)| *known == key);
+                            dict.set(&key, value);
+                        }
                         Token::Word(_) => dict.set(&key, Object::Null),
                     }
                 }

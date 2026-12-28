@@ -18,6 +18,7 @@ mod vector;
 pub use document::{Chosen, Division, divide_long_pages};
 pub use image::{Prepared, prepare_image};
 pub use plan::{Options, Plan};
+pub use single::read_single_picture;
 
 #[derive(Debug)]
 pub enum Error {

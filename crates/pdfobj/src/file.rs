@@ -1,6 +1,6 @@
 //! Cross-reference tables and the page tree.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -26,6 +26,7 @@ pub struct File {
     objects: RefCell<HashMap<u32, Rc<Object>>>,
     packed: RefCell<HashMap<u32, Option<Packed>>>,
     pub pages: Vec<Page>,
+    is_flawed: Cell<bool>,
 }
 
 /// A page with what it inherits.
@@ -76,9 +77,11 @@ impl File {
             objects: RefCell::default(),
             packed: RefCell::default(),
             pages: Vec::new(),
+            is_flawed: Cell::new(false),
         };
         let complete = file.read_tables().is_some() && file.prepare().is_some() && !file.pages.is_empty();
         if !complete {
+            file.is_flawed.set(true);
             file.rebuild();
             file.prepare()?;
         }
@@ -156,8 +159,35 @@ impl File {
         self.places.contains_key(&id.0)
     }
 
+    /// Whether something read so far breaks the rules: a key with two values,
+    /// a reference to an object that is not there, a stream without a length or
+    /// tables that had to be made anew.
+    pub fn is_flawed(&self) -> bool {
+        self.is_flawed.get()
+    }
+
+    /// Reads something whose flaws do not count.
+    pub fn leniently<T>(&self, read: impl FnOnce(&Self) -> T) -> T {
+        let was = self.is_flawed.get();
+        let out = read(self);
+        self.is_flawed.set(was);
+        out
+    }
+
+    fn read_object(&self, lexer: &mut Lexer) -> Option<Object> {
+        let object = lexer.object();
+        if lexer.has_repeated_key {
+            self.is_flawed.set(true);
+        }
+        object
+    }
+
     fn load(&self, id: Id) -> Option<Object> {
-        match *self.places.get(&id.0)? {
+        let Some(place) = self.places.get(&id.0) else {
+            self.is_flawed.set(true);
+            return None;
+        };
+        match *place {
             Place::Offset(at, generation) => {
                 let (found, mut object) = self.indirect(at)?;
                 if found != id.0 {
@@ -173,7 +203,7 @@ impl File {
                 let (data, members) = &*packed;
                 let member =
                     members.get(index).filter(|m| m.0 == id.0).or_else(|| members.iter().find(|m| m.0 == id.0))?;
-                Lexer::new(data, member.1).object()
+                self.read_object(&mut Lexer::new(data, member.1))
             }
         }
     }
@@ -212,7 +242,7 @@ impl File {
         if !lexer.eat(b"obj") {
             return None;
         }
-        let object = lexer.object().unwrap_or(Object::Null);
+        let object = self.read_object(&mut lexer).unwrap_or(Object::Null);
         let Object::Dict(dict) = object else { return Some((number, object)) };
         if !lexer.eat(b"stream") {
             return Some((number, Object::Dict(dict)));
@@ -224,7 +254,11 @@ impl File {
             lexer.at += 1;
         }
         let start = lexer.at;
-        let length = self.get(&dict, "Length").and_then(|v| v.int()).and_then(|v| usize::try_from(v).ok());
+        let length = self.get(&dict, "Length").and_then(|v| v.int());
+        if length.is_none() {
+            self.is_flawed.set(true);
+        }
+        let length = length.and_then(|v| usize::try_from(v).ok());
         let end = length
             .and_then(|n| start.checked_add(n))
             .filter(|end| *end <= self.data.len() && Lexer::new(&self.data, *end).eat(b"endstream"));

@@ -564,9 +564,9 @@ fn with_broken(pdf: Vec<u8>, origins: Vec<Origin>, broken: &[usize]) -> Step<(Ve
 
 /// Title and the like.
 fn copy_info(file: &File, to: &mut Builder) {
-    let info = dict_of(file, &file.trailer, "Info");
+    let info = file.leniently(|file| dict_of(file, &file.trailer, "Info"));
     for key in ["Title", "Author", "Subject", "Keywords", "Creator"] {
-        if let Some(text @ Object::Str(_)) = file.get(&info, key) {
+        if let Some(text @ Object::Str(_)) = file.leniently(|file| file.get(&info, key)) {
             to.set_info(key, text);
         }
     }
@@ -576,10 +576,13 @@ fn copy_info(file: &File, to: &mut Builder) {
 /// says where its pages are from if they were taken out of another file.
 pub fn divide_long_pages(document: &Document, chosen: Option<Chosen>, options: &Options) -> Result<Option<Division>> {
     let Some(Candidates { file, sizes, pages }) = candidates(document, options)? else { return Ok(None) };
+    if file.is_flawed() {
+        return Ok(None);
+    }
     if let Some(chosen) = &chosen {
         match candidates(chosen.original, options) {
-            Ok(Some(_)) => {}
-            Ok(None) | Err(Error::Invalid(_)) => return Ok(None),
+            Ok(Some(original)) if !original.file.is_flawed() => {}
+            Ok(_) | Err(Error::Invalid(_)) => return Ok(None),
             Err(e) => return Err(e),
         }
     }
@@ -634,6 +637,10 @@ pub fn divide_long_pages(document: &Document, chosen: Option<Chosen>, options: &
     if let Some(layers) = layers(file) {
         let layers = copier.copy(&layers, &mut out);
         out.set_root("OCProperties", layers);
+    }
+    if file.is_flawed() {
+        LOG.warning("Long pages are not divided, as the file has flaws");
+        return Ok(None);
     }
     let mut pdf = out.finish();
     if let Some(chosen) = &chosen {
