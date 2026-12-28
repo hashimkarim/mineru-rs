@@ -65,6 +65,15 @@ impl Tree {
 }
 
 impl<'a> Node<'a> {
+    /// The element by itself, with only the text that each element starts with.
+    pub fn element(self) -> Element {
+        let Entry { ns, name, attrs, scope, .. } = self.entry();
+        let text = self.entry().text.as_ref().map(|text| Part::Text(text.to_string()));
+        let children = text.into_iter().chain(self.elements().map(|node| Part::Element(node.element())));
+        let (ns, name, attrs, children) = (ns.clone(), name.clone(), attrs.clone(), children.collect());
+        Element { ns, name, attrs, children, scope: scope.clone() }
+    }
+
     fn entry(self) -> &'a Entry {
         &self.tree.0[self.id as usize]
     }

@@ -13,7 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 OUT = ROOT / "licenses"
-PACKAGES = """beautifulsoup4 docvortex fonttools mineru mineru_magika numpy pillow pyclipper pypdfium2""".split()
+PACKAGES = """beautifulsoup4 docvortex fonttools mammoth metafile_render mineru mineru_magika numpy openpyxl pillow
+pyclipper pypdfium2 python_docx""".split()
 FILE = re.compile(r"(licen[cs]e|copying|notice|copyright|unlicense|patents)", re.I)
 
 

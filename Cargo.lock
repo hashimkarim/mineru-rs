@@ -759,6 +759,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "mammoth"
+version = "4.5.6"
+dependencies = [
+ "pyext",
+ "regex",
+ "xml",
+]
+
+[[package]]
 name = "markup"
 version = "4.5.6"
 dependencies = [
@@ -974,12 +983,20 @@ dependencies = [
 name = "office"
 version = "4.5.6"
 dependencies = [
+ "base64 0.22.1",
  "blocks",
  "codec",
  "encoding_rs",
+ "equations",
  "ftfy",
+ "imgops",
+ "mammoth",
+ "media",
  "pack",
+ "pictures",
+ "png",
  "pyext",
+ "soup",
  "xml",
 ]
 

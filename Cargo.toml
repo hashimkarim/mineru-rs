@@ -30,6 +30,7 @@ libwebp-sys = "0.14"
 pdfdoc = { path = "crates/pdfdoc" }
 pdfium = { path = "crates/pdfium" }
 equations = { path = "crates/equations" }
+mammoth = { path = "crates/mammoth" }
 mathml = { path = "crates/mathml" }
 media = { path = "crates/media" }
 markup = { path = "crates/markup" }

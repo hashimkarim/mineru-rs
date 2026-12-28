@@ -28,7 +28,7 @@ for name in "$@"; do
   corpus "$name" | run python "$ref"
   corpus "$name" | run port "$rs"
   echo "== $stage $name"
-  corpus "$name" | python3 "$here/compare.py" "$ref" "$rs" || status=1
+  corpus "$name" | "$PY" -I "$here/compare.py" "$ref" "$rs" || status=1
 done
 (( status == 0 )) && echo PASS || echo FAIL
 exit $status

@@ -147,6 +147,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
 | `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
+| `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done but for drawings in WMF and EMF, which show a fixed picture | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): all lines equal but for 108 texts with such a drawing and one file with a password, which Python gives to its DOC reader |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -176,6 +177,12 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   makes no progress on more than 256 values with very few distinct ones: NumPy
   then calls the C++ library's `std::sort` (GPL source), and the port keeps
   equal values in order.
+- The two pictures that stand for a drawing which cannot be shown, or is too
+  large, are always the same files. Python draws them with whatever font the
+  machine has; they are what it draws with Liberation Sans.
+- PNG files inside of documents are packed by another library than Pillow's, so
+  their bytes differ. `parity/compare.py` compares their mode, size and every
+  pixel.
 - Usage data is never sent. ONNX Runtime 1.32 queues events with the CPU
   model, the program's path and an installation ID while it loads, even with its
   telemetry off; every program, worker and test sets `ORT_DISABLE_TELEMETRY=1`

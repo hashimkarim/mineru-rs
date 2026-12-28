@@ -1,0 +1,12 @@
+[package]
+name = "mammoth"
+description = "Tables of Word files as HTML, as mammoth converts them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+regex.workspace = true
+xml.workspace = true

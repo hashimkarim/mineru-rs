@@ -7,10 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
 blocks.workspace = true
 codec.workspace = true
 encoding_rs.workspace = true
+equations.workspace = true
 ftfy.workspace = true
+imgops.workspace = true
+mammoth.workspace = true
+media.workspace = true
 pack.workspace = true
+pictures.workspace = true
+png.workspace = true
 pyext.workspace = true
+soup.workspace = true
 xml.workspace = true

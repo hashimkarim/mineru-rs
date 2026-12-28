@@ -2,7 +2,7 @@
 
 pub mod tree;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Errors carry the text that Python's exceptions have.
@@ -36,6 +36,7 @@ pub struct Element {
     scope: Rc<Scope>,
 }
 
+#[derive(Clone)]
 pub struct Attr {
     pub ns: Option<Rc<str>>,
     pub name: Rc<str>,
@@ -55,6 +56,24 @@ impl Scope {
 }
 
 impl Element {
+    /// An element of the same name and attributes with other content.
+    pub fn with(&self, children: Vec<Node>) -> Element {
+        let (ns, name, scope) = (self.ns.clone(), self.name.clone(), self.scope.clone());
+        Element { ns, name, attrs: self.attrs.clone(), children, scope }
+    }
+
+    /// The same element again, without comments and instructions.
+    pub fn copy(&self) -> Element {
+        let copy = |node: &Node| match node {
+            Node::Element(e) => Some(Node::Element(e.copy())),
+            Node::Text(text) => Some(Node::Text(text.clone())),
+            Node::CData(text) => Some(Node::CData(text.clone())),
+            Node::Entity(name) => Some(Node::Entity(name.clone())),
+            Node::Other => None,
+        };
+        self.with(self.children.iter().filter_map(copy).collect())
+    }
+
     pub fn is(&self, ns: &str, name: &str) -> bool {
         &*self.name == name && self.ns.as_deref() == Some(ns)
     }
@@ -203,6 +222,8 @@ struct Parser<'a> {
     at: usize,
     names: HashMap<&'a str, Rc<str>>,
     entities: HashMap<String, String>,
+    /// Entities whose text is in another file, which is never read.
+    outer_entities: HashSet<String>,
     options: Options,
     has_doctype: bool,
     has_entities: bool,
@@ -261,6 +282,7 @@ pub fn read(data: &[u8], options: Options) -> Result<Document> {
         at: 0,
         names: HashMap::new(),
         entities: HashMap::new(),
+        outer_entities: HashSet::new(),
         options,
         has_doctype: false,
         has_entities: false,
@@ -531,7 +553,9 @@ impl<'a> Parser<'a> {
         let is_kept = |name: &str| {
             let is_named = !name.is_empty() && !name.contains(|c: char| is_name_end(c) || c == '#');
             let is_usual = ["lt", "gt", "amp", "quot", "apos"].contains(&name);
-            is_named && !is_usual && (self.has_outer_type || self.entities.contains_key(name))
+            is_named
+                && !is_usual
+                && (self.has_outer_type || self.entities.contains_key(name) || self.outer_entities.contains(name))
         };
         raw.match_indices('&').find_map(|(at, _)| {
             let name = raw[at + 1..].split(';').next()?;
@@ -564,6 +588,8 @@ impl<'a> Parser<'a> {
                 let value = self.unescape(&rest[1..1 + end], false)?;
                 self.has_entities = true;
                 self.entities.entry(name.to_string()).or_insert(value);
+            } else if rest.starts_with("SYSTEM") || rest.starts_with("PUBLIC") {
+                self.outer_entities.insert(name.to_string());
             }
             declarations = rest;
         }
@@ -686,6 +712,8 @@ mod tests {
     fn entities_that_stay() {
         let options = Options { keeps_entities: true, ..Options::default() };
         let read = |text: &[u8]| read(text, options);
+        let a = read(b"<!DOCTYPE a [<!ENTITY e SYSTEM 'x'>]><a>1&e;2</a>").unwrap();
+        assert!(matches!(&a.root.children[1], Node::Entity(name) if name == "e"));
         let a = read(b"<!DOCTYPE a SYSTEM 'x'><a>1&nbsp;2&amp;<!--c-->3</a>").unwrap();
         assert!(a.has_doctype && !a.has_entities);
         assert_eq!(a.root.full_text(), "1&nbsp;2&3");

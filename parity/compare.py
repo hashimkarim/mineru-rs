@@ -1,11 +1,29 @@
 """compare.py REFERENCE PORT < files: compares the JSON lines of both sides.
 
 Every value has to be equal, numbers bit by bit. Prints where the first
-differences are.
+differences are. PNG files inside of texts are compared by their mode, size and
+every pixel, because the two sides pack them with other libraries.
 """
-import collections, hashlib, json, os, sys
+import base64, collections, hashlib, io, json, os, re, sys
 
 SHOWN = int(os.environ.get("SHOWN", "15"))
+
+
+PNG = re.compile(r"data:image/png;base64,([A-Za-z0-9+/=]+)")
+
+
+def pixels(found):
+    """The picture as a text that says what it shows, not how it is packed."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(base64.b64decode(found[1], validate=True))) as image:
+            image.load()
+            palette = bytes(image.getpalette("RGBA") or b"") if image.mode == "P" else b""
+            seen = hashlib.sha256(image.tobytes() + palette).hexdigest()
+            return f"png:{image.mode}:{image.size}:{seen}"
+    except Exception:
+        return found[0]
 
 
 def differences(a, b, path=""):
@@ -25,7 +43,10 @@ def differences(a, b, path=""):
         for i, (x, y) in enumerate(zip(a, b)):
             yield from differences(x, y, f"{path}[{i}]")
     elif a != b:
-        yield path, a, b
+        if isinstance(a, str) and PNG.search(a) and PNG.search(b):
+            a, b = PNG.sub(pixels, a), PNG.sub(pixels, b)
+        if a != b:
+            yield path, a, b
 
 
 def main():
