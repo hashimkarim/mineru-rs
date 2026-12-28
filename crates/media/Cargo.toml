@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 blocks.workspace = true
+pictures.workspace = true
+png.workspace = true
 pyext.workspace = true
 resvg.workspace = true
 xml.workspace = true

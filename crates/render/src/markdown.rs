@@ -26,7 +26,11 @@ pub struct Options<'a> {
 }
 
 pub fn render(pages: &[Page], options: &Options) -> String {
-    let mut writer = blocks::Writer { options, targets: Some(anchors::all(pages).into_iter().map(str::to_string).collect()), written: HashSet::new() };
+    let mut writer = blocks::Writer {
+        options,
+        targets: Some(anchors::all(pages).into_iter().map(str::to_string).collect()),
+        written: HashSet::new(),
+    };
     let pages: Vec<String> = plan(pages, options.mode)
         .iter()
         .map(|page| {

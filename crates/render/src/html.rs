@@ -48,8 +48,7 @@ pub fn render(pages: &[Page], options: &Options) -> String {
         pages
     });
     let source = noted.as_deref().unwrap_or(pages);
-    let mut writer =
-        blocks::Writer { options, ids: ids(pages), written: HashSet::new(), placed: HashSet::new() };
+    let mut writer = blocks::Writer { options, ids: ids(pages), written: HashSet::new(), placed: HashSet::new() };
     let mode = if options.mode == Mode::Full { "full" } else { "default" };
     let written: Vec<Vec<String>> = plan(source, options.mode)
         .iter()

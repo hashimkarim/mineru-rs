@@ -12,8 +12,37 @@ use super::visible;
 use crate::assets::escape;
 
 const TAGS: &[&str] = &[
-    "a", "b", "blockquote", "br", "caption", "code", "col", "colgroup", "div", "em", "eq", "i", "img", "li", "ol", "p",
-    "pre", "s", "span", "strong", "sub", "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "u", "ul",
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "caption",
+    "code",
+    "col",
+    "colgroup",
+    "div",
+    "em",
+    "eq",
+    "i",
+    "img",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "s",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "u",
+    "ul",
 ];
 /// These go with all that is in them.
 const ACTIVE: &[&str] = &[
@@ -48,7 +77,8 @@ pub fn is_markup(text: &str) -> bool {
         }
         if found.get(1).is_some() {
             closed.insert(name);
-        } else if name == "br" || matches!(name.as_str(), "img" | "embed") && re!(r"(?i)\bsrc\s*=").is_match(&found[3]) {
+        } else if name == "br" || matches!(name.as_str(), "img" | "embed") && re!(r"(?i)\bsrc\s*=").is_match(&found[3])
+        {
             return true;
         } else {
             open.push(name);
@@ -327,8 +357,7 @@ mod tests {
     fn only_harmless_html_stays() {
         let markup = "<p onclick=x>a<script>b</script><a href='javascript:c'>d</a><img src='../e' alt=f>\
                       <img src=g.png><eq>x<b>&lt;</b></eq></p>";
-        let expected = "<p>ad<!--f-->".replace("<!--f-->", "f")
-            + "<img alt=\"\" src=\"h/g.png\"/><eq>x&lt;</eq></p>";
+        let expected = "<p>ad<!--f-->".replace("<!--f-->", "f") + "<img alt=\"\" src=\"h/g.png\"/><eq>x&lt;</eq></p>";
         assert_eq!(html(markup, "h/"), expected);
         assert_eq!(html("<li>a</li>", ""), "<ul><li>a</li></ul>");
     }

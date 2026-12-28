@@ -194,9 +194,7 @@ fn properties(raw: RawProperties) -> Result<Properties> {
 }
 
 fn layout(value: Value) -> Result<Vec<PageLayout>> {
-    let whole = |length: f64| {
-        crate::document::whole_points(length).ok_or_else(|| Error("a page has no size".into()))
-    };
+    let whole = |length: f64| crate::document::whole_points(length).ok_or_else(|| Error("a page has no size".into()));
     let page = |raw: RawLayoutPage| {
         Ok(PageLayout {
             index: raw.page_idx,
@@ -209,8 +207,7 @@ fn layout(value: Value) -> Result<Vec<PageLayout>> {
 }
 
 fn transforms(value: Value) -> Result<Vec<Transform>> {
-    let mut all: Vec<Transform> =
-        from::<std::collections::HashMap<usize, [[f64; 3]; 3]>>(value)?.into_iter().collect();
+    let mut all: Vec<Transform> = from::<std::collections::HashMap<usize, [[f64; 3]; 3]>>(value)?.into_iter().collect();
     all.sort_by_key(|transform| transform.0);
     Ok(all)
 }
@@ -258,7 +255,8 @@ fn block(raw: RawBlock, is_top: bool) -> Result<Block> {
         check(raw.continues_prev.is_none(), "nested blocks must not contain continues_prev")?;
     }
     if let Some([left, top, right, bottom]) = raw.bbox {
-        let is_good = [left, top, right, bottom].iter().all(|x| (0.0..=1.0).contains(x)) && right > left && bottom > top;
+        let is_good =
+            [left, top, right, bottom].iter().all(|x| (0.0..=1.0).contains(x)) && right > left && bottom > top;
         check(is_good, "bbox values must be normalized coordinates")?;
     }
     let content = match kind {

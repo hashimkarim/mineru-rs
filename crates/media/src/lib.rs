@@ -4,6 +4,8 @@ use base64::Engine;
 use base64::alphabet::STANDARD;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use blocks::block::Picture;
+use pictures::Pixels;
+use png::ColorType;
 use pyext::log::Logger;
 use pyext::round0;
 
@@ -76,6 +78,30 @@ pub fn read_uri(uri: &str) -> Option<Picture> {
         return None;
     }
     named(format, engine.decode(code).ok()?)
+}
+
+/// Any picture as a PNG file.
+pub fn to_png(data: &[u8]) -> Result<Vec<u8>, String> {
+    let picture = pictures::open(data).map_err(|error| error.to_string())?;
+    let (w, h) = picture.size();
+    if w.max(h) as f64 > MAX_SIDE || (w * h) as f64 > MAX_PIXELS {
+        return Err(format!("Decoded raster image exceeds limits: {w}x{h}"));
+    }
+    match &picture.pixels {
+        Pixels::Rgba(image) => write_png(w, h, ColorType::Rgba, image.data.as_flattened()),
+        Pixels::Gray(image) => write_png(w, h, ColorType::Grayscale, &image.data),
+        Pixels::GrayAlpha(image) => write_png(w, h, ColorType::GrayscaleAlpha, image.data.as_flattened()),
+        pixels => write_png(w, h, ColorType::Rgb, pixels.to_rgb().data.as_flattened()),
+    }
+}
+
+fn write_png(w: usize, h: usize, colors: ColorType, data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, w as u32, h as u32);
+    encoder.set_color(colors);
+    let written = encoder.write_header().and_then(|mut writer| writer.write_image_data(data));
+    written.map_err(|error| error.to_string())?;
+    Ok(out)
 }
 
 pub fn looks_like_svg(data: &[u8]) -> bool {

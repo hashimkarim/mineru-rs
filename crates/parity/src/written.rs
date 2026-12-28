@@ -42,3 +42,35 @@ pub fn html(path: &str) -> Vec<Value> {
         out
     })
 }
+
+pub fn latex(path: &str) -> Vec<Value> {
+    use render::latex::{Options, prepare_pictures, render};
+    each(path, |mut document| {
+        let part = |options| json!(render(&document.pages, &options).unwrap_or_else(|_| "error".into()));
+        let mut out = vec![
+            ("default", part(Options::default())),
+            ("base", part(Options { base: "C:\\a b/".into(), title: Some(" {T} ".into()) })),
+        ];
+        let files = render::files::take_pictures(&mut document);
+        let files = files.and_then(|files| prepare_pictures(&mut document, files));
+        let written = files.and_then(|files| Ok((render(&document.pages, &Options::default())?, files)));
+        let Ok((text, files)) = written else {
+            out.push(("server", json!("error")));
+            return out;
+        };
+        let file = |(name, data): (&String, &std::sync::Arc<[u8]>)| {
+            // PNG files are compared by what they show.
+            let is_png = name.ends_with(".png");
+            json!([
+                name,
+                if is_png {
+                    blocks::block::Picture { format: "png".into(), data: data.clone() }.uri()
+                } else {
+                    crate::digest(data)
+                }
+            ])
+        };
+        out.push(("server", json!([text, files.iter().map(file).collect::<Vec<_>>()])));
+        out
+    })
+}

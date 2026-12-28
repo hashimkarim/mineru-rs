@@ -3,8 +3,10 @@
 mod anchors;
 mod assets;
 pub mod files;
+mod grid;
 pub mod html;
 mod items;
+pub mod latex;
 pub mod markdown;
 mod plan;
 pub mod structured;

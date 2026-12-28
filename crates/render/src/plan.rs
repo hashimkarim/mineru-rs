@@ -44,7 +44,8 @@ pub fn plan(pages: &[Page], mode: Mode) -> Vec<Vec<Planned<'_>>> {
 /// Notes in all blocks where they stand.
 pub fn note_places(pages: &mut [Page]) {
     fn note(block: &mut Block, page: usize, index: usize, path: &[usize]) {
-        block.hints.places = block.bbox.map(|bbox| Place { page, index, path: path.to_vec(), bbox }).into_iter().collect();
+        block.hints.places =
+            block.bbox.map(|bbox| Place { page, index, path: path.to_vec(), bbox }).into_iter().collect();
         for (at, child) in block.children_mut().iter_mut().enumerate() {
             note(child, page, index, &[path, &[at]].concat());
         }

@@ -365,9 +365,7 @@ impl Writer<'_> {
         };
         let attributes = self.attributes(body).join(" ");
         let kind = block.kind.name();
-        format!(
-            "<div class=\"docvortex-visual-body docvortex-visual-body--{kind}\" {attributes}>{content}</div>"
-        )
+        format!("<div class=\"docvortex-visual-body docvortex-visual-body--{kind}\" {attributes}>{content}</div>")
     }
 
     /// The address of the picture of a block, if it is safe.
@@ -469,7 +467,9 @@ fn code(content: &str, language: &str) -> String {
     let content = html_escape_text(&visible(content));
     match language_name(language) {
         Some(name) => {
-            format!("<pre class=\"docvortex-code language-{name}\"><code class=\"language-{name}\">{content}</code></pre>")
+            format!(
+                "<pre class=\"docvortex-code language-{name}\"><code class=\"language-{name}\">{content}</code></pre>"
+            )
         }
         None => format!("<pre class=\"docvortex-code\"><code>{content}</code></pre>"),
     }
@@ -535,7 +535,9 @@ mod tests {
         let items = ["2. a", "3. b", "5. c"].map(|item| text(Kind::Text, item)).to_vec();
         let html = article(vec![Block::new(Kind::List, None, Content::Blocks(items))]);
         let item = |attributes: &str, text: &str| {
-            format!("<li data-block-type=\"text\"{attributes}><span class=\"docvortex-list-content\">{text}</span></li>")
+            format!(
+                "<li data-block-type=\"text\"{attributes}><span class=\"docvortex-list-content\">{text}</span></li>"
+            )
         };
         let items = item("", "a") + &item("", "b") + &item(" value=\"5\"", "c");
         let look = "class=\"docvortex-list docvortex-list--ordered\" data-block-type=\"list\" start=\"2\"";

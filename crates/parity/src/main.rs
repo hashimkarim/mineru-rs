@@ -87,6 +87,7 @@ fn main() {
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
             "to_html" => written::html(&path),
+            "to_latex" => written::latex(&path),
             "risk" => risk::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),

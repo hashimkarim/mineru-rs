@@ -96,21 +96,31 @@ fn take(block: &mut Block, page: usize, owner: (Kind, Option<usize>), files: &mu
 
 /// Numbers all pictures in the HTML and moves those that are in it into files.
 fn take_from_html(html: &str, stem: &str, files: &mut Files) -> String {
+    let take = |source: &str, number: usize| {
+        Ok(Picture::from_uri(source).map(|picture| add(files, &format!("{stem}_{number}"), picture)))
+    };
+    change_sources(html, take).unwrap_or_default()
+}
+
+/// Writes the addresses of pictures in HTML anew, where `change` gives a new
+/// one for the address and its number.
+pub fn change_sources(
+    html: &str,
+    mut change: impl FnMut(&str, usize) -> Result<Option<String>, String>,
+) -> Result<String, String> {
     let images =
         re!(concat!(r#"(?is)(<img\b(?:[^>"']|"[^"]*"|'[^']*')*?\s+src\s*=\s*)"#, r#"(?:"(.*?)"|'(.*?)'|([^\s>]+))"#));
-    let mut number = 0;
     let mut out = String::with_capacity(html.len());
     let mut at = 0;
-    for found in images.captures_all(html) {
-        number += 1;
+    for (number, found) in (1..).zip(images.captures_all(html)) {
         let source = found.get(2).or(found.get(3)).or(found.get(4)).expect("one of the three is there");
         let address = soup::unescape(source.as_str());
-        let Some(picture) = Picture::from_uri(pyext::strip(&address)) else { continue };
+        let Some(new) = change(pyext::strip(&address), number)? else { continue };
         out.push_str(&html[at..source.start()]);
-        out.push_str(&pyext::html_escape(&add(files, &format!("{stem}_{number}"), picture)));
+        out.push_str(&pyext::html_escape(&new));
         at = source.end();
     }
-    out + &html[at..]
+    Ok(out + &html[at..])
 }
 
 #[cfg(test)]

@@ -82,7 +82,8 @@ pub fn generated_png(data: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let mut found = None;
     for (count, element) in std::iter::once(&root).chain(root.descendants()).enumerate() {
         let known = attributes(&element.name).filter(|_| element.ns.as_deref() == Some(SVG) && count < MAX_NODES)?;
-        let is_known = |a: &xml::Attr| a.ns.is_none() && known.contains(&&*a.name) && is_good(&element.name, &a.name, &a.value);
+        let is_known =
+            |a: &xml::Attr| a.ns.is_none() && known.contains(&&*a.name) && is_good(&element.name, &a.name, &a.value);
         if !element.attrs.iter().all(is_known) {
             return None;
         }
