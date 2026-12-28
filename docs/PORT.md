@@ -123,7 +123,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Reference environment, models | done | `parity/requirements.lock`; models by `mineru-kit models download --tier standard` |
 | DocVortex's native core (`vendor/docvortex`) | in use by `pdfdoc` | with the rows below |
 | `pdfobj`: objects, streams, pages and operators of a PDF, in place of pypdf | done for reading, with pypdf's repairs of damaged files | `parity/stage.sh objects`, per page its box, content, operators and fonts, or that pypdf cannot read them: 517 of 517 pages equal (sub10, docs, olmocr, hostile), and 5,485 of 5,485 of files damaged on purpose by `make_damaged.py` (400 in `damaged`, 3,000 in `damaged-small`) |
-| `pdfdoc`: characters, lines, paths, images, forms, links and signatures of a page (`document/pdf`), with the fallback font | page reading, the choice between text and OCR, pictures of pages, properties and marked content done | `parity/stage.sh page`: 517 of 517 pages equal, floats bit by bit. `classify` (verdict and counts per sampled page) and `render` (scale, pixels, a WebP of a part): equal on sub10, docs, olmocr, hostile and DocVortex's 1,621 test PDFs. Files whose letters PDFium measures by what it measured before (its own fonts for any weight, in place of missing ones) are read in page order, by `Document::each`: `parity/stage.sh flash changing`, 244 of 244 lines equal in 123 files, whatever the number of cores |
+| `pdfdoc`: characters, lines, paths, images, forms, links and signatures of a page (`document/pdf`), with the fallback font | page reading, the choice between text and OCR, pictures of pages, properties and marked content done | `parity/stage.sh page`: 517 of 517 pages equal, floats bit by bit. `classify` (verdict and counts per sampled page) and `render` (scale, pixels, a WebP of a part): equal on sub10, docs, olmocr, hostile and DocVortex's 1,621 test PDFs. Files whose letters PDFium measures by what it measured before (its own fonts for any weight, in place of missing ones) are read in page order, by `Document::each`: `parity/stage.sh flash changing` and `basic changing`, 244 of 244 lines equal each in 123 files, whatever the number of cores. Pages are drawn apart from this, as Python draws them in other processes |
 | `native`: blocks of a page from its characters and drawings (`analyzers/native/pdf`) | done: runs of text and their repairs, the evidence of a page, figures, tables, code, contents, headers, footers and notes, formulas, titles, paragraphs, lists, references, the pipeline that calls all steps, order, styles inside text, the judgement of how far a page can be trusted. Tagged structure is in the crate `tagged` | `parity/stage.sh risk`: the points of every page equal on sub10, docs, olmocr, hostile (517) and DocVortex's test PDFs (3,315). `parity/stage.sh STAGE` with the stages `lines`, `collect`, `tables`, `merge`, `materialize`, `early`, `marginals`, `formulas`, `titles` and `paragraphs`: every page of sub10, docs, olmocr and hostile (517) equal, floats bit by bit. `native` (all steps, then the pieces of text) is equal on the same 517 pages. They are also equal on `upstream-pdfs`, the 1,621 PDFs of DocVortex's own tests (3,315 pages; `parity/upstream/record.sh pdfs`), which hold the rare input that the other sets lack. `parity/stage.sh recover` reads regions of each page in every way there is (docs with `REGIONS=4`): equal. `parity/stage.sh recover_made upstream-tables`: 18,889 of 18,889 made tables equal, and every way finds tables there |
 | `tagged`: PDFs that have a structure of their own (`document/pdf/{structure,marked_content,marked_visibility}.py`, `tagged*.py`), joined with `native` for what the structure leaves out | done; the list of elements that DocVortex adds as an extension and that MinerU does not write is left out | `parity/stage.sh tagged hostile docs olmocr upstream-pdfs`: objects, blocks and claims of every page and the final blocks with their points, 2,592 of 2,592 lines equal, floats and pictures bit by bit (121 of the files are tagged) |
 | `blocks`: blocks and pieces of text, what follows once all pages are read (`postprocess`, `content/table`, normalisation) | done for PDF; the paths for documents without positions (`post/flow.rs`) in use for CSV | `parity/stage.sh pages`: the pages of the document equal on sub10, olmocr, hostile and docs (517); of 1,621 DocVortex test files 16 of 4,931 lines differ, in the language of code, which Python guesses with a model |
@@ -172,7 +172,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Options, variables and settings of `mineru-kit parse` | done | `parity/options.py`: middle JSON or Markdown equal in 20 of 20 cases (resolution, small pages, size of a window, `--ocr-mode`, `--pages`, trust in layouts, turned pages, marks of formulas), each of which changes the result or is marked as not doing so |
 | How `mineru-kit` ends, `version` | done | `parity/exit_codes.py`: 56 of 56 calls, right and wrong ones, end with the same status, but for one that is named there |
 | Texts of `mineru-kit` in English and Chinese | done | `parity/texts.py`: 46 of 46 outputs and errors equal, but that the port has no version of Python to name |
-| Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
+| Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal, and `basic damaged`: 726 of 729, in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
 | Accuracy (olmOCR-Bench, the sample of 210 pages) | equal in all tiers | `parity/score.sh <side> <stage>`, Python and the port: `flash` 44.5 and 44.5, `basic` 73.3 and 73.3, `standard` 80.0 and 80.0, `advanced` 79.0 and 79.0, with the same count in every group of tests |
 
 ## Cost
@@ -189,10 +189,10 @@ of either program was stopped by the limit:
 
 | Tier | Files | Python | Port | Wall time |
 | --- | --- | --- | --- | --- |
-| `flash` | sub10 | 8.12 / 17.6 / 1,296 | 4.85 / 10.6 / 1,027 | 1.7 times as fast |
+| `flash` | sub10 | 8.05 / 17.5 / 1,307 | 4.82 / 10.6 / 994 | 1.7 times as fast |
 | `flash` | resnet | 7.17 / 8.1 / 514 | 1.16 / 2.1 / 374 | 6.2 |
 | `flash` | naca | 25.40 / 86.4 / 2,310 | 19.06 / 68.6 / 1,478 | 1.3 |
-| `basic` | sub10 | 53.13 / 179.9 / 4,571 | 47.70 / 161.0 / 2,841 | 1.1 |
+| `basic` | sub10 | 52.99 / 179.7 / 4,726 | 47.60 / 161.0 / 3,114 | 1.1 |
 | `basic` | resnet | 28.36 / 77.9 / 4,246 | 19.23 / 61.4 / 2,418 | 1.5 |
 | `basic` | naca | 111.19 / 403.8 / 4,234 | 99.61 / 343.7 / 2,789 | 1.1 |
 | `standard` | sub10 | 844.27 / 2,947.6 / 3,488 | 733.87 / 2,887.3 / 3,293 | 1.15 |
@@ -202,10 +202,10 @@ All cores, no limit (`3 0-15`):
 
 | Tier | Files | Python | Port | Wall time |
 | --- | --- | --- | --- | --- |
-| `flash` | sub10 | 7.86 / 19.4 / 1,302 | 4.21 / 11.7 / 1,051 | 1.9 times as fast |
+| `flash` | sub10 | 7.67 / 18.9 / 1,295 | 4.24 / 11.6 / 961 | 1.8 times as fast |
 | `flash` | resnet | 7.05 / 9.7 / 508 | 1.12 / 2.3 / 553 | 6.3 |
 | `flash` | naca | 22.76 / 86.8 / 2,290 | 15.51 / 81.5 / 1,306 | 1.5 |
-| `basic` | sub10 | 51.14 / 179.5 / 4,588 | 35.59 / 171.6 / 3,146 | 1.4 |
+| `basic` | sub10 | 51.12 / 179.3 / 4,584 | 35.37 / 170.9 / 3,229 | 1.4 |
 | `basic` | resnet | 27.94 / 80.3 / 4,293 | 14.77 / 68.4 / 2,943 | 1.9 |
 | `basic` | naca | 107.43 / 400.9 / 4,188 | 72.57 / 426.0 / 3,491 | 1.5 |
 
