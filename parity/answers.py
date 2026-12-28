@@ -6,7 +6,7 @@ of the question: its prompt, and the size and pixels of its picture.
 Pictures in tables are covered with codes, which Python draws by lot. Here they
 come in the order in which the port has them, and the digest is of the picture
 with empty covers, as the letters on them are not drawn alike."""
-import functools, hashlib, json, os, threading
+import asyncio, functools, hashlib, json, os, threading
 import mineru_llama_cpp
 from mineru_vl_utils import mineru_client
 from mineru_vl_utils.post_process import table_image_processor as covers
@@ -101,6 +101,10 @@ def predict(self, image, prompt="", sampling_params=None, priority=None, origina
     return found["answer"]
 
 
+async def predict_later(self, image, prompt="", sampling_params=None, priority=None):
+    return await asyncio.to_thread(predict, self, image, prompt, sampling_params, priority)
+
+
 real = Engine.__mro__[1]
 if mineru_llama_cpp.Engine is real:
     mineru_llama_cpp.Engine = Engine
@@ -108,3 +112,4 @@ if mineru_llama_cpp.Engine is real:
     ImageDraw.ImageDraw.text = write
     mineru_client.mask_and_encode_table_image = cover
     LlamaCppEngineVlmClient.predict = predict
+    LlamaCppEngineVlmClient.aio_predict = predict_later

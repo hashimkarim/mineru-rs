@@ -19,7 +19,10 @@ pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
     let mut document = match input::convert(data, extension(path), &models, &Options::new(tier)) {
         Ok(document) => document,
-        Err(e) => return vec![json!({"file": path, "error": e.code.name()})],
+        Err(e) => {
+            eprintln!("{e}");
+            return vec![json!({"file": path, "error": e.code.name()})];
+        }
     };
     let markdown = markdown::render(&document.pages, &markdown::Options::default());
     fn forget_pictures(block: &mut Block) {
