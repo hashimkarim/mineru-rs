@@ -75,6 +75,21 @@ pub fn latex(path: &str) -> Vec<Value> {
     })
 }
 
+/// The content lists.
+pub fn lists(path: &str) -> Vec<Value> {
+    use render::content_list::{Options, render, render_v2};
+    each(path, |document| {
+        let other = render::Delimiters { display: ["\\[".into(), "\\]".into()], inline: ["\\(".into(), "\\)".into()] };
+        let based = Options { base: "a b/ü/".into(), delimiters: other };
+        vec![
+            ("v1", json!(render(&document.pages, &Options::default()))),
+            ("v2", json!(render_v2(&document.pages, &Options::default()))),
+            ("v1, base", json!(render(&document.pages, &based))),
+            ("v2, base", json!(render_v2(&document.pages, &based))),
+        ]
+    })
+}
+
 pub fn docx(path: &str) -> Vec<Value> {
     use render::docx::render;
     let parts = |written: Result<Vec<u8>, String>| {

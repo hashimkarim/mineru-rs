@@ -3,7 +3,7 @@
 mod blocks;
 pub(crate) mod escape;
 pub(crate) mod inline;
-mod table;
+pub(crate) mod table;
 
 use std::collections::HashSet;
 
