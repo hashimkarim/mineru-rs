@@ -58,7 +58,9 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
         .as_ref()
         .filter(|(count, _)| *count > 1)
         .map(|(_, plan)| Divided { pdf: pdf.as_slice().into(), plan: plan.to_string() });
-    let mut out = pdf::convert_with(pdf, Properties::default(), models, options)?;
+    // The picture is divided by now, or it is one with frames, which stays whole.
+    let options = Options { long_pages: None, ..options.clone() };
+    let mut out = pdf::convert_with(pdf, Properties::default(), models, &options)?;
     out.image_plan = plan.filter(|_| divided.is_none()).map(|(_, plan)| plan);
     out.divided = divided;
     Ok(out)

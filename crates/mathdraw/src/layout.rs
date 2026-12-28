@@ -1413,7 +1413,11 @@ impl Shape {
 
 /// An outline in its place; nothing if it is empty.
 fn path(strokes: impl Iterator<Item = Stroke>, x: f64, y: f64, scale: f64, color: &str) -> Result<Option<Shape>> {
-    let at = |p: Point| (short(x + p.0 * scale), short(y - p.1 * scale));
+    // Python makes a complex number of a point, which decides the sign of a zero.
+    let at = |p: Point| {
+        let (x, y) = (short(x + p.0 * scale), short(y - p.1 * scale));
+        (x + (y * 0.0 - 0.0), y + 0.0)
+    };
     let (mut steps, mut start, mut current) = (Vec::new(), (0.0, 0.0), (0.0, 0.0));
     let close = |steps: &mut Vec<Step>, start: Point, current: Point| {
         if start != current {

@@ -193,6 +193,12 @@ pub struct Font {
     kerns: Vec<usize>,
 }
 
+impl Default for Font {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Font {
     pub fn new() -> Font {
         let read = || -> Result<Font> {

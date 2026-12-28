@@ -3,13 +3,12 @@
 use std::rc::Rc;
 
 use blocks::block::Block;
-use blocks::span::Span;
 use soup::Soup;
 use typeset::{Body, Content, ENDLESS, Flow, Table, Turned};
 
 use super::boxes::{Fit, Item, Part, Rect, SMALL, bodies, column, free_area, middle};
 use super::table::{self, Form, broken};
-use super::{LOG, Place, Writer, has_picture, plain_text};
+use super::{LOG, Place, Writer, has_picture, shown_text};
 use crate::prepared::{Error, Result};
 
 /// The size of letters in tables.
@@ -46,7 +45,7 @@ fn height(tables: &[(Table, f64)]) -> f64 {
 
 impl Spatial {
     /// The table in a block, or what stands for it.
-    pub fn new(writer: &mut Writer, block: &Block, page: usize) -> Result<Part> {
+    pub fn read(writer: &mut Writer, block: &Block, page: usize) -> Result<Part> {
         let soup = Soup::parse(&block.plain());
         match table::check(&soup) {
             Ok(()) => {
@@ -153,7 +152,7 @@ fn fallback(writer: &mut Writer, block: &Block, page: usize, width: f64, height:
     let html = block.plain();
     if !pyext::strip(&html).is_empty() {
         let style = writer.styles.plain_table.clone();
-        return Ok(writer.lines(&[Span::text(plain_text(&html))], &style, place, width).into());
+        return Ok(writer.lines(&[shown_text(&html)?], &style, place, width).into());
     }
     Ok(writer.placeholder("table unavailable", place, Some(width), None))
 }

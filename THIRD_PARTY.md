@@ -47,7 +47,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | metafile-render | 0.4.2 | MIT | `crates/metafile`, `crates/glyphs/src/find.rs`: drawings in WMF and EMF |
 | resvg, with usvg and tiny-skia | 0.48.1 | Apache-2.0 or MIT; BSD-3-Clause | linked by `crates/media` |
 | resvg_py | 0.5.0 | MIT | `crates/media`: which options it draws with |
-| fontTools | 4.69.1 | MIT | `crates/ofd/src/font`: which fonts are refused, characters and boxes of glyphs |
+| fontTools | 4.69.1 | MIT | `crates/ofd/src/font`: which fonts are refused, characters and boxes of glyphs; `crates/mathdraw`: how paths are read |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |
 | Unicode Character Database, `EquivalentUnifiedIdeograph` | 17.0.0 | Unicode License v3 | `crates/pdfdoc/data/radicals.txt` |
 | Starlette | 1.11.2 | BSD-3-Clause | `crates/server/src/http.rs`: which parts of a file a `Range` header asks for |
@@ -57,6 +57,11 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | jieba | 0.42.1 | MIT | `crates/library/src/words.rs`: how Chinese text is divided into words; its dictionary and tables in `crates/library/assets/words.zz` |
 | watchfiles | 1.3.0 | MIT | `crates/library/src/watch.rs`: which changes of a folder are left out, and how they are put together; the changes come from the crate `notify` 8 (CC0-1.0) |
 | Rich | 15.0.0 | MIT | `crates/cli/src/library/show.rs`: how tables and boxes are set |
+| ReportLab | 5.2.0 | BSD-3-Clause | `crates/typeset`: how paragraphs, tables and pages are laid out and how a PDF file is written; the widths and encodings of the standard fonts and the names of colours in its `src/data` |
+| ziamath | 0.13 | MIT | `crates/mathdraw`: how formulas are laid out; the properties of operators in its `src/data` |
+| ziafont | 0.11 | MIT | `crates/mathdraw`: the outlines and places of glyphs |
+| STIX Two Math | 2.11 | OFL-1.1 ([text](licenses/stix-two-math-2.11.txt)) | `crates/mathdraw/src/data`, part of the program |
+| DejaVu Sans | 2.37 | Bitstream Vera and Arev licences ([text](licenses/dejavu-fonts-2.37.txt)) | `crates/typeset/src/data`, part of the program |
 | Droid Sans Fallback Full | | Apache-2.0 ([notice](crates/pdfdoc/data/DroidSansFallbackFull.NOTICE)) | `crates/pdfdoc/data`, part of the program |
 
 The licence texts are in [licenses](licenses), those of the crates from crates.io in

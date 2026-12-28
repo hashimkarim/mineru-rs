@@ -129,6 +129,9 @@ struct Reader<'a> {
     width: f64,
     keeps_lines: bool,
     fragments: Vec<Fragment>,
+    /// Whether text goes on in the last piece, as no tag of ReportLab's markup
+    /// would be between.
+    goes_on: bool,
     marks: usize,
     links: usize,
 }
@@ -183,7 +186,7 @@ impl Inline {
 
 impl<'a> Reader<'a> {
     fn new(inline: &'a mut Inline, size: f64, width: f64, keeps_lines: bool) -> Self {
-        Reader { inline, size, width, keeps_lines, fragments: Vec::new(), marks: 0, links: 0 }
+        Reader { inline, size, width, keeps_lines, fragments: Vec::new(), goes_on: false, marks: 0, links: 0 }
     }
 
     fn spans(&mut self, spans: &[Span], state: &State) {
@@ -193,22 +196,28 @@ impl<'a> Reader<'a> {
                 Span::Code { content } => {
                     let mut state = state.with_font(Font::COURIER);
                     state.look.size = pyext::round_n((self.size * 0.9).max(6.0), 3);
+                    self.goes_on = false;
                     self.text(&pyext::expand_tabs(content, 4), &state);
+                    self.goes_on = false;
                 }
                 Span::Equation { content } => self.formula(content, state),
                 Span::Link { url, content } => {
                     let to = match url.strip_prefix('#') {
                         Some(place) => self.inline.anchors.get(place).map(|name| format!("#{name}")),
-                        None => Some(pyext::strip(url).to_string()).filter(|_| !url.is_empty()),
+                        None => (!url.is_empty()).then(|| pyext::strip(url).to_string()),
+                    };
+                    let Some(to) = to else {
+                        self.spans(content, state);
+                        continue;
                     };
                     let mut state = state.clone();
-                    if let Some(to) = to {
-                        state.look.color = ACCENT;
-                        state.look.links.push(Link { number: self.links, to });
-                        self.links += 1;
-                        self.mark(&mut state, false);
-                    }
+                    state.look.color = ACCENT;
+                    state.look.links.push(Link { number: self.links, to });
+                    self.links += 1;
+                    self.mark(&mut state, false);
+                    self.goes_on = false;
                     self.spans(content, &state);
+                    self.goes_on = false;
                 }
             }
         }
@@ -238,20 +247,26 @@ impl<'a> Reader<'a> {
         }
         state.is_italic |= styles.has(Styles::ITALIC);
         state.is_bold |= styles.has(Styles::BOLD);
+        self.goes_on &= styles == Styles::default();
         self.text(content, &state);
+        self.goes_on &= styles == Styles::default();
     }
 
     fn formula(&mut self, latex: &str, state: &State) {
         let Some(mut formula) = self.inline.formulas.draw(latex, false, self.size) else {
             let mut state = state.with_font(Font::COURIER);
             state.look.color = MUTED;
-            return self.text(&format!("${}$", pyext::expand_tabs(latex, 4)), &state);
+            self.goes_on = false;
+            self.text(&format!("${}$", pyext::expand_tabs(latex, 4)), &state);
+            self.goes_on = false;
+            return;
         };
         if self.width > 0.0 && formula.width > self.width {
             formula = Rc::new(formula.scaled(self.width / formula.width));
         }
         self.inline.has_formulas = true;
         self.fragments.push(Fragment::picture(state.look(), Picture::new(formula)));
+        self.goes_on = false;
     }
 
     /// Adds text in the fonts that its characters need.
@@ -278,16 +293,28 @@ impl<'a> Reader<'a> {
         }
         let look = font.map_or_else(|| state.look(), |font| state.with_font(font).look());
         let text = if self.keeps_lines { text.into() } else { text.replace('\n', " ") };
-        self.fragments.extend(split_signs(&text, &look));
+        let pieces = split_signs(&text, &look);
+        let mut pieces = pieces.into_iter().peekable();
+        if self.goes_on
+            && font.is_none()
+            && let Some(last) = self.fragments.last_mut()
+            && let Some(first) = pieces.next_if(|_| !text.starts_with(SIGNS))
+        {
+            last.text += &first.text;
+        }
+        self.fragments.extend(pieces);
+        self.goes_on = font.is_none() && !text.ends_with(SIGNS);
     }
 }
+
+const SIGNS: [char; 4] = ['&', '<', '>', '\n'];
 
 /// Text in pieces: signs that HTML needs and ends of lines are pieces of their
 /// own, as ReportLab reads them.
 pub fn split_signs(text: &str, look: &Rc<Look>) -> Vec<Fragment> {
     let mut pieces = Vec::new();
     let mut rest = text;
-    while let Some(at) = rest.find(['&', '<', '>', '\n']) {
+    while let Some(at) = rest.find(SIGNS) {
         let (before, after) = rest.split_at(at);
         let (sign, after) = after.split_at(1);
         pieces.extend((!before.is_empty()).then(|| Fragment::text(look.clone(), before)));
@@ -337,4 +364,32 @@ fn font_for(c: char) -> Option<Font> {
 /// Whether Windows code page 1252 has it.
 fn is_western(c: char) -> bool {
     matches!(c, '\0'..='\x7f' | '\u{a0}'..='\u{ff}') || "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".contains(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts(spans: &[Span]) -> Vec<String> {
+        let mut inline = Inline::new(&["here"]);
+        let style = crate::pdf::style::Styles::new().body;
+        let state = State::new(&style);
+        let mut reader = Reader::new(&mut inline, 10.0, 100.0, false);
+        reader.spans(spans, &state);
+        reader.fragments.into_iter().map(|fragment| fragment.text).collect()
+    }
+
+    #[test]
+    fn plain_text_goes_on_in_one_piece() {
+        assert_eq!(texts(&[Span::text("- "), Span::text("a\nb")]), ["- a b"]);
+        assert_eq!(texts(&[Span::text("a&"), Span::text("b"), Span::text("c")]), ["a", "&", "bc"]);
+        assert_eq!(texts(&[Span::text("a"), Span::text("模型"), Span::text("b")]), ["a", "模型", "b"]);
+    }
+
+    #[test]
+    fn only_links_that_lead_somewhere_divide_text() {
+        let link = |url: &str| Span::Link { url: url.into(), content: vec![Span::text("b")] };
+        assert_eq!(texts(&[Span::text("a"), link("#gone"), Span::text("c")]), ["abc"]);
+        assert_eq!(texts(&[Span::text("a"), link("#here"), Span::text("c")]), ["a", "b", "c"]);
+    }
 }

@@ -233,19 +233,6 @@ pub fn all(s: &str, test: impl Fn(char) -> bool) -> bool {
     !s.is_empty() && s.chars().all(test)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slicing_is_by_character() {
-        assert_eq!(slice("aébc", 1, 3), "éb");
-        assert_eq!(slice("abc", 1, 99), "bc");
-        assert_eq!(slice("abc", 5, 9), "");
-        assert_eq!(slice("abc", 2, 1), "");
-    }
-}
-
 /// `str.expandtabs`: blanks up to the next multiple of `size` for each tab.
 pub fn expand_tabs(text: &str, size: usize) -> String {
     let mut out = String::with_capacity(text.len());
@@ -268,4 +255,23 @@ pub fn expand_tabs(text: &str, size: usize) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slicing_is_by_character() {
+        assert_eq!(slice("aébc", 1, 3), "éb");
+        assert_eq!(slice("abc", 1, 99), "bc");
+        assert_eq!(slice("abc", 5, 9), "");
+        assert_eq!(slice("abc", 2, 1), "");
+    }
+
+    #[test]
+    fn tabs_reach_the_next_stop() {
+        assert_eq!(expand_tabs("a\tb\n\tc\t", 4), "a   b\n    c   ");
+        assert_eq!(expand_tabs("é模\t|", 4), "é模  |");
+    }
 }

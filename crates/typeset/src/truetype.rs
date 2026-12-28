@@ -181,14 +181,13 @@ fn packed(words: impl Iterator<Item = u16>) -> Vec<u8> {
 /// The glyph of each character, from the last table with all of Unicode.
 fn characters() -> HashMap<u32, u16> {
     let cmap = table("cmap");
-    let entries = (0..usize::from(u16_at(cmap, 2))).map(|i| 4 + 8 * i);
+    let mut entries = (0..usize::from(u16_at(cmap, 2))).map(|i| 4 + 8 * i);
     let is_unicode = |at: &usize| match (u16_at(cmap, *at), u16_at(cmap, *at + 2)) {
         (3, _) => true,
         (0, encoding) => encoding != 5,
         _ => false,
     };
-    let start =
-        entries.filter(is_unicode).last().map(|at| u32_at(cmap, at + 4) as usize).expect("a table of characters");
+    let start = entries.rfind(is_unicode).map(|at| u32_at(cmap, at + 4) as usize).expect("a table of characters");
     let groups = &cmap[start..];
     assert_eq!(u16_at(groups, 0), 12, "the font of this crate has such a table");
     let mut glyphs = HashMap::new();

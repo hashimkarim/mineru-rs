@@ -27,6 +27,7 @@ struct Standard {
 }
 
 struct Cid {
+    #[cfg(test)]
     name: &'static str,
     ascent: f64,
     descent: f64,
@@ -67,6 +68,7 @@ static CID: LazyLock<Vec<Cid>> = LazyLock::new(|| {
         .map(|line| {
             let fields: Vec<&'static str> = line.split('\t').collect();
             Cid {
+                #[cfg(test)]
                 name: fields[0],
                 ascent: fields[1].parse().expect("a number"),
                 descent: fields[2].parse().expect("a number"),
@@ -120,7 +122,8 @@ impl Font {
         }
     }
 
-    pub(crate) fn name(self) -> &'static str {
+    #[cfg(test)]
+    fn name(self) -> &'static str {
         match self {
             Font::Standard(i) => STANDARD[usize::from(i)].name,
             Font::Cid(i) => CID[usize::from(i)].name,
@@ -140,14 +143,14 @@ impl Font {
 
     pub fn width(self, text: &str, size: f64) -> f64 {
         match self {
-            Font::Unicode => 0.001 * size * text.chars().map(|c| truetype::FACE.width(c)).sum::<f64>(),
+            Font::Unicode => text.chars().map(|c| truetype::FACE.width(c)).sum::<f64>() * 0.001 * size,
             _ => self.scaled(text.chars().map(|c| self.units(c)).sum(), size),
         }
     }
 
     pub(crate) fn char_width(self, character: char, size: f64) -> f64 {
         match self {
-            Font::Unicode => 0.001 * size * truetype::FACE.width(character),
+            Font::Unicode => truetype::FACE.width(character) * 0.001 * size,
             _ => self.scaled(self.units(character), size),
         }
     }

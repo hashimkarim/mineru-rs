@@ -91,10 +91,10 @@ pub fn render(
     let title = title_of(document, title);
     let info = |subject: &'static str| Info {
         title: title.clone(),
-        author: "DocVortex".into(),
-        subject: subject.into(),
-        creator: "DocVortex PDF Renderer".into(),
-        keywords: "DocVortex, MiddleJson, PDF".into(),
+        author: "DocVortex",
+        subject,
+        creator: "DocVortex PDF Renderer",
+        keywords: "DocVortex, MiddleJson, PDF",
     };
     if document.suffix != "pdf" && layout == Layout::Original {
         return Err(format!("the pages of a {} file are not known", document.suffix));
@@ -227,6 +227,11 @@ fn without_links(spans: &[Span]) -> Vec<Span> {
         other => vec![other.clone()],
     };
     spans.iter().flat_map(flat).collect()
+}
+
+/// The text of HTML as a span. Python stops if there is none.
+fn shown_text(html: &str) -> Result<Span> {
+    Some(plain_text(html)).filter(|text| !text.is_empty()).map(Span::text).ok_or_else(broken)
 }
 
 /// A link to a place in the document. Python stops at one that is not safe.
@@ -381,7 +386,7 @@ impl Writer<'_> {
             flows.push(flow);
             if !is_shown && !pyext::strip(&child.plain()).is_empty() {
                 let style = self.styles.footnote.clone();
-                flows.push(self.paragraph(&[Span::text(text)], &style, Place::of(page, child), None));
+                flows.push(self.paragraph(&[shown_text(&child.plain())?], &style, Place::of(page, child), None));
             }
         }
         Ok(flows)
@@ -458,7 +463,7 @@ impl Writer<'_> {
                     Err(error) => return Err(error),
                 }
             } else if !html.is_empty() && !is_shown {
-                flows.push(self.paragraph(&[Span::text(plain_text(html))], &style, place, None));
+                flows.push(self.paragraph(&[shown_text(html)?], &style, place, None));
             } else if html.is_empty() && !has_picture {
                 flows.push(self.placeholder("chart unavailable", place, None, None));
             }

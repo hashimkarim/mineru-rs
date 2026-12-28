@@ -257,7 +257,8 @@ pub(crate) fn mixed(words: Vec<Word>, widths: [f64; 2], has_pictures: bool) -> R
                 }
                 None => line.push(fragment.with_text(shown.clone())),
             }
-            space = if has_space { last.width(" ") } else { 0.0 };
+            // As in ReportLab: the font of the last piece in the size of the first.
+            space = if has_space { last.look.font.width(" ", fragment.look.size) } else { 0.0 };
             let mut has_more = false;
             for (fragment, piece) in &word.parts[1..] {
                 has_more |= !piece.text.is_empty();

@@ -391,7 +391,7 @@ impl Writer<'_> {
                 }
                 self.paragraph(&spans, &self.styles.body.clone(), place, None)
             }
-            Kind::TableBody => return Ok(vec![Spatial::new(self, block, page)?]),
+            Kind::TableBody => return Ok(vec![Spatial::read(self, block, page)?]),
             Kind::ImageBody | Kind::ChartBody => {
                 let prepared = if has_picture(block) { self.prepare(block, place)? } else { None };
                 if let Some(prepared) = prepared {
