@@ -250,6 +250,14 @@ pub fn open(data: &[u8]) -> Result<Picture> {
     }
 }
 
+/// The colour in the table of a GIF file that is transparent.
+pub fn transparent_color(data: &[u8], pixels: &Pixels) -> Option<[u8; 3]> {
+    match (format(data)?, pixels) {
+        ("GIF", Pixels::Indexed(_, table)) => table.get(usize::from(gif::transparent(data)?)).copied(),
+        _ => None,
+    }
+}
+
 /// Files with a general brand are only tried.
 fn is_avif(data: &[u8]) -> bool {
     data.get(4..8) == Some(b"ftyp")
