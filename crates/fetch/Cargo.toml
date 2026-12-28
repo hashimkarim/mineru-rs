@@ -1,0 +1,13 @@
+[package]
+name = "fetch"
+description = "Which files MinerU's models have, and how they get here"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true

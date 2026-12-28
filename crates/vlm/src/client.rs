@@ -9,10 +9,13 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use imgops::Rgb;
+use pyext::log::Logger;
 use serde_json::{Map, Value, json};
 use ureq::Agent;
 
 use crate::{Engine, Request, Result};
+
+const LOG: Logger = Logger("vlm");
 
 /// How a server wants to be asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,7 +142,7 @@ fn without(fields: &mut Map<String, Value>, names: &[&str]) {
     fields.retain(|name, _| !names.contains(&name.as_str()));
 }
 
-/// The text of an answer that is whole.
+/// The text of an answer, also of one that was cut off.
 fn content(answer: &Value, end: &str) -> Result<String> {
     if answer["object"] == "error" {
         return Err(format!("Error from server: {answer}").into());
@@ -147,7 +150,7 @@ fn content(answer: &Value, end: &str) -> Result<String> {
     let choice = &answer["choices"][0];
     match choice["finish_reason"].as_str() {
         Some("stop") => {}
-        Some("length") => return Err("The response was truncated due to length limit.".into()),
+        Some("length") => LOG.warning("The response was truncated due to length limit."),
         Some(other) => return Err(format!("Unexpected finish reason: {other}").into()),
         None => return Err("Finish reason is None in the response.".into()),
     }

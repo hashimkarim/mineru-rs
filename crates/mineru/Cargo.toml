@@ -10,6 +10,7 @@ publish.workspace = true
 blocks.workspace = true
 cores.workspace = true
 docvortex-core.workspace = true
+fetch.workspace = true
 imgops.workspace = true
 native.workspace = true
 paginate.workspace = true

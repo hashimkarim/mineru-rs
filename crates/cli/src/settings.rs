@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use blocks::document::Tier;
 use config::{Config, Device, LargeEngine, SmallBackend, Vlm};
+use fetch::{Source, Store};
 use mineru::error::Result;
 use mineru::input;
 use mineru::models::Models;
@@ -15,8 +16,15 @@ use crate::usage;
 
 const LOG: Logger = Logger("mineru");
 
-pub fn log(config: &Config) {
-    log::set_level(&config.log.level.name().to_uppercase());
+/// Reads the settings. From then on, messages are written as they say.
+pub fn load() -> Result<Config> {
+    Ok(load_with_sources()?.config)
+}
+
+pub fn load_with_sources() -> Result<config::Loaded> {
+    let loaded = config::Loaded::load().map_err(usage)?;
+    log::set_level(&loaded.config.log.level.name().to_uppercase());
+    Ok(loaded)
 }
 
 pub fn options(config: &Config, tier: Tier) -> Result<Options> {
@@ -60,6 +68,14 @@ pub fn models(config: &Config, tier: Tier) -> Result<Models> {
         let name = model.vlm.engine.name();
         return Err(usage(format!("model.vlm.engine '{name}' is not supported; use llama-cpp or a server")));
     }
-    let folder = config::expand(&model.base_dir).join("MinerU-4.5_models_onnx");
-    Ok(Models::new(folder).with_server(server))
+    Ok(Models::new(store(config)).with_server(server))
+}
+
+/// Where the models are, and where they come from.
+pub fn store(config: &Config) -> Store {
+    let source = Source::named(&config.model.source).unwrap_or_else(|| {
+        LOG.warning(&format!("Unsupported model source '{}'; falling back to auto.", config.model.source));
+        Source::Auto
+    });
+    Store { folder: config::expand(&config.model.base_dir), source }
 }

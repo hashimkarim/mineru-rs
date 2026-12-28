@@ -12,6 +12,7 @@ config.workspace = true
 render.workspace = true
 encoding_rs.workspace = true
 docvortex-core.workspace = true
+fetch.workspace = true
 imgops.workspace = true
 mineru.workspace = true
 mineru-cli.workspace = true

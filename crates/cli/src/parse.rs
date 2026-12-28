@@ -202,8 +202,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
-    let config = config::Loaded::load().map_err(usage)?.config;
-    settings::log(&config);
+    let config = settings::load()?;
     let mut options = settings::options(&config, tier(args.value("--tier").unwrap_or("standard"))?)?;
     let models = settings::models(&config, options.tier)?;
     let delimiters = settings::delimiters(&config);

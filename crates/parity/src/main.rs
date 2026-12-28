@@ -94,8 +94,10 @@ fn settings() -> Value {
 
 /// The models of the reference.
 fn models() -> mineru::models::Models {
-    let folder = std::env::var_os("MODELS").expect("MODELS is set");
-    mineru::models::Models::new(folder.into()).with_reader(answers::reader())
+    let folder = std::path::PathBuf::from(std::env::var_os("MODELS").expect("MODELS is set"));
+    let store =
+        fetch::Store { folder: folder.parent().expect("a folder of folders").into(), source: fetch::Source::Local };
+    mineru::models::Models::new(store).with_reader(answers::reader())
 }
 
 fn digest(data: &[u8]) -> String {

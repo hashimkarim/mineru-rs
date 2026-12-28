@@ -19,6 +19,7 @@ cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
 encoding_rs = "0.8"
+fetch = { path = "crates/fetch" }
 fancy-regex = "0.16"
 flate2 = "1"
 ftfy = { path = "crates/ftfy" }

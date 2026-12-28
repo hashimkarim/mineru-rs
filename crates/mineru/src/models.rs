@@ -1,17 +1,17 @@
 //! The models of a run. They are loaded when something needs them and stay
 //! for all files.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
+use fetch::{LARGE, LARGE_FILES, SMALL, Store};
 use vision::{Result, detect, formula, layout, text};
 
 use crate::language::Guesser;
 
-/// The models in a folder.
-#[derive(Default)]
+/// The models, which are fetched if they are not here.
 pub struct Models {
-    folder: PathBuf,
+    store: Store,
     layout: OnceLock<layout::Model>,
     lines: OnceLock<detect::Model>,
     cells: OnceLock<detect::Model>,
@@ -26,8 +26,20 @@ pub struct Models {
 }
 
 impl Models {
-    pub fn new(folder: PathBuf) -> Self {
-        Self { folder, ..Self::default() }
+    pub fn new(store: Store) -> Self {
+        Self {
+            store,
+            layout: OnceLock::new(),
+            lines: OnceLock::new(),
+            cells: OnceLock::new(),
+            seals: OnceLock::new(),
+            text: OnceLock::new(),
+            formulas: OnceLock::new(),
+            tables: OnceLock::new(),
+            reader: OnceLock::new(),
+            server: None,
+            languages: Guesser::default(),
+        }
     }
 
     /// The same with a server that runs the large model.
@@ -40,7 +52,7 @@ impl Models {
             return Ok(model);
         }
         // two threads may both get here, but opening does not load anything
-        let model = open(&self.folder.join(path))?;
+        let model = open(&self.store.need(&SMALL, path)?)?;
         Ok(place.get_or_init(|| model))
     }
 
@@ -84,24 +96,25 @@ impl Models {
     /// The model that reads parts of pages. Without a server it is run on this
     /// computer.
     pub fn reader(&self) -> Result<&vlm::Reader> {
-        if let Some(server) = &self.server {
-            return self.get(&self.reader, "", |_| Ok(vlm::Reader::new(Box::new(vlm::Client::connect(server)?))));
+        if let Some(reader) = self.reader.get() {
+            return Ok(reader);
         }
-        self.get(&self.reader, "../MinerU2.5-Pro-2605-1.2B-GGUF", |folder| {
-            // a graphics card is only used if somebody asks for it
-            let uses_gpu = match std::env::var("MINERU_LLAMA_CPP_BACKEND").as_deref() {
-                Err(_) | Ok("auto" | "cpu") => false,
-                Ok("vulkan" | "metal") => true,
-                Ok(_) => return Err("MINERU_LLAMA_CPP_BACKEND must be auto, cpu, vulkan or metal".into()),
-            };
-            let setup = vlm::Setup {
-                program: vlm::program()?,
-                model: folder.join("MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"),
-                eyes: folder.join("mmproj-MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"),
-                uses_gpu,
-            };
-            Ok(vlm::Reader::new(Box::new(vlm::Local::new(setup))))
-        })
+        let engine: Box<dyn vlm::Engine> = match &self.server {
+            Some(server) => Box::new(vlm::Client::connect(server)?),
+            None => {
+                // a graphics card is only used if somebody asks for it
+                let uses_gpu = match std::env::var("MINERU_LLAMA_CPP_BACKEND").as_deref() {
+                    Err(_) | Ok("auto" | "cpu") => false,
+                    Ok("vulkan" | "metal") => true,
+                    Ok(_) => return Err("MINERU_LLAMA_CPP_BACKEND must be auto, cpu, vulkan or metal".into()),
+                };
+                let program = vlm::program()?;
+                let folder = self.store.need(&LARGE, "")?;
+                let [model, eyes] = LARGE_FILES.map(|name| folder.join(name));
+                Box::new(vlm::Local::new(vlm::Setup { program, model, eyes, uses_gpu }))
+            }
+        };
+        Ok(self.reader.get_or_init(|| vlm::Reader::new(engine)))
     }
 
     /// Fails if a model is missing that scans need in the tier `flash`.

@@ -391,6 +391,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fetch"
+version = "4.5.6"
+dependencies = [
+ "pyext",
+ "serde_json",
+ "sha2",
+ "ureq",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -680,6 +690,7 @@ dependencies = [
  "blocks",
  "cores",
  "docvortex-core",
+ "fetch",
  "imgops",
  "native",
  "paginate",
@@ -702,6 +713,7 @@ version = "4.5.6"
 dependencies = [
  "blocks",
  "config",
+ "fetch",
  "libc",
  "mineru",
  "pyext",
@@ -878,6 +890,7 @@ dependencies = [
  "config",
  "docvortex-core",
  "encoding_rs",
+ "fetch",
  "imgops",
  "mineru",
  "mineru-cli",

@@ -1,9 +1,11 @@
 //! MinerU's commands.
 
 mod args;
+mod models;
 pub mod output;
 mod parse;
 mod settings;
+mod vlm_server;
 
 use std::process::ExitCode;
 
@@ -21,8 +23,12 @@ Options:
   --help     Show this message and exit.
 
 Commands:
-  parse    Parse files or directories into markdown, middle JSON, or zip outputs.
-  version  Print the version.
+  parse       Parse files or directories into markdown, middle JSON, or zip
+              outputs.
+  vlm-server  Start the local VLM server with OpenAI-compatible chat
+              completions.
+  models      Download, inspect, and verify local MinerU models.
+  version     Print the version.
 ";
 
 /// Lets the allocator keep the memory of large tensors, which are made again
@@ -57,6 +63,8 @@ pub fn kit() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         ["parse", ref rest @ ..] => parse::run(rest),
+        ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
+        ["models", ref rest @ ..] => models::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),
     };
     result.unwrap_or_else(|e| {
