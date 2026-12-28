@@ -32,12 +32,14 @@ fn nearest(image: &Gray, w: usize, h: usize) -> Gray {
 
 /// Resizes with the colours weighted by their alpha, which is the last channel.
 fn with_alpha<const N: usize>(image: &Image<[u8; N]>, w: usize, h: usize) -> Image<[u8; N]> {
-    let premultiplied = map(image, |mut p| {
-        let alpha = p[N - 1];
-        p[..N - 1].iter_mut().for_each(|c| *c = muldiv255(*c, alpha));
-        p
-    });
-    map(&resize_lanczos(&premultiplied, w, h), divide_alpha)
+    map(&resize_lanczos(&map(image, multiply_alpha), w, h), divide_alpha)
+}
+
+/// Pillow's `RGBA` to `RGBa`.
+pub fn multiply_alpha<const N: usize>(mut p: [u8; N]) -> [u8; N] {
+    let alpha = p[N - 1];
+    p[..N - 1].iter_mut().for_each(|c| *c = muldiv255(*c, alpha));
+    p
 }
 
 /// Pillow's `RGBa` to `RGBA`.

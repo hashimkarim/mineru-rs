@@ -1,0 +1,17 @@
+[package]
+name = "metafile"
+description = "Drawings in WMF and EMF, as SVG and PNG"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+clipper.workspace = true
+codec.workspace = true
+glyphs.workspace = true
+imgops.workspace = true
+pictures.workspace = true
+png.workspace = true
+pyext.workspace = true

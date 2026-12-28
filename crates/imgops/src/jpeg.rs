@@ -268,6 +268,16 @@ pub fn encode_jpeg(image: &Rgb) -> Vec<u8> {
     encode_jpeg_quality(image, 75)
 }
 
+/// The same file with a remark, which follows its first header.
+pub fn with_comment(mut jpeg: Vec<u8>, comment: &[u8]) -> Vec<u8> {
+    const HEADER: usize = 20;
+    if let Ok(length) = u16::try_from(comment.len() + 2) {
+        let segment = [&[0xff, 0xfe], &length.to_be_bytes()[..], comment].concat();
+        jpeg.splice(HEADER..HEADER, segment);
+    }
+    jpeg
+}
+
 /// `image.save(..., "JPEG", quality=quality)`
 pub fn encode_jpeg_quality(image: &Rgb, quality: u32) -> Vec<u8> {
     encode_rgb(image, quality, true)

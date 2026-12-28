@@ -7,6 +7,7 @@ mod cells;
 mod classify;
 mod collect;
 mod dom;
+mod drawing;
 mod early;
 mod equations;
 mod fill;
@@ -69,6 +70,7 @@ fn main() {
             "latex" => mfr::repairs(&path),
             "equations" => self::equations::lines(path.as_ref()),
             "bent" => bent::lines(&path),
+            "drawing" => drawing::lines(path.as_ref()),
             "letters" => letters::lines(path.as_ref()),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),

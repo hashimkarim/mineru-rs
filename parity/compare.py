@@ -2,14 +2,23 @@
 
 Every value has to be equal, numbers bit by bit. Prints where the first
 differences are. PNG files inside of texts are compared by their mode, size and
-every pixel, because the two sides pack them with other libraries.
+every pixel, because the two sides pack them with other libraries. SVG files
+inside of texts are compared letter by letter, but for the PNG files in them.
 """
 import base64, collections, hashlib, io, json, os, re, sys
 
 SHOWN = int(os.environ.get("SHOWN", "15"))
 
 
-PNG = re.compile(r"data:image/png;base64,([A-Za-z0-9+/=]+)")
+PNG = re.compile(r"(iVBORw0KGgo[A-Za-z0-9+/=]+)")
+SVG = re.compile(r"data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)")
+
+
+def drawing(found):
+    try:
+        return "svg:" + PNG.sub(pixels, base64.b64decode(found[1], validate=True).decode())
+    except ValueError:
+        return found[0]
 
 
 def pixels(found):
@@ -21,7 +30,7 @@ def pixels(found):
             image.load()
             palette = bytes(image.getpalette("RGBA") or b"") if image.mode == "P" else b""
             seen = hashlib.sha256(image.tobytes() + palette).hexdigest()
-            return f"png:{image.mode}:{image.size}:{seen}"
+            return f"png:{image.mode}:{image.size}:{image.info.get('dpi')}:{seen}"
     except Exception:
         return found[0]
 
@@ -43,8 +52,9 @@ def differences(a, b, path=""):
         for i, (x, y) in enumerate(zip(a, b)):
             yield from differences(x, y, f"{path}[{i}]")
     elif a != b:
-        if isinstance(a, str) and PNG.search(a) and PNG.search(b):
-            a, b = PNG.sub(pixels, a), PNG.sub(pixels, b)
+        if isinstance(a, str):
+            # Drawings first, as they hold pictures themselves.
+            a, b = (PNG.sub(pixels, SVG.sub(drawing, text)) for text in (a, b))
         if a != b:
             yield path, a, b
 

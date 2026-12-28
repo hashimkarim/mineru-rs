@@ -147,7 +147,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
 | `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
-| `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done but for drawings in WMF and EMF, which show a fixed picture | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): all lines equal but for 108 texts with such a drawing and one file with a password, which Python gives to its DOC reader |
+| `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done but for one kind of file | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): 995 of 996 lines equal. The other one is a file with a password, which Python gives to its DOC reader |
+| `metafile`: drawings in WMF, EMF and EMF+ as SVG with a picture inside, or as PNG (`metafile-render`) | done | `parity/stage.sh drawing drawings`: 8,179 of 8,180 lines equal in 2,045 files (177 out of office files, 1,200 made by `make_drawings.py` and 668 damaged ones), the SVG letter by letter and the pictures pixel by pixel. The other line is under "Deliberate differences" |
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | Everything else | not started | |
 
@@ -186,6 +187,14 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   of their own; and HarfBuzz places accents by the hinted glyph in fonts
   without rules for them. The port does neither, so that a few pixels of such
   letters differ (48 of 20,000 random texts).
+- A blank letter that begins less than 0.00000003 pixels before a whole one
+  makes Pillow ask for a picture of negative size, and Python stops with a
+  `ValueError` (one of 2,045 test files). The port draws nothing for it. In
+  general, a drawing that Python stops at with an error other than its own
+  kinds shows the fixed picture for drawings that cannot be read.
+- Pictures inside of EMF+ drawings count against the limit for all pictures
+  (128 MB) with their pixels only. Python adds the size of the PNG file that it
+  makes of each.
 - The name of a font in a drawing is only looked up among the fonts of the
   system. Python also opens a file of that name from the current folder.
 - PNG files inside of documents are packed by another library than Pillow's, so

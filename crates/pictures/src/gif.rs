@@ -20,6 +20,8 @@ struct Frame {
     /// `None` without a table of its own.
     table: Option<Option<Vec<[u8; 3]>>>,
     transparent: Option<u8>,
+    /// All remarks before it, one in each line.
+    comment: Vec<u8>,
     bits: u8,
     data: Vec<u8>,
 }
@@ -39,13 +41,20 @@ fn blocks(reader: &mut Reader) -> Vec<u8> {
 
 fn next_frame(reader: &mut Reader) -> Option<Frame> {
     let mut transparent = None;
+    let mut comment = Vec::new();
     loop {
         match reader.u8().ok()? {
             b';' => return None,
             b'!' => {
                 let label = reader.u8().ok()?;
                 let start = reader.at;
-                blocks(reader);
+                let text = blocks(reader);
+                if label == 254 && !text.is_empty() {
+                    if !comment.is_empty() {
+                        comment.push(b'\n');
+                    }
+                    comment.extend(text);
+                }
                 if label == 249
                     && let Some(&[_, flags, _, _, color]) = reader.data.get(start..start + 5)
                     && flags & 1 != 0
@@ -60,20 +69,39 @@ fn next_frame(reader: &mut Reader) -> Option<Frame> {
                 let table = if flags & 128 != 0 { Some(table(reader.take(6 << (flags & 7)).ok()?)) } else { None };
                 let bits = reader.u8().ok()?;
                 let data = blocks(reader);
-                return Some(Frame { x, y, w, h, is_interlaced: flags & 64 != 0, table, transparent, bits, data });
+                return Some(Frame {
+                    x,
+                    y,
+                    w,
+                    h,
+                    is_interlaced: flags & 64 != 0,
+                    table,
+                    transparent,
+                    comment,
+                    bits,
+                    data,
+                });
             }
             _ => {}
         }
     }
 }
 
-/// The transparent colour of the first frame.
-pub fn transparent(data: &[u8]) -> Option<u8> {
+fn first_frame(data: &[u8]) -> Option<Frame> {
     let mut reader = Reader::little(data);
     reader.at = 10;
     let flags = reader.u8().ok()?;
     reader.take(2 + if flags & 128 != 0 { 6 << (flags & 7) } else { 0 }).ok()?;
-    next_frame(&mut reader)?.transparent
+    next_frame(&mut reader)
+}
+
+/// The transparent colour of the first frame.
+pub fn transparent(data: &[u8]) -> Option<u8> {
+    first_frame(data)?.transparent
+}
+
+pub fn comment(data: &[u8]) -> Option<Vec<u8>> {
+    Some(first_frame(data)?.comment)
 }
 
 pub fn open(data: &[u8]) -> Result<Picture> {

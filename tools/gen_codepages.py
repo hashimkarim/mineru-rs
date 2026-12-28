@@ -15,8 +15,10 @@ def one(name, data):
 
 
 out, count = b"", 0
-for number in range(1, 65001):
-    name = f"cp{number}"
+# Codecs without a number get one here; see `CodePage`.
+NAMED = {65101: "shift_jis", 65102: "big5", 65103: "gb18030"}
+for number in [*range(1, 65001), *NAMED]:
+    name = NAMED.get(number, f"cp{number}")
     try:
         codecs.lookup(name)
     except LookupError:

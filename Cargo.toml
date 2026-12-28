@@ -34,6 +34,7 @@ equations = { path = "crates/equations" }
 mammoth = { path = "crates/mammoth" }
 mathml = { path = "crates/mathml" }
 media = { path = "crates/media" }
+metafile = { path = "crates/metafile" }
 markup = { path = "crates/markup" }
 office = { path = "crates/office" }
 pack = { path = "crates/pack" }

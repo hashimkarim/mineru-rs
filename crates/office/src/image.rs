@@ -61,9 +61,31 @@ pub fn convert(data: &[u8], name: &str, media_type: &str, formulas: &mut Picture
     convert_checked(data, name, media_type)
 }
 
+/// A drawing as SVG, as PNG if that would be too large, or what stands for one
+/// that cannot be read.
+fn drawing(data: &[u8]) -> Picture {
+    let mut format = "svg+xml";
+    let mut made = metafile::svg(data, None);
+    if let Err(metafile::Error::Limit(why)) = made {
+        LOG.warning(&format!("a drawing is kept as PNG: {why}"));
+        format = "png";
+        made = metafile::png(data, None);
+    }
+    match made {
+        Ok(data) => Picture { format: format.into(), data: data.into() },
+        Err(e) => {
+            LOG.warning(&format!("a drawing cannot be shown: {e}"));
+            drawing_placeholder()
+        }
+    }
+}
+
 /// The same for a picture that is known to be safe.
 pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Option<Picture> {
-    if is_drawing(data) || is_drawing_part(name, media_type) {
+    if is_drawing(data) {
+        return Some(drawing(data));
+    }
+    if is_drawing_part(name, media_type) {
         return Some(drawing_placeholder());
     }
     if plain_type(media_type) == "image/svg+xml" || suffix(name) == ".svg" || media::looks_like_svg(data) {
@@ -87,6 +109,12 @@ pub fn convert_checked(data: &[u8], name: &str, media_type: &str) -> Option<Pict
     };
     match clear {
         Some(image) => png(&image),
-        None => Some(jpeg(imgops::encode_jpeg(&pixels.to_rgb()))),
+        None => {
+            let file = imgops::encode_jpeg(&pixels.to_rgb());
+            Some(jpeg(match pictures::comment(data) {
+                Some(comment) => imgops::with_comment(file, &comment),
+                None => file,
+            }))
+        }
     }
 }

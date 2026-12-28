@@ -6,6 +6,7 @@
 mod avif;
 mod bmp;
 mod bytes;
+mod comment;
 mod fax_lines;
 mod gif;
 mod icc;
@@ -25,9 +26,11 @@ use std::fmt;
 
 use imgops::{Gray, Image, Rgb};
 
+pub use comment::comment;
 pub use icc::{Profile, profile};
 pub use jpeg::open_reduced as open_reduced_jpeg;
 pub use kind::{IMAGE_EXTENSIONS, Kind, kind};
+pub use resize::{divide_alpha, multiply_alpha};
 pub use tiff::orientation as tiff_orientation;
 pub use transparent::transparent;
 pub use turn::{exif, exif_orientation};
