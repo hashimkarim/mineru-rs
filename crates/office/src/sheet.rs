@@ -1,5 +1,6 @@
-//! The values in the cells of an Excel file, the way openpyxl reads them when
-//! it only looks at values: from marker-rs, and `cell/read_only.py`.
+//! The values in the cells of an Excel file, the way openpyxl reads them: from
+//! marker-rs. [`Workbook`] is what it does when it only looks at values
+//! (`cell/read_only.py`).
 
 pub mod dates;
 
@@ -12,11 +13,11 @@ use crate::{Error, Result};
 use dates::{Epoch, Moment};
 
 pub const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CONTENT_TYPES: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 const STRINGS: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
-const WORKBOOKS: [&str; 4] = [
+pub const WORKBOOKS: [&str; 4] = [
     "application/vnd.ms-excel.template.macroEnabled.main+xml",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
     "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
@@ -57,37 +58,44 @@ fn wrong<T>(what: impl Into<String>) -> Result<T> {
     Err(Error::Unusable(what.into()))
 }
 
-fn int(text: &str) -> Result<i128> {
+pub fn int(text: &str) -> Result<i128> {
     let digits = pyext::strip(text);
     digits.parse().or_else(|_| wrong(format!("{text:?} is not a whole number")))
 }
 
-struct Relationship {
-    id: String,
-    target: String,
+pub struct Relationship {
+    pub id: String,
+    pub kind: String,
+    /// The part, or the address if it is outside of the file.
+    pub target: String,
 }
 
-fn part(zip: &Zip, name: &str) -> Result<Element> {
-    xml::parse(&zip.read(name)?).map_err(Error::Unusable)
+pub fn part(zip: &Zip, name: &str) -> Result<Element> {
+    xml::parse(&zip.read(name)?).map_err(Error::Corrupted)
 }
 
-fn relationships(zip: &Zip, name: &str) -> Result<Vec<Relationship>> {
+pub fn relations_of(name: &str) -> String {
     let (folder, file) = path::split(name);
-    let root = part(zip, &path::join(&path::join(folder, "_rels"), &format!("{file}.rels")))?;
+    path::join(&path::join(folder, "_rels"), &format!("{file}.rels"))
+}
+
+pub fn relationships(zip: &Zip, name: &str) -> Result<Vec<Relationship>> {
+    let folder = path::folder(name);
+    let root = part(zip, &relations_of(name))?;
     let read = |e: &Element| {
-        let [id, target] = ["Id", "Target"].map(|n| e.attr(n).unwrap_or_default().to_string());
+        let [id, kind, target] = ["Id", "Type", "Target"].map(|n| e.attr(n).unwrap_or_default().to_string());
         let target = match target.strip_prefix('/') {
             _ if e.attr("TargetMode") == Some("External") => target,
             Some(absolute) => absolute.to_string(),
             None => path::normalize(&path::join(folder, &target)),
         };
-        Relationship { id, target }
+        Relationship { id, kind, target }
     };
     Ok(root.all(RELATIONSHIPS, "Relationship").map(read).collect())
 }
 
 /// The number of a column from its letters.
-fn column_number(letters: &str) -> Option<i64> {
+pub fn column_number(letters: &str) -> Option<i64> {
     let is_column = (1..=3).contains(&letters.len()) && letters.bytes().all(|b| b.is_ascii_alphabetic());
     let digit = |b: u8| i64::from(b.to_ascii_uppercase() - b'A') + 1;
     is_column.then(|| letters.bytes().fold(0, |n, b| n * 26 + digit(b)))
@@ -126,7 +134,7 @@ pub fn area(text: &str) -> Option<Area> {
 }
 
 /// For each cell style, whether its number format shows dates or durations.
-fn read_styles(root: &Element) -> Result<Vec<(bool, bool)>> {
+pub fn read_styles(root: &Element) -> Result<Vec<(bool, bool)>> {
     let mut custom = std::collections::HashMap::new();
     for e in root.child(MAIN, "numFmts").iter().flat_map(|e| e.all(MAIN, "numFmt")) {
         custom.insert(int(e.attr("numFmtId").unwrap_or_default())?, e.attr("formatCode").unwrap_or_default());
@@ -148,36 +156,88 @@ fn rich_text(e: &Element) -> String {
     plain.into_iter().chain(runs).collect()
 }
 
-impl<'a> Workbook<'a> {
-    pub fn open(zip: &'a Zip<'a>) -> Result<Self> {
+/// Finds the workbook and the texts of a file.
+pub struct Front {
+    pub strings: Option<String>,
+    pub workbook: String,
+}
+
+impl Front {
+    pub fn read(zip: &Zip) -> Result<Self> {
         let manifest = part(zip, "[Content_Types].xml")?;
         let part_of_type = |kind: &str| {
             let mut parts = manifest.all(CONTENT_TYPES, "Override");
             let name = parts.find(|e| e.attr("ContentType") == Some(kind))?.attr("PartName")?;
             Some(name.get(1..).unwrap_or_default().to_string())
         };
-        let mut strings = Vec::new();
-        if let Some(name) = part_of_type(STRINGS) {
-            strings.extend(part(zip, &name)?.all(MAIN, "si").map(|e| rich_text(e).replace("x005F_", "")));
-        }
         let mut defaults = manifest.all(CONTENT_TYPES, "Default").filter_map(|e| e.attr("ContentType"));
         let name = WORKBOOKS.iter().find_map(|kind| part_of_type(kind));
         let name = name.or_else(|| defaults.any(|t| WORKBOOKS.contains(&t)).then(|| "xl/workbook.xml".to_string()));
-        let Some(name) = name else { return wrong("File contains no valid workbook part") };
-        let root = part(zip, &name)?;
-        let since_1904 = root.child(MAIN, "workbookPr").and_then(|e| e.attr("date1904"));
-        let is_mac = since_1904.is_some_and(|v| !matches!(v, "false" | "f" | "0"));
-        let related = relationships(zip, &name);
-        let find = |id: &str| {
-            let related = related.as_ref().map_err(Clone::clone)?;
-            let found = related.iter().rfind(|r| r.id == id);
-            found.map_or_else(|| wrong(format!("there is no relation {id:?}")), Ok)
-        };
-        for e in root.child(MAIN, "externalReferences").iter().flat_map(|e| e.all(MAIN, "externalReference")) {
-            let link = &find(e.attr_ns(R, "id").unwrap_or_default())?.target;
-            zip.read(link)?;
-            relationships(zip, link)?;
+        let Some(workbook) = name else { return wrong("File contains no valid workbook part") };
+        Ok(Self { strings: part_of_type(STRINGS), workbook })
+    }
+}
+
+pub fn epoch(workbook: &Element) -> Epoch {
+    let since_1904 = workbook.child(MAIN, "workbookPr").and_then(|e| e.attr("date1904"));
+    let is_mac = since_1904.is_some_and(|v| !matches!(v, "false" | "f" | "0"));
+    if is_mac { Epoch::Mac } else { Epoch::Windows }
+}
+
+/// The last relation with this name.
+pub fn related<'b>(all: &'b Result<Vec<Relationship>>, id: &str) -> Result<&'b Relationship> {
+    let found = all.as_ref().map_err(Clone::clone)?.iter().rfind(|r| r.id == id);
+    found.map_or_else(|| wrong(format!("there is no relation {id:?}")), Ok)
+}
+
+/// Other files that a workbook refers to have to be described.
+pub fn check_links(zip: &Zip, workbook: &Element, all: &Result<Vec<Relationship>>) -> Result<()> {
+    let links = workbook.child(MAIN, "externalReferences");
+    for e in links.iter().flat_map(|e| e.all(MAIN, "externalReference")) {
+        let link = &related(all, e.attr_ns(R, "id").unwrap_or_default())?.target;
+        zip.read(link)?;
+        relationships(zip, link)?;
+    }
+    Ok(())
+}
+
+/// The number that a cell holds, or the moment that it stands for.
+pub fn number(text: &str, look: (bool, bool), epoch: Epoch) -> Result<Value> {
+    let (is_date, is_duration) = look;
+    let number = if text.contains(['.', 'E', 'e']) {
+        let number = pyext::parse_float(text);
+        Value::Float(number.map_or_else(|| wrong(format!("{text:?} is not a number")), Ok)?)
+    } else {
+        Value::Int(int(text)?)
+    };
+    let serial = match number {
+        Value::Float(value) => value,
+        Value::Int(value) => value as f64,
+        _ => return Ok(number),
+    };
+    if !is_date {
+        return Ok(number);
+    }
+    let moment = if is_duration { dates::duration_from_serial(serial) } else { dates::from_serial(serial, epoch) };
+    Ok(moment.map_or_else(|| Value::Text("#VALUE!".into()), Value::Moment))
+}
+
+/// The number of a row, which some programs write as `1.0`.
+pub fn row_number(text: &str) -> Result<i64> {
+    let whole = || pyext::parse_float(text).filter(|r| r.fract() == 0.0).map(|r| r as i64);
+    int(text).ok().map(|r| r as i64).or_else(whole).map_or_else(|| wrong("a row has a wrong number"), Ok)
+}
+
+impl<'a> Workbook<'a> {
+    pub fn open(zip: &'a Zip<'a>) -> Result<Self> {
+        let front = Front::read(zip)?;
+        let mut strings = Vec::new();
+        if let Some(name) = &front.strings {
+            strings.extend(part(zip, name)?.all(MAIN, "si").map(|e| rich_text(e).replace("x005F_", "")));
         }
+        let root = part(zip, &front.workbook)?;
+        let relations = relationships(zip, &front.workbook);
+        check_links(zip, &root, &relations)?;
         let styles = match zip.has("xl/styles.xml") {
             true => read_styles(&part(zip, "xl/styles.xml")?)?,
             false => Vec::new(),
@@ -185,7 +245,7 @@ impl<'a> Workbook<'a> {
         let mut sheets = Vec::new();
         for e in root.child(MAIN, "sheets").iter().flat_map(|e| e.all(MAIN, "sheet")) {
             let Some(id) = e.attr_ns(R, "id").filter(|id| !id.is_empty()) else { continue };
-            let target = &find(id)?.target;
+            let target = &related(&relations, id)?.target;
             if !zip.has(target) {
                 continue;
             }
@@ -199,8 +259,7 @@ impl<'a> Workbook<'a> {
             let name = e.attr("name").unwrap_or_default().to_string();
             sheets.push(Sheet { name, part: target.clone(), size, rows: OnceCell::new() });
         }
-        let epoch = if is_mac { Epoch::Mac } else { Epoch::Windows };
-        Ok(Self { zip, strings, epoch, styles, sheets })
+        Ok(Self { zip, strings, epoch: epoch(&root), styles, sheets })
     }
 
     fn read_row(&self, e: &Element) -> Result<Row> {
@@ -224,15 +283,7 @@ impl<'a> Workbook<'a> {
             let mut out = Vec::new();
             let mut number = 0;
             for e in root.child(MAIN, "sheetData").iter().flat_map(|e| e.all(MAIN, "row")) {
-                let own = e.attr("r").map(|r| {
-                    let whole = || pyext::parse_float(r).filter(|r| r.fract() == 0.0).map(|r| r as i64);
-                    int(r).ok().map(|r| r as i64).or_else(whole).ok_or(())
-                });
-                let row = match own {
-                    Some(Err(())) => wrong("a row has a wrong number"),
-                    Some(Ok(own)) => Ok(own),
-                    None => Ok(number + 1),
-                };
+                let row = e.attr("r").map_or(Ok(number + 1), row_number);
                 let row = row.and_then(|own| {
                     number = own;
                     Ok((own, self.read_row(e)?))
@@ -252,7 +303,6 @@ impl<'a> Workbook<'a> {
         let kind = e.attr("t").unwrap_or("n");
         let style = e.attr("s").filter(|s| !s.is_empty()).map_or(Ok(0), int)?;
         let look = usize::try_from(style).ok().and_then(|s| self.styles.get(s));
-        let (is_date, is_duration) = look.copied().unwrap_or_default();
         if kind == "inlineStr" {
             return Ok(e.child(MAIN, "is").map(|e| Value::Text(rich_text(e))));
         }
@@ -260,28 +310,7 @@ impl<'a> Workbook<'a> {
             return Ok(None);
         };
         Ok(Some(match kind {
-            "n" => {
-                let number = if text.contains(['.', 'E', 'e']) {
-                    let number = pyext::parse_float(&text);
-                    Value::Float(number.map_or_else(|| wrong(format!("{text:?} is not a number")), Ok)?)
-                } else {
-                    Value::Int(int(&text)?)
-                };
-                let serial = match number {
-                    Value::Float(value) => value,
-                    Value::Int(value) => value as f64,
-                    _ => return Ok(Some(number)),
-                };
-                if !is_date {
-                    return Ok(Some(number));
-                }
-                let moment = if is_duration {
-                    dates::duration_from_serial(serial)
-                } else {
-                    dates::from_serial(serial, self.epoch)
-                };
-                moment.map_or_else(|| Value::Text("#VALUE!".into()), Value::Moment)
-            }
+            "n" => number(&text, look.copied().unwrap_or_default(), self.epoch)?,
             "s" => {
                 let found = usize::try_from(int(&text)?).ok().and_then(|at| self.strings.get(at));
                 Value::Text(found.cloned().map_or_else(|| wrong("there is no such string"), Ok)?)

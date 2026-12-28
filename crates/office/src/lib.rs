@@ -3,6 +3,7 @@
 
 mod chart;
 pub mod csv;
+mod grid;
 pub mod image;
 pub mod package;
 pub mod properties;
@@ -11,6 +12,7 @@ pub mod sheet;
 pub mod slides;
 pub mod symbols;
 pub mod word;
+pub mod xlsx;
 
 pub use pack::{Error, Result};
 
@@ -23,4 +25,16 @@ fn int(text: &str) -> Option<i64> {
 
 fn wrong<T>(what: impl Into<String>) -> Result<T> {
     Err(Error::Unusable(what.into()))
+}
+
+/// A formula as LaTeX.
+pub(crate) fn latex(node: xml::tree::Node) -> Option<String> {
+    let math = if node.is(equations::OMML, "oMath") { node } else { node.find(equations::OMML, "oMath")? };
+    let latex = equations::omml(math)?;
+    Some(pyext::strip(&latex).to_string()).filter(|latex| !latex.is_empty())
+}
+
+/// All formulas below an element.
+pub(crate) fn formulas_of(shape: xml::tree::Node) -> Vec<String> {
+    shape.below().filter(|node| node.is(equations::OMML, "oMath")).filter_map(latex).collect()
 }

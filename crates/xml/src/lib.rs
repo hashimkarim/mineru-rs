@@ -221,15 +221,30 @@ struct Parser<'a> {
     text: &'a str,
     at: usize,
     names: HashMap<&'a str, Rc<str>>,
-    entities: HashMap<String, String>,
+    entities: HashMap<String, Entity>,
     /// Entities whose text is in another file, which is never read.
     outer_entities: HashSet<String>,
+    /// The bytes that had to be read for entities so far.
+    expanded: std::cell::Cell<usize>,
+    /// Whether this is the text of an entity, which counts where it is used.
+    is_declaring: bool,
     options: Options,
     has_doctype: bool,
     has_entities: bool,
     has_comments: bool,
     /// Whether entities may be declared elsewhere.
     has_outer_type: bool,
+}
+
+/// Entities may make a document larger than this only up to this factor, like
+/// in Expat.
+const MAX_EXPANDED: usize = 8 << 20;
+const MAX_GROWTH: usize = 100;
+
+/// The text of an entity, and how much has to be read for it.
+struct Entity {
+    text: String,
+    cost: usize,
 }
 
 /// How a document is read.
@@ -283,6 +298,8 @@ pub fn read(data: &[u8], options: Options) -> Result<Document> {
         names: HashMap::new(),
         entities: HashMap::new(),
         outer_entities: HashSet::new(),
+        expanded: std::cell::Cell::default(),
+        is_declaring: false,
         options,
         has_doctype: false,
         has_entities: false,
@@ -585,9 +602,14 @@ impl<'a> Parser<'a> {
             if let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\''))
                 && let Some(end) = rest[1..].find(quote)
             {
-                let value = self.unescape(&rest[1..1 + end], false)?;
+                let raw = &rest[1..1 + end];
+                let before = self.expanded.replace(0);
+                self.is_declaring = true;
+                let text = self.unescape(raw, false);
+                self.is_declaring = false;
+                let cost = self.expanded.replace(before).saturating_add(raw.len());
                 self.has_entities = true;
-                self.entities.entry(name.to_string()).or_insert(value);
+                self.entities.entry(name.to_string()).or_insert(Entity { text: text?, cost });
             } else if rest.starts_with("SYSTEM") || rest.starts_with("PUBLIC") {
                 self.outer_entities.insert(name.to_string());
             }
@@ -634,6 +656,16 @@ impl<'a> Parser<'a> {
                             "not well-formed (invalid token)"
                         });
                     };
+                    let cost = name.and_then(|name| self.entities.get(name)).map_or(0, |entity| entity.cost);
+                    let expanded = self.expanded.get().saturating_add(cost);
+                    self.expanded.set(expanded);
+                    if expanded > MAX_EXPANDED && expanded / MAX_GROWTH > self.text.len() {
+                        if self.is_declaring {
+                            self.expanded.set(usize::MAX);
+                            return Ok(String::new());
+                        }
+                        return self.error("limit on input amplification factor (from DTD and entities) breached");
+                    }
                     out.push_str(&value);
                     let skip = name.map_or(0, |n| n.chars().count() + 1);
                     chars.by_ref().take(skip).for_each(drop);
@@ -658,7 +690,7 @@ impl<'a> Parser<'a> {
             "amp" => "&",
             "quot" => "\"",
             "apos" => "'",
-            _ => return self.entities.get(name).cloned(),
+            _ => return self.entities.get(name).map(|entity| entity.text.clone()),
         };
         Some(known.to_string())
     }
@@ -673,6 +705,19 @@ fn push(stack: &mut [Open], node: Node) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entities_that_grow() {
+        let mut data = String::from("<!DOCTYPE a [<!ENTITY e0 \"0123456789\">");
+        for i in 1..12 {
+            data += &format!("<!ENTITY e{i} \"{}\">", format!("&e{};", i - 1).repeat(10));
+        }
+        assert!(parse((data.clone() + "]><a>&e11;</a>").as_bytes()).is_err());
+        let nothing = data.replace("0123456789", "");
+        assert!(parse((nothing + "]><a>&e11;</a>").as_bytes()).is_err());
+        assert!(parse((data + "]><a>&e2;</a>").as_bytes()).is_ok());
+        assert!(parse(b"<!DOCTYPE a [<!ENTITY b \"c\">]><a>&b;</a>").is_ok());
+    }
 
     #[test]
     fn namespaces_text_and_references() {

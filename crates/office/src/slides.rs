@@ -335,7 +335,7 @@ impl<'a> Reader<'a> {
         let form = self.forms.of(page, shape)?;
         if let Form::Embedded | Form::Linked = form {
             if shape.is_equation_object()? {
-                let mut found = text::formulas_of(shape.node);
+                let mut found = crate::formulas_of(shape.node);
                 if found.is_empty() {
                     found.extend(self.resources.object_formula(page, shape, form == Form::Embedded)?);
                 }
@@ -389,7 +389,7 @@ impl<'a> Reader<'a> {
             }
             form @ (Form::Embedded | Form::Linked) => {
                 if shape.is_equation_object()? {
-                    let mut found = text::formulas_of(shape.node);
+                    let mut found = crate::formulas_of(shape.node);
                     if found.is_empty() {
                         found.extend(self.resources.object_formula(page, &shape, form == Form::Embedded)?);
                     }

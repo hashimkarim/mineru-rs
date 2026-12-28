@@ -1028,6 +1028,8 @@ dependencies = [
  "base64 0.22.1",
  "blocks",
  "codec",
+ "cores",
+ "docvortex-core",
  "encoding_rs",
  "equations",
  "ftfy",

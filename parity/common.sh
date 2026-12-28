@@ -30,7 +30,9 @@ corpus() { # name: its files, one per line
     csv) find "$D/files-src" "$D/made/csv" -name "*.[ct]sv" ;; # see parity/fetch_files.sh, parity/make_csv.py
     mhtml) find "$D/files-src" -name "*.mht*" ;;
     doc | xls | ppt | rtf | odt | ods | odp | ofd) find "$D/files-src" -name "*.$1" -type f ;;
-    docx | pptx | xlsx | epub) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f ;;
+    # Python needs more than 18 GB for this file, which is made to do that.
+    xlsx) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f -not -name poc-shared-strings.xlsx ;;
+    docx | pptx | epub) find "$D/files-src" "$B/office/$1" -name "*.$1" -type f ;;
     sheets) find "$B/sheets" -name '*.xlsx' ;;
     packages) find "$B/packages" -name '*.epub' ;;
     html) find "$D/files-src" "$B/html" -name '*.html' -type f ;;

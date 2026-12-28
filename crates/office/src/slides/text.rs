@@ -46,18 +46,6 @@ fn pieces(paragraph: Node) -> impl Iterator<Item = (Node, Piece)> {
     })
 }
 
-/// A formula as LaTeX.
-fn latex(node: Node) -> Option<String> {
-    let math = if node.is(equations::OMML, "oMath") { node } else { node.find(equations::OMML, "oMath")? };
-    let latex = equations::omml(math)?;
-    Some(pyext::strip(&latex).to_string()).filter(|latex| !latex.is_empty())
-}
-
-/// All formulas inside a shape.
-pub fn formulas_of(shape: Node) -> Vec<String> {
-    shape.below().filter(|node| node.is(equations::OMML, "oMath")).filter_map(latex).collect()
-}
-
 /// The text of a piece that is no formula.
 fn text(node: Node, piece: Piece) -> Result<String> {
     match (node.child(A, "t"), piece) {
@@ -193,7 +181,7 @@ impl<'a> Frame<'a> {
                     segments.push(Segment { text: " ".into(), styles: Styles::NONE, link: None });
                     continue;
                 }
-                Piece::Math => match latex(node) {
+                Piece::Math => match crate::latex(node) {
                     Some(latex) => {
                         span::extend(&mut out, rich::spans(std::mem::take(&mut segments), false));
                         span::push_equation(&mut out, &latex);
@@ -241,7 +229,7 @@ impl<'a> Frame<'a> {
             match piece {
                 Piece::Break => out += "<br>",
                 Piece::Math => {
-                    if let Some(latex) = latex(node) {
+                    if let Some(latex) = crate::latex(node) {
                         out += &format!("<eq>{latex}</eq>");
                     }
                 }
