@@ -35,7 +35,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | mathml2omml | 0.0.2 | MIT | `crates/texmath`: MathML as Office Math, with its table of operators |
 | pylatexenc | 2.11 | MIT | `crates/texmath/src/data/arguments.txt`: which arguments commands have |
 | mammoth | 1.13.1 | BSD-2-Clause | `crates/mammoth` (from marker-rs): tables of Word files as HTML |
-| python-docx | 1.2.0 | MIT | `crates/office/src/word`: which parts, styles and properties are found; `default-styles.xml` as published |
+| python-docx | 1.2.0 | MIT | `crates/office/src/word`: which parts, styles and properties are found; `default-styles.xml` as published; `crates/render/src/docx`: how a document is written, and `empty.docx`, made from its template by `tools/gen_docx_template.py` |
 | pypptx-with-oxml | 1.0.3 | MIT | `crates/office/src/slides`: which parts, shapes and places are found |
 | openpyxl | 3.1.5 | MIT | `crates/office/src/sheet`: the values of a workbook, dates and number formats |
 | FreeType | 2.14.3 | FTL ([text](vendor/freetype/FTL.TXT)): portions of this software are copyright © 2026 The FreeType Project (www.freetype.org) | `vendor/freetype` as published, only what is built; `crates/glyphs` |

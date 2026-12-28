@@ -23,6 +23,16 @@ pub struct Cell {
     pub is_header: bool,
 }
 
+/// How large a table may be.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Size {
+    Small,
+    /// Large ones are divided.
+    Divided,
+    /// Whatever Word can show.
+    Any,
+}
+
 pub struct Grid {
     pub table: Id,
     pub rows: usize,
@@ -50,9 +60,8 @@ fn parent_table(soup: &Soup, id: Id) -> Option<Id> {
     std::iter::successors(soup.parent(id), |id| soup.parent(*id)).find(|id| soup.name(*id) == Some("table"))
 }
 
-/// The tables in a tree, or the table `root` itself. With `is_large`, large
-/// ones are allowed and divided.
-pub fn grids(soup: &Soup, root: Id, is_large: bool) -> Result<Vec<Grid>, String> {
+/// The tables in a tree, or the table `root` itself.
+pub fn grids(soup: &Soup, root: Id, size: Size) -> Result<Vec<Grid>, String> {
     let tables: Vec<Id> = if soup.name(root) == Some("table") {
         vec![root]
     } else {
@@ -64,8 +73,8 @@ pub fn grids(soup: &Soup, root: Id, is_large: bool) -> Result<Vec<Grid>, String>
     }
     let mut out = Vec::new();
     for table in tables {
-        let grid = grid(soup, table, is_large)?;
-        if is_large {
+        let grid = grid(soup, table, size)?;
+        if size == Size::Divided {
             out.extend(parts(grid)?);
         } else {
             out.push(grid);
@@ -74,11 +83,14 @@ pub fn grids(soup: &Soup, root: Id, is_large: bool) -> Result<Vec<Grid>, String>
     Ok(out)
 }
 
-fn grid(soup: &Soup, table: Id, is_large: bool) -> Result<Grid, String> {
+fn grid(soup: &Soup, table: Id, size: Size) -> Result<Grid, String> {
     let rows: Vec<Id> =
         soup.find_all(table, &["tr"]).into_iter().filter(|row| parent_table(soup, *row) == Some(table)).collect();
-    let most = if is_large { MAX_ROWS * MAX_COLUMNS } else { MAX_SLOTS };
-    let (most_rows, most_columns) = if is_large { (most, most) } else { (MAX_ROWS, MAX_COLUMNS) };
+    let (most, most_rows, most_columns) = match size {
+        Size::Small => (MAX_SLOTS, MAX_ROWS, MAX_COLUMNS),
+        Size::Divided => (MAX_ROWS * MAX_COLUMNS, MAX_ROWS * MAX_COLUMNS, MAX_ROWS * MAX_COLUMNS),
+        Size::Any => (5_000_000, 5_000_000, MAX_SLOTS),
+    };
     if rows.is_empty() || rows.len() > most_rows {
         return Err(format!("Table row count must be between 1 and {most_rows}"));
     }
@@ -192,7 +204,7 @@ mod tests {
     use super::*;
 
     fn read(html: &str) -> Result<Vec<Grid>, String> {
-        grids(&Soup::parse(html), 0, true)
+        grids(&Soup::parse(html), 0, Size::Divided)
     }
 
     #[test]

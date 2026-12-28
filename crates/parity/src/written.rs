@@ -75,6 +75,33 @@ pub fn latex(path: &str) -> Vec<Value> {
     })
 }
 
+pub fn docx(path: &str) -> Vec<Value> {
+    use render::docx::render;
+    let parts = |written: Result<Vec<u8>, String>| {
+        let Ok(data) = written.inspect_err(|e| eprintln!("{e}")) else { return json!("error") };
+        let zip = pack::Zip::open(&data).expect("an own file");
+        let part = |entry: &pack::Entry| {
+            let name = &entry.name;
+            let data = zip.read(name).expect("an own part");
+            let value = if name == "word/document.xml" || name == "[Content_Types].xml" || name.ends_with(".rels") {
+                String::from_utf8(data).expect("text")
+            } else if name.ends_with(".png") {
+                blocks::block::Picture { format: "png".into(), data: data.into() }.uri()
+            } else {
+                crate::digest(&data)
+            };
+            json!([name, value])
+        };
+        zip.entries.iter().map(part).collect()
+    };
+    each(path, |mut document| {
+        let mut out = vec![("default", parts(render(&document.pages, None)))];
+        let files = render::files::take_pictures(&mut document);
+        out.push(("server", parts(files.and_then(|files| render(&document.pages, Some(&files))))));
+        out
+    })
+}
+
 /// Formulas, one in each line, as MathML and as Office Math.
 pub fn formulas(path: &str) -> Vec<Value> {
     let text = std::fs::read_to_string(path).expect("a readable file");

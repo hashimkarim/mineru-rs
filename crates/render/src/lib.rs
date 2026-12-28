@@ -2,6 +2,7 @@
 
 mod anchors;
 mod assets;
+pub mod docx;
 pub mod files;
 mod grid;
 pub mod html;

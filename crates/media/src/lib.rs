@@ -87,6 +87,12 @@ pub fn to_png(data: &[u8]) -> Result<Vec<u8>, String> {
     if w.max(h) as f64 > MAX_SIDE || (w * h) as f64 > MAX_PIXELS {
         return Err(format!("Decoded raster image exceeds limits: {w}x{h}"));
     }
+    encode_png(&picture)
+}
+
+/// A picture as a PNG file.
+pub fn encode_png(picture: &pictures::Picture) -> Result<Vec<u8>, String> {
+    let (w, h) = picture.size();
     match &picture.pixels {
         Pixels::Rgba(image) => write_png(w, h, ColorType::Rgba, image.data.as_flattened()),
         Pixels::Gray(image) => write_png(w, h, ColorType::Grayscale, &image.data),

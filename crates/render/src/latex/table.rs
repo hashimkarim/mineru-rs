@@ -6,7 +6,7 @@ use soup::{Id, Soup};
 
 use super::inline::{self, Targets, escape, escape_url};
 use super::picture_path;
-use crate::grid::{self, Cell, Grid};
+use crate::grid::{self, Cell, Grid, Size};
 
 pub enum Error {
     /// The table is written in another way.
@@ -43,7 +43,8 @@ impl Writer<'_> {
         if depth > grid::MAX_DEPTH {
             return Err(Error::Table(format!("Nested table depth exceeds {}", grid::MAX_DEPTH)));
         }
-        let grids = grid::grids(self.soup, root, depth == 1).map_err(Error::Table)?;
+        let size = if depth == 1 { Size::Divided } else { Size::Small };
+        let grids = grid::grids(self.soup, root, size).map_err(Error::Table)?;
         let written = grids.iter().map(|grid| self.table(grid, depth)).collect::<Result<Vec<_>>>()?.join("\n\n");
         let columns = grids.iter().map(|grid| grid.columns).max().unwrap_or_default();
         if depth > 1 || columns <= 2 {

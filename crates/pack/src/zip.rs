@@ -2,9 +2,11 @@
 //! in the directory at the end, and what does not fit together is refused.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 
+use flate2::Compression;
 use flate2::read::DeflateDecoder;
+use flate2::write::DeflateEncoder;
 
 use crate::{Error, Result, u16_at, u32_at, u64_at};
 
@@ -259,6 +261,39 @@ impl<'a> Zip<'a> {
     }
 }
 
+/// A ZIP file with these files, packed. It says nothing of when it was made.
+pub fn write<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<u8> {
+    let (mut out, mut list, mut count) = (Vec::new(), Vec::new(), 0u16);
+    for (name, data) in files {
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        let packed = encoder.write_all(data).and_then(|()| encoder.finish()).expect("memory takes all");
+        // Version 2.0, names in UTF-8, deflated, the 1st of January 1980.
+        let mut common = vec![20, 0, 0, 8, 8, 0, 0, 0, 0x21, 0];
+        common.extend(crc32fast::hash(data).to_le_bytes());
+        common.extend([packed.len() as u32, data.len() as u32].iter().flat_map(|n| n.to_le_bytes()));
+        common.extend((name.len() as u16).to_le_bytes());
+        common.extend([0, 0]);
+        list.extend(b"PK\x01\x02\x14\0");
+        list.extend(&common);
+        list.extend([0; 10]);
+        list.extend((out.len() as u32).to_le_bytes());
+        list.extend(name.as_bytes());
+        out.extend(b"PK\x03\x04");
+        out.extend(common);
+        out.extend(name.as_bytes());
+        out.extend(packed);
+        count += 1;
+    }
+    let start = out.len() as u32;
+    out.extend(&list);
+    out.extend(b"PK\x05\x06\0\0\0\0");
+    out.extend([count.to_le_bytes(), count.to_le_bytes()].concat());
+    out.extend((list.len() as u32).to_le_bytes());
+    out.extend(start.to_le_bytes());
+    out.extend([0, 0]);
+    out
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -291,6 +326,14 @@ pub(crate) mod tests {
         out.extend(start.to_le_bytes());
         out.extend([0, 0]);
         out
+    }
+
+    #[test]
+    fn written_files() {
+        let data = write([("a/ü", b"one".as_slice()), ("c", b"")]);
+        let zip = Zip::open(&data).unwrap();
+        assert_eq!(zip.read("a/ü").unwrap(), b"one");
+        assert_eq!(zip.read("c").unwrap(), b"");
     }
 
     #[test]
