@@ -149,7 +149,7 @@ pub fn protect(
     let frame = Document::frame(&page).map_err(failed)?;
     let images = images::boxes(&page, &frame);
     let size @ [width, height] = frame.size();
-    let text = document.read_all_text(index).map_err(failed)?;
+    let text = crate::read_text(document, index).map_err(failed)?;
     let (chars, fonts): (Vec<&Character>, &[Font]) = match &text {
         Some(PageText { snapshot, .. }) => {
             (snapshot.chars.iter().filter(|c| c.mode != Some(3)).collect(), &snapshot.fonts)

@@ -102,8 +102,8 @@ pub fn lines(path: &str) -> Vec<Value> {
         // Python drops these after it judged the page; the first lines have them.
         page.blocks.iter_mut().for_each(|block| block.hints.tagged_lines.clear());
         json!({
-            "file": path, "final": index, "points": points,
-            "blocks": page.blocks.iter().map(show_block).collect::<Vec<_>>(),
+            "file": path, "final": index,
+            "blocks": page.blocks.iter().map(show_block).collect::<Vec<_>>(), "points": points,
         })
     }));
     lines

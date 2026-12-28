@@ -11,6 +11,7 @@ use mineru::error::{Error, Result};
 
 use mineru::{device, settings};
 
+use crate::say::say;
 use crate::{End, misuse, usage};
 
 const HELP: &str = "\
@@ -280,7 +281,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     while let Some(word) = words.next() {
         match word.split_once('=') {
             _ if *word == "--help" => {
-                print!("{HELP}");
+                print!("{}", crate::say::help(HELP));
                 return Ok(ExitCode::SUCCESS);
             }
             _ if *word == "--engine" => {
@@ -297,7 +298,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
         "vllm" | "lmdeploy" | "mlx" => {
             return Err(usage(format!("Engine '{engine}' is not supported; use llama-cpp.")).into());
         }
-        other => return Err(usage(format!("Unsupported engine '{other}'.")).into()),
+        other => return Err(usage(say!("Unsupported engine '{engine}'.", engine = other)).into()),
     }
     let config = settings::load()?;
     let program = vlm::program().map_err(|e| Error::failed(e.to_string()))?;

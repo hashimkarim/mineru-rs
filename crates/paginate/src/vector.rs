@@ -739,7 +739,8 @@ fn glyphs(document: &Document, index: usize, is_stitched: bool) -> Step<Vec<Glyp
     if text.count_chars().map_err(unread)? > MOST_OPERATIONS {
         return unsupported("slice_character_budget");
     }
-    let found = document.read_all_text(index).map_err(unread)?.ok_or(Stop::Unmeasured("vector_processing_error"))?;
+    let found =
+        crate::read_text(document, index).map_err(unread)?.ok_or(Stop::Unmeasured("vector_processing_error"))?;
     let shown = found.snapshot.chars.into_iter().filter(|c| !pyext::strip(&c.text).is_empty());
     let glyph = |c: docvortex_core::text_snapshot::Character| {
         let is_hyphen = is_stitched && c.text == "\u{2}" && text.is_hyphen(c.index);

@@ -43,7 +43,7 @@ const OPTIONS: &[Opt] = &[
 pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
-        print!("{HELP}");
+        print!("{}", crate::say::help(HELP));
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {

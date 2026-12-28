@@ -45,3 +45,12 @@ fn limit<T>(why: &str) -> Result<T> {
 fn invalid<T>(why: &str) -> Result<T> {
     Err(Error::Invalid(why.into()))
 }
+
+/// The text of a page. Flaws that only matter for it leave the file as good as
+/// it was: what is written anew does not depend on them.
+fn read_text(document: &pdfdoc::Document, index: usize) -> pdfium::Result<Option<pdfdoc::text::PageText>> {
+    match document.file() {
+        Some(file) => file.leniently(|_| document.read_all_text(index)),
+        None => document.read_all_text(index),
+    }
+}

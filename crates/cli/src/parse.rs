@@ -18,6 +18,7 @@ use mineru::settings;
 use render::{Delimiters, output};
 
 use crate::args::{Args, Opt};
+use crate::say::say;
 use crate::{End, misuse, usage};
 
 const HELP: &str = "\
@@ -68,7 +69,7 @@ impl Format {
             "markdown" => Ok(Self::Markdown),
             "middle_json" => Ok(Self::MiddleJson),
             "zip" => Ok(Self::Zip),
-            _ => Err(usage(format!("Unsupported format: {name}"))),
+            _ => Err(usage(say!("Unsupported format: {format}", format = name))),
         }
     }
 
@@ -117,7 +118,7 @@ fn expand(inputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
 /// Where the result for each file goes.
 fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool) -> Result<Vec<PathBuf>> {
     if is_batch && output.exists() && !output.is_dir() {
-        return Err(usage("When input is multiple files or directories, --output must be a directory path.".into()));
+        return Err(usage(say!("When input is multiple files or directories, --output must be a directory path.")));
     }
     let real = |path: &Path| {
         let of = |path: &Path| fs::canonicalize(path).ok();
@@ -125,6 +126,7 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
         of(path).or_else(in_parent).unwrap_or_else(|| std::path::absolute(path).unwrap_or(path.into()))
     };
     let sources: Vec<PathBuf> = paths.iter().map(|path| real(path)).collect();
+    let name = |path: &PathBuf| path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let is_folder = is_batch || output.is_dir() || !output.exists() && split_name(output).1.is_empty();
     let mut seen: HashMap<PathBuf, &PathBuf> = HashMap::new();
     let mut out = Vec::new();
@@ -133,14 +135,17 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
         let to = if is_folder { own() } else { output.to_path_buf() };
         let place = real(&to);
         if sources.contains(&place) {
-            return Err(usage(format!("Output path must not be the same as the input file: {}", source.display())));
+            return Err(usage(say!(
+                "Output path must not be the same as the input file: {path}",
+                path = source.display()
+            )));
         }
         if let Some(other) = seen.insert(place, source) {
-            return Err(usage(format!(
-                "Output name collision: {} and {} both map to {}",
-                other.display(),
-                source.display(),
-                to.display()
+            return Err(usage(say!(
+                "Output name collision: {existing} and {source} both map to {dest}",
+                existing = name(other),
+                source = name(source),
+                dest = to.display(),
             )));
         }
         out.push(to);
@@ -166,7 +171,10 @@ fn check(path: &Path) -> Result<()> {
     };
     let is_known = input::is_convertible(&split_name(path).1.to_lowercase());
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
-        return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
+        return Err(Error::new(
+            Code::FileTypeUnsupported,
+            say!("Unsupported file type: {path}", path = path.display()),
+        ));
     }
     Ok(())
 }
@@ -187,7 +195,7 @@ impl Converter {
 /// The address of the server, if one is to convert the files.
 fn server_url(args: &Args) -> Result<Option<&str>> {
     match (args.has("--remote"), args.value("--remote-url").filter(|url| !url.is_empty())) {
-        (true, Some(_)) => Err(usage("--remote and --remote-url are mutually exclusive.".into())),
+        (true, Some(_)) => Err(usage(say!("--remote and --remote-url are mutually exclusive."))),
         (true, None) => Ok(Some(OFFICIAL)),
         (false, url) => Ok(url),
     }
@@ -223,14 +231,14 @@ fn is_about_file(code: &str) -> bool {
 pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
-        print!("{HELP}");
+        print!("{}", crate::say::help(HELP));
         return Ok(ExitCode::SUCCESS);
     }
     let output = args.value("--output").ok_or_else(|| misuse("Missing option '-o' / '--output'.".into()))?;
     let config = settings::load()?;
     let given = args.value("--tier").map(tier).transpose()?;
     let mode = args.value("--ocr-mode").unwrap_or("auto");
-    let ocr = Ocr::named(mode).ok_or_else(|| usage(format!("Unsupported OCR mode: {mode}")))?;
+    let ocr = Ocr::named(mode).ok_or_else(|| usage(say!("Unsupported OCR mode: {mode}", mode)))?;
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
     let pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
     let delimiters = settings::delimiters(&config);
@@ -249,13 +257,13 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
         }
     };
     if args.rest.is_empty() {
-        return Err(usage("At least one input path is required.".into()).into());
+        return Err(usage(say!("At least one input path is required.")).into());
     }
     let inputs: Vec<PathBuf> = args.rest.iter().map(|path| expand_user(path)).collect();
     let is_batch = inputs.len() > 1 || inputs[0].is_dir();
     let paths = expand(&inputs)?;
     if paths.is_empty() {
-        return Err(usage("No input files found.".into()).into());
+        return Err(usage(say!("No input files found.")).into());
     }
     let destinations = destinations(&paths, &expand_user(output), format, is_batch)?;
     let folder = destinations[0].parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -265,19 +273,40 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     }
     let (mut succeeded, mut skipped, mut failed, mut is_stopped) = (0, 0, 0, false);
     for (path, to) in paths.iter().zip(&destinations) {
+        // what a file is that cannot be converted, its content says; the user knows it by its name
+        let why = |e: &Failure| match e.code == Code::FileTypeUnsupported.name() {
+            true => say!("Unsupported file type: {path}", path = path.display()),
+            false => e.to_string(),
+        };
         let document = match converter.convert(path) {
             Ok(document) => document,
             Err(e) if !is_batch => {
-                return Err(Error::failed(format!("Failed to parse {}: [{}] {e}", path.display(), e.code)).into());
+                return Err(Error::failed(say!(
+                    "Failed to parse {path}: {error}",
+                    path = path.display(),
+                    error = why(&e)
+                ))
+                .into());
             }
             Err(e) if e.code == Code::FileTypeUnsupported.name() => {
                 skipped += 1;
-                println!("Skipped {}: [{}] {e}", path.display(), e.code);
+                println!(
+                    "{}",
+                    say!("Skipped {path}: [{code}] {error}", path = path.display(), code = e.code, error = why(&e))
+                );
                 continue;
             }
             Err(e) => {
                 failed += 1;
-                eprintln!("Error: Failed to parse {}: [{}] {e}", path.display(), e.code);
+                eprintln!(
+                    "{} {}",
+                    say!("Error:"),
+                    say!(
+                        "Failed to parse {path}: {error}",
+                        path = path.display(),
+                        error = format!("[{}] {}", e.code, why(&e))
+                    )
+                );
                 is_stopped = !is_about_file(&e.code);
                 if is_stopped {
                     break;
@@ -291,20 +320,33 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
             }
             failed += 1;
             is_stopped = true;
-            eprintln!("Error: Failed to write {}: {e}", to.display());
+            eprintln!("{} {}", say!("Error:"), say!("Failed to write {path}: {error}", path = to.display(), error = e));
             break;
         }
         succeeded += 1;
         if args.has("--verbose") {
-            println!("{} -> {} ({})", path.display(), to.display(), format.name());
+            // as Python shows a dictionary
+            let parts = [("input", path.display().to_string()), ("output", to.display().to_string())];
+            let parts = parts.iter().map(|(name, value)| format!("'{name}': {}", pyext::str_repr(value)));
+            let parts: Vec<String> = parts.chain([format!("'format': '{}'", format.name())]).collect();
+            println!("{{{}}}", parts.join(", "));
         }
     }
     if !is_batch {
-        println!("Parsed {succeeded} input(s).");
+        println!("{}", say!("Parsed {count} input(s).", count = succeeded));
         return Ok(ExitCode::SUCCESS);
     }
     let left = paths.len() - succeeded - skipped - failed;
-    println!("Batch finished: succeeded={succeeded}, skipped={skipped}, failed={failed}, unprocessed={left}.");
+    println!(
+        "{}",
+        say!(
+            "Batch finished: succeeded={succeeded}, skipped={skipped}, failed={failed}, unprocessed={unprocessed}.",
+            succeeded,
+            skipped,
+            failed,
+            unprocessed = left
+        )
+    );
     let is_good = succeeded > 0 && failed == 0 && !is_stopped;
     Ok(if is_good { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }

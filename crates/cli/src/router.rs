@@ -8,6 +8,7 @@ use server::router::{self, Setup, WorkerSetup, normalize_url};
 
 use crate::api_server::{number, retention};
 use crate::args::{Args, Opt};
+use crate::say::say;
 use crate::{End, misuse, usage};
 
 const HELP: &str = "\
@@ -78,7 +79,7 @@ fn read_cards(given: &str) -> Result<Vec<(String, Option<String>)>> {
 pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
-        print!("{HELP}");
+        print!("{}", crate::say::help(HELP));
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {
@@ -87,7 +88,9 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let tier = args.value("--worker-tier").unwrap_or("auto");
     if tier != "auto" && Tier::named(tier).is_none() {
         let known = "auto, flash, basic, standard, advanced";
-        return Err(usage(format!("Unsupported worker tier '{tier}'. Supported tiers: {known}")).into());
+        return Err(
+            usage(say!("Unsupported worker tier '{tier}'. Supported tiers: {tiers}", tier, tiers = known)).into()
+        );
     }
     let mut urls = Vec::new();
     for url in args.values("--upstream-url") {

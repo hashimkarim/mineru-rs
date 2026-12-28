@@ -575,7 +575,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let (help, rest) = match words {
         [] => return Ok(no_command(HELP)),
         ["--help", ..] => {
-            print!("{HELP}");
+            print!("{}", crate::say::help(HELP));
             return Ok(ExitCode::SUCCESS);
         }
         ["detect", rest @ ..] => (DETECT_HELP, rest),
@@ -584,7 +584,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     };
     let args = Args::read(rest, OPTIONS)?;
     if args.has("--help") {
-        print!("{help}");
+        print!("{}", crate::say::help(help));
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {

@@ -27,6 +27,8 @@ pub struct File {
     packed: RefCell<HashMap<u32, Option<Packed>>>,
     pub pages: Vec<Page>,
     is_flawed: Cell<bool>,
+    /// Objects with flaws, by their numbers.
+    flawed: RefCell<HashSet<u32>>,
 }
 
 /// A page with what it inherits.
@@ -78,6 +80,7 @@ impl File {
             packed: RefCell::default(),
             pages: Vec::new(),
             is_flawed: Cell::new(false),
+            flawed: RefCell::default(),
         };
         let complete = file.read_tables().is_some() && file.prepare().is_some() && !file.pages.is_empty();
         if !complete {
@@ -90,6 +93,7 @@ impl File {
 
     fn prepare(&mut self) -> Option<()> {
         self.objects.borrow_mut().clear();
+        self.flawed.borrow_mut().clear();
         self.packed.borrow_mut().clear();
         self.crypt = None;
         if let Some(Object::Dict(dict)) = self.get(&self.trailer, "Encrypt") {
@@ -147,9 +151,17 @@ impl File {
 
     pub fn object(&self, id: Id) -> Rc<Object> {
         if let Some(object) = self.objects.borrow().get(&id.0) {
+            if self.flawed.borrow().contains(&id.0) {
+                self.is_flawed.set(true);
+            }
             return object.clone();
         }
+        let was = self.is_flawed.replace(false);
         let object = Rc::new(self.load(id).unwrap_or(Object::Null));
+        if self.is_flawed.get() {
+            self.flawed.borrow_mut().insert(id.0);
+        }
+        self.is_flawed.set(was || self.is_flawed.get());
         self.objects.borrow_mut().insert(id.0, object.clone());
         object
     }

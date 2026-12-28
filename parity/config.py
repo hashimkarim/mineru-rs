@@ -33,6 +33,7 @@ def cases():
     yield "a: b: c", {}
     yield "model: {onnx_device: tpu}", {"MINERU_MODEL_ONNX_DEVICE": "cpu"}
     yield "model: {onnx_device: cpu}\nother: {x: 1}", {"MINERU_MODEL_VLM_ENGINE": "mlx", "MINERU_MODEL_VLM": "x"}
+    yield "model: {onnx_device: cpu}", {"MINERU_MODEL_VLM": "x", "MINERU_MODEL_VLM_ENGINE": "mlx"}
 
 
 def python():
@@ -55,7 +56,9 @@ def main(program):
             os.environ.clear()
             os.environ.update(base | variables | {"MINERU_CONFIG": file})
             expected = python()
-            answer = subprocess.run([program, "config", "-"], capture_output=True, text=True, check=True)
+            answer = subprocess.run([program, "config", "-"], capture_output=True, text=True)
+            if answer.returncode:
+                sys.exit(f"the port ended with {answer.returncode}: {answer.stderr[-2000:]}")
             found = json.loads(answer.stdout)
             errors += expected == "error"
             if found == expected:

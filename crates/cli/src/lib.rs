@@ -85,7 +85,7 @@ fn usage(message: String) -> Error {
 
 /// Says which commands there are, as Click does if none was given.
 fn no_command(help: &str) -> ExitCode {
-    eprint!("{help}");
+    eprint!("{}", say::help(help));
     ExitCode::from(2)
 }
 
@@ -121,7 +121,7 @@ pub fn kit() -> ExitCode {
     let result = match words[..] {
         [] => Ok(no_command(KIT_HELP)),
         ["--help", ..] => {
-            print!("{KIT_HELP}");
+            print!("{}", say::help(KIT_HELP));
             Ok(ExitCode::SUCCESS)
         }
         // the same as of `mineru`
@@ -138,7 +138,10 @@ pub fn kit() -> ExitCode {
         [other, ..] => Err(misuse(format!("No such command '{other}'."))),
     };
     result.unwrap_or_else(|end| {
-        eprintln!("Error: {end}");
+        match &end {
+            End::Misuse(message) => eprintln!("Error: {message}"),
+            End::Failed(e) => eprintln!("{} {e}", say::say!("Error:")),
+        }
         ExitCode::from(if matches!(end, End::Misuse(_)) { 2 } else { 1 })
     })
 }

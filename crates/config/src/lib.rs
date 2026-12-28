@@ -432,7 +432,7 @@ impl Loaded {
         let in_file = if has_file { read(&file, variable)? } else { Value::Object(Map::new()) };
         // a mistake in the file is one even if the environment says otherwise
         let mut all = Config::from_value(in_file.clone())?.tree();
-        let in_environment = overrides(all_variables);
+        let in_environment = overrides(all_variables)?;
         merge(&mut all, in_environment.clone());
         Ok(Loaded { config: Config::from_value(all)?, file, has_file, in_file, in_environment })
     }
@@ -454,7 +454,7 @@ fn read(path: &Path, variable: &dyn Fn(&str) -> Option<String>) -> Result<Value>
 
 /// The settings among the variables: `MINERU_MODEL_VLM_SERVER_URL` is
 /// `model.vlm.server_url`.
-fn overrides(variables: impl IntoIterator<Item = (String, String)>) -> Value {
+fn overrides(variables: impl IntoIterator<Item = (String, String)>) -> Result<Value> {
     let known = Config::default().tree();
     let mut out = Value::Object(Map::new());
     for (name, value) in variables {
@@ -462,11 +462,14 @@ fn overrides(variables: impl IntoIterator<Item = (String, String)>) -> Value {
         let Some(path) = find(&name.to_lowercase(), &known) else { continue };
         let mut place = &mut out;
         for part in path {
+            if place.is_string() {
+                return Err(format!("MINERU_{name} sets a part of what another variable sets as a whole"));
+            }
             place = &mut place[part];
         }
         *place = Value::String(value);
     }
-    out
+    Ok(out)
 }
 
 /// The path of a setting whose parts are joined by `_`.

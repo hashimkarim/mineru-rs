@@ -9,6 +9,7 @@ use mineru::error::{Error, Result};
 use crate::args::{Args, Opt};
 use mineru::settings;
 
+use crate::say::say;
 use crate::{End, misuse, no_command, usage};
 
 const HELP: &str = "\
@@ -150,14 +151,18 @@ fn download(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
     }
     if let Some(name) = args.value("--source") {
         store.source = Source::named(name).filter(|source| *source != Source::Local).ok_or_else(|| {
-            usage(format!("Unsupported source '{name}'. Expected one of: auto, huggingface, modelscope."))
+            let expected = "auto, huggingface, modelscope";
+            usage(say!("Unsupported source '{source}'. Expected one of: {expected}.", source = name, expected))
         })?;
     }
     let (repos, label) = match (args.rest.first(), args.value("--tier")) {
-        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into()).into()),
-        (None, None) => return Err(usage("Pass a model repo name or --tier.".into()).into()),
-        (Some(name), None) => (vec![repo(name)?], name.clone()),
-        (None, Some(tier)) => (Backends::read(args, config)?.repos(tier)?, format!("tier {tier}")),
+        (Some(_), Some(_)) => return Err(usage(say!("Pass either a model repo name or --tier, not both.")).into()),
+        (None, None) => return Err(usage(say!("Pass a model repo name or --tier.")).into()),
+        (Some(name), None) => {
+            let repo = repo(name)?;
+            (vec![repo], repo.name.to_string())
+        }
+        (None, Some(tier)) => (Backends::read(args, config)?.repos(tier)?, say!("tier {tier}", tier)),
     };
     for repo in repos {
         let failed = |e| Error::failed(format!("Failed to download {}: {e}", repo.name));
@@ -166,7 +171,7 @@ fn download(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
             println!("{}: {}", repo.name, place.display());
         }
     }
-    println!("Downloaded models for {label}.");
+    println!("{}", say!("Downloaded models for {label}.", label));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -174,8 +179,8 @@ fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode, End> {
     let model = &loaded.config.model;
     let backends = Backends::read(args, &loaded.config)?;
     let source = std::env::var("MINERU_MODEL_SOURCE").ok().filter(|source| !source.is_empty());
-    println!("Config: {}", loaded.file.display());
-    println!("Config exists: {}", loaded.has_file);
+    println!("{}", say!("Config: {path}", path = loaded.file.display()));
+    println!("{}", say!("Config exists: {value}", value = loaded.has_file));
     println!("MINERU_MODEL_SOURCE={}", source.as_deref().unwrap_or("(unset)"));
     for (name, value) in [
         ("base_dir", model.base_dir.as_str()),
@@ -187,15 +192,16 @@ fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode, End> {
         println!("model.{name}: {value}");
         println!("model.{name}.source: {}", loaded.source(&format!("model.{name}")).name());
     }
-    println!("Effective small backend: {}", backends.small.name());
-    println!("Effective VLM engine: {}", backends.large.map_or("http-client", LargeEngine::name));
-    println!("Repos:");
+    println!("{}", say!("Effective small backend: {backend}", backend = backends.small.name()));
+    let engine = backends.large.map_or("http-client", LargeEngine::name);
+    println!("{}", say!("Effective VLM engine: {engine}", engine));
+    println!("{}", say!("Repos:"));
     let store = settings::store(&loaded.config);
     for repo in REPOS {
-        let state = if store.missing(repo, false).is_empty() { "ready" } else { "missing" };
+        let state = if store.missing(repo, false).is_empty() { say!("ready") } else { say!("missing") };
         println!("  {}: {state} ({})", repo.name, store.place(repo).display());
     }
-    println!("Model tiers:");
+    println!("{}", say!("Model tiers:"));
     for tier in TIERS {
         let names: Vec<&str> = backends.repos(tier)?.iter().map(|repo| repo.name).collect();
         println!("  {tier}: {}", names.join(", "));
@@ -205,7 +211,7 @@ fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode, End> {
 
 fn verify(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
     let repos = match (args.rest.first(), args.value("--tier")) {
-        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into()).into()),
+        (Some(_), Some(_)) => return Err(usage(say!("Pass either a model repo name or --tier, not both.")).into()),
         (Some(name), None) => vec![repo(name)?],
         (None, tier) => Backends::read(args, config)?.repos(tier.unwrap_or("standard"))?,
     };
@@ -214,10 +220,13 @@ fn verify(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
     for repo in repos {
         let missing = store.missing(repo, true);
         if missing.is_empty() {
-            println!("{}: ok", repo.name);
+            println!("{}", say!("{repo}: ok", repo = repo.name));
         } else {
             is_good = false;
-            println!("{}: missing key paths: {}", repo.name, missing.join(", "));
+            println!(
+                "{}",
+                say!("{repo}: missing key paths: {missing}", repo = repo.name, missing = missing.join(", "))
+            );
         }
     }
     Ok(if is_good { ExitCode::SUCCESS } else { ExitCode::FAILURE })
@@ -228,7 +237,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let (help, options, most) = match words.first() {
         None => return Ok(no_command(HELP)),
         Some(&"--help") => {
-            print!("{HELP}");
+            print!("{}", crate::say::help(HELP));
             return Ok(ExitCode::SUCCESS);
         }
         Some(&"download") => (DOWNLOAD_HELP, OPTIONS, 1),
@@ -238,7 +247,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     };
     let args = Args::read(&words[1..], options)?;
     if args.has("--help") {
-        print!("{help}");
+        print!("{}", crate::say::help(help));
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(extra) = args.rest.get(most) {

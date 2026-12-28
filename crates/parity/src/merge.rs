@@ -42,8 +42,8 @@ pub fn lines(path: &str) -> Vec<Value> {
         let chars: Vec<&native::model::Char> = source.chars.iter().map(|c| &**c).collect();
         let found = scripts::find(&lines.view(&joined), &chars, &source.rules, size);
         let mut page = json!({
-            "file": path, "page": source.index, "joined": all(lines, &joined), "seams": seams,
-            "scripts": found.iter().map(script).collect::<Vec<_>>(),
+            "file": path, "page": source.index, "joined": all(lines, &joined),
+            "scripts": found.iter().map(script).collect::<Vec<_>>(), "seams": seams,
         });
         let restored = merging::restore_rows(lines, &joined, size, &images);
         page["restored"] = json!(all(lines, &restored));
