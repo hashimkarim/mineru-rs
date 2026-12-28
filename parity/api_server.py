@@ -39,10 +39,10 @@ class Files(http.server.BaseHTTPRequestHandler):
 
 
 class Server:
-    def __init__(self, command, port, options, env):
-        self.port, self.names = port, {}
+    def __init__(self, command, port, options, env, name="api-server"):
+        self.port, self.names, self.others = port, {}, []
         self.log = tempfile.TemporaryFile()
-        command = [*command, "api-server", "--port", str(port), *options]
+        command = [*command, name, "--port", str(port), *options]
         self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log, env=os.environ | env)
         for _ in range(600):
             try:
@@ -73,6 +73,8 @@ class Server:
 
     def plain(self, text):
         text = re.sub(r"(job_|file-)[0-9a-f]{24}", self.name, text)
+        for number, other in enumerate(self.others):
+            text = text.replace(other, f"OTHER{number}")
         return text.replace(f":{self.port}", ":PORT")
 
 
@@ -219,12 +221,21 @@ def scenario(say, tier):
     say("openapi", "GET", "/openapi.json")
 
 
+ENV = {"MINERU_MODEL_ONNX_DEVICE": "cpu", "MINERU_LOG__LEVEL": "error"}
+
+
+def kits(program):
+    return [str(Path(sys.executable).parent / "mineru-kit")], [program]
+
+
 def compare(program, tier, options, run):
-    """Runs the requests that `run` sends against both servers."""
-    env = {"MINERU_MODEL_ONNX_DEVICE": "cpu", "MINERU_LOG__LEVEL": "error"}
-    kit = [sys.executable, "-m", "mineru.kit.cli"] if not (Path(sys.executable).parent / "mineru-kit").exists() else [str(Path(sys.executable).parent / "mineru-kit")]
-    start = lambda command, port: Server(command, port, ["--tier", tier, "--log-level", "error", *options], env)
-    servers, sides = [start(kit, 18001), start([program], 18002)], []
+    """Runs the requests that `run` sends against both parse servers."""
+    return compare_servers([Server(kit, 18001 + at, ["--tier", tier, "--log-level", "error", *options], ENV) for at, kit in enumerate(kits(program))], run)
+
+
+def compare_servers(servers, run, known=lambda what, status, kept, value: (what, status, kept, value)):
+    """`known` takes away what is under "Deliberate differences" in docs/PORT.md."""
+    sides = []
     for server in servers:
         found = []
 
@@ -245,11 +256,12 @@ def compare(program, tier, options, run):
                 value = [(name, item if name not in size or not str(dict(value)["file_name"]).endswith((".zip", ".docx")) else "") for name, item in value]
             if state_varies and status == 200:
                 value = [item for item in value if item[0] != "status"]
-            found.append((what, status, kept, value))
+            found.append(known(what, status, kept, value))
             try:
                 return json.loads(answer[2])
             except ValueError:
                 return {}
+        say.server = server
         try:
             run(say)
         except Exception as e:
@@ -270,12 +282,17 @@ def compare(program, tier, options, run):
     return differ
 
 
-def main(program, tier="flash"):
-    """`tier` is the best one that the servers offer."""
+def open_web():
+    """Files at an address that counts as public."""
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     subprocess.run(["ip", "addr", "add", f"{PUBLIC}/32", "dev", "lo"], check=True)
     web = http.server.ThreadingHTTPServer((PUBLIC, 80), Files)
     threading.Thread(target=web.serve_forever, daemon=True).start()
+
+
+def main(program, tier="flash"):
+    """`tier` is the best one that the servers offer."""
+    open_web()
     differ = compare(program, tier, ["--allow-http-source"], lambda say: scenario(say, tier))
 
     def locked(say):

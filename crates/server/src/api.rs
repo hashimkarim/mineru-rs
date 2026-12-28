@@ -147,7 +147,9 @@ async fn create(tasks: &Arc<Tasks>, owner: &str, call: &Call, body: Body) -> Res
         return Err(Problem::new(415, "invalid_request", "Use application/json"));
     }
     let (options, inputs) = request::read(&http::whole_body(body).await?)?;
-    let id = tasks.create(owner, options, inputs, lease(call)?)?;
+    let lease = lease(call)?;
+    // This may ask other servers.
+    let id = tokio::task::block_in_place(|| tasks.create(owner, options, inputs, lease))?;
     tasks.with(owner, &id, |task| {
         let files: Vec<_> = task.entries.iter().map(|entry| FileAnswer::new(call, task, entry)).collect();
         Ok(json_response(StatusCode::ACCEPTED, &json!({"task_id": id, "status": task.status, "files": files})))

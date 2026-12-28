@@ -162,6 +162,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `server`, `mineru-kit api-server`: the parse server with tasks, uploads, files from the web, results in all formats, keys and the pages at `/docs` and `/redoc` | done; the tier `auto` does not look for graphics cards yet | `parity/api_server.py`, in a network of its own: status, headers that matter and content of the answers to 256 requests (tier `flash`), 273 (`basic`) and 15 with a key equal; results file by file, pictures by their pixels |
 | `client`, `mineru-kit parse --remote`: conversion on a parse server, with uploads, broken connections and moved results | done; never tried with the official service, as no document may go there | `parity/remote.py`, both programs with Python's server, the port's, and one that plays 39 kinds of faults: 96 of 96 results and lists of requests equal |
 | `server::file_parse`, `mineru-kit file-parse-server`: one request, with the result as the answer | done | `parity/file_parse.py`: status, headers and content of the answers, before Python's parse server and one that plays faults, with both programs killed in the middle and each going on with the folder of the other: 232 of 232 equal |
+| `server::router`, `mineru-kit router`: one address for several parse servers, with servers of its own that are started again if they end, and the interface that adds and removes servers | done; `auto` starts one server and does not count graphics cards yet; `--reload` is left out | `parity/router.py`, in a network of its own: `usual` 256 of 256 answers equal, `own` 29 of 29 (with a server killed at work), `keys` 68 of 68, `faults` 86 of 86 and the outcome for 40 faults as in Python or as under "Deliberate differences" |
+| `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit` | made by `tools/package.sh` |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -180,6 +182,14 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - A result from a parse server whose compressed data is damaged is loaded
   again, like one with a wrong checksum. Python only tries again for the latter
   and stops at the former with an unexpected error.
+- The router loads each result from its parse server as soon as it is there.
+  In Python it stays there and is lost with that server. So the port's says when
+  a result expires, gives parts of it as the parse server does, and a server
+  can be removed when its last file is done. It tries again what failed for a
+  moment, where Python's gives up, and fails files whose result is damaged.
+  Of what the caller sends, it passes on the login only.
+- A parse server that the router started ends when its input does, which the
+  system also closes if the router is killed.
 - A web archive (MHTML) that only holds a page gets names of links that depend
   on the address of the file. In a file that was sent to Python's server that is
   a new temporary folder each time; the port takes no address.

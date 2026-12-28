@@ -32,7 +32,7 @@ class Named(Faulty):
 
 class Gate(Server):
     def __init__(self, command, port, url, folder, *more):
-        self.port, self.names = port, {}
+        self.port, self.names, self.others = port, {}, []
         self.log = tempfile.TemporaryFile()
         import subprocess
         command = [*command, "file-parse-server", "--port", str(port), "--api-url", url, "--state-dir", str(folder), "--api-key", "secret", *more]

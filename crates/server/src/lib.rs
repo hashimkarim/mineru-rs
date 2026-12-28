@@ -7,8 +7,10 @@ pub mod file_parse;
 mod files;
 mod http;
 mod local;
+mod outcome;
 mod problem;
 mod request;
+pub mod router;
 mod tasks;
 mod time;
 
@@ -65,8 +67,30 @@ pub fn usual_tiers(cores: usize) -> &'static [Tier] {
     }
 }
 
+/// The variable that lets a server end when its input does, which it then has
+/// from whoever started it.
+const ENDS_WITH_INPUT: &str = "MINERU_RS_ENDS_WITH_INPUT";
+
 /// Waits until somebody ends the program.
 async fn ended() {
+    let (send, input) = tokio::sync::oneshot::channel();
+    if pyext::env::var(ENDS_WITH_INPUT).is_some() {
+        thread::spawn(move || {
+            let _ = io::copy(&mut io::stdin(), &mut io::sink());
+            let _ = send.send(());
+        });
+    } else {
+        // Never sent.
+        std::mem::forget(send);
+    }
+    tokio::select! {
+        _ = input => {}
+        () = asked_to_end() => {}
+    }
+}
+
+/// Waits for a signal.
+async fn asked_to_end() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
@@ -82,7 +106,7 @@ async fn ended() {
 }
 
 /// Deletes from time to time what expired.
-fn clear_away(tasks: Arc<Tasks>) {
+fn clear_away(tasks: Arc<Tasks>, more: impl Fn() + Send + 'static) {
     thread::spawn(move || {
         let mut seconds = 0;
         loop {
@@ -91,6 +115,7 @@ fn clear_away(tasks: Arc<Tasks>) {
             seconds += 1;
             if seconds % SCAN_SECONDS == 0 {
                 tasks.files.clear_expired();
+                more();
             }
         }
     });
@@ -133,7 +158,7 @@ pub fn run_api(place: &Place, settings: Settings, models: Models, loads_models: 
         local.load_models();
     }
     let tasks = Tasks::new(files.clone(), Box::new(local.clone()));
-    clear_away(tasks.clone());
+    clear_away(tasks.clone(), || {});
     let server = Server {
         tasks: tasks.clone(),
         local: local.clone(),

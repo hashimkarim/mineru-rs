@@ -12,6 +12,7 @@ out=$(realpath -m "$1")
 nice cargo build --release -p mineru-cli
 mkdir -p "$out"
 cp "$CARGO_TARGET_DIR/release/mineru-kit" "$out"
+for name in api models-download openai-server router; do ln -s mineru-kit "$out/mineru-$name"; done
 cp -L "$PDFIUM_LIB" "$out"
 cp -L "$ORT_DYLIB_PATH" "$out/libonnxruntime.so"
 # llama.cpp for the processor, without the part for graphics cards

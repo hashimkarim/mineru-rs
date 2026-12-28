@@ -74,6 +74,11 @@ impl Args {
         self.options.iter().rev().find(|(n, _)| *n == name).map(|(_, value)| value.as_str())
     }
 
+    /// All values that were given, in their order.
+    pub fn values(&self, name: &str) -> impl Iterator<Item = &str> {
+        self.options.iter().filter(move |(n, _)| *n == name).map(|(_, value)| value.as_str())
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.value(name).is_some()
     }

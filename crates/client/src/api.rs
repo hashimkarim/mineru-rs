@@ -234,6 +234,7 @@ pub struct Uploads {
 }
 
 /// A parse server.
+#[derive(Clone)]
 pub struct Api {
     /// Its address without a slash at the end.
     pub base: String,
@@ -244,6 +245,8 @@ pub struct Api {
     pub stop: Stop,
     /// Sent with every request to the server.
     pub headers: Vec<(&'static str, String)>,
+    /// Whether files are only on the server itself.
+    pub is_closed: bool,
 }
 
 impl Api {
@@ -262,7 +265,20 @@ impl Api {
             config = config.proxy(None);
         }
         let key = key.filter(|key| !key.is_empty());
-        Ok(Self { base, key, agent: config.build().into(), limits, stop: Stop::default(), headers: Vec::new() })
+        Ok(Self {
+            base,
+            key,
+            agent: config.build().into(),
+            limits,
+            stop: Stop::default(),
+            headers: Vec::new(),
+            is_closed: false,
+        })
+    }
+
+    /// The same server for another purpose.
+    pub fn with(&self, headers: Vec<(&'static str, String)>, stop: Stop) -> Self {
+        Self { headers, stop, ..self.clone() }
     }
 
     /// An address that the server gave, which may be a part of one.
@@ -270,6 +286,9 @@ impl Api {
         let base = base.map_or_else(|| format!("{}/", self.base), String::from);
         let url = Url::parse(&base).and_then(|base| base.join(url)).map_err(wrong)?;
         origin(url.as_str()).ok_or_else(|| wrong("not the address of a server"))?;
+        if self.is_closed && !self.is_own(url.as_str()) {
+            return Err(wrong("the address of another server"));
+        }
         Ok(url.into())
     }
 

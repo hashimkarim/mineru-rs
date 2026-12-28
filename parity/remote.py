@@ -82,6 +82,10 @@ class Faulty(http.server.BaseHTTPRequestHandler):
     def name(self, key):
         return "t 1"
 
+    def file(self, key):
+        """The name of the file, where it is sent, and where its result is."""
+        return "f1", f"/{key}/upload", f"/{key}/result"
+
     def answer(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         key, rest = self.split(body)
@@ -122,7 +126,7 @@ class Faulty(http.server.BaseHTTPRequestHandler):
             if fault == "upload refused":
                 return self.reply(400, error("file_hash_mismatch"))
             state["there"] = body == PAGE.encode()
-            return self.reply(200, {"ok": True})
+            return self.reply(200, {"task_id": self.name(key), "file_id": self.file(key)[0], "status": "pending"})
         if rest == "result":
             state["got"] += 1
             data = archive(fault)
@@ -151,21 +155,24 @@ class Faulty(http.server.BaseHTTPRequestHandler):
             status = "failed"
         if there and fault == "canceled":
             status = "canceled"
-        file = {"file_id": "f1", "file_name": entry["file_name"], "status": status}
+        key = base.rpartition("/")[2]
+        name, upload, result = self.file(key)
+        host = lambda base: base.rpartition("/")[0]
+        file = {"file_id": name, "file_name": entry["file_name"], "status": status}
         if status == "waiting-file" and fault != "no link" or fault == "no link" and state["asked"] in (2, 3):
             file["status"] = "waiting-file"
             headers = {"Content-Type": "application/octet-stream"}
             if fault == "key away":
                 headers["Authorization"] = "Bearer secret"
-            file["upload"] = {"url": (away if fault in ("link away", "key away") else base) + "/upload", "headers": headers, "expires_at": int(time.time()) + 3600}
+            file["upload"] = {"url": host(away if fault in ("link away", "key away") else base) + upload, "headers": headers, "expires_at": int(time.time()) + 3600}
         if fault == "failed with code":
             file["error"] = {"code": "file_corrupted", "message": "it is damaged"}
-        task = {"task_id": self.name(base.rpartition("/")[2]), "status": file["status"], "files": [file]}
+        task = {"task_id": self.name(key), "status": file["status"], "files": [file]}
         if is_new:
             return task
         file["bytes"] = entry["bytes"] + (fault == "other size")
         if status == "completed" and fault != "result missing":
-            file["result_url"] = f"/{base.rpartition('/')[2]}/result"
+            file["result_url"] = result
         task |= {"created_at": "2026-01-01T00:00:00Z", "output_formats": ["html"] if fault == "other formats" else ["default"], "progress": {}}
         if fault == "other task":
             task["task_id"] = "t2"

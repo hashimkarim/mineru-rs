@@ -5,6 +5,7 @@ mod args;
 mod file_parse_server;
 mod models;
 mod parse;
+mod router;
 mod vlm_server;
 
 use std::process::ExitCode;
@@ -29,6 +30,8 @@ Commands:
   file-parse-server  Start a server that answers with the result of one file.
   vlm-server         Start the local VLM server with OpenAI-compatible chat
                      completions.
+  router             Start a server that spreads files over several parse
+                     servers.
   models             Download, inspect, and verify local MinerU models.
   version            Print the version.
 ";
@@ -48,13 +51,26 @@ fn usage(message: String) -> Error {
     Error::new(Code::InvalidRequest, message)
 }
 
+/// Some commands have programs of their own, which are links to this one.
+fn command_of(program: &str) -> &'static [&'static str] {
+    match std::path::Path::new(program).file_stem().and_then(|name| name.to_str()) {
+        Some("mineru-api") => &["api-server"],
+        Some("mineru-models-download") => &["models", "download"],
+        Some("mineru-openai-server") => &["vlm-server"],
+        Some("mineru-router") => &["router"],
+        _ => &[],
+    }
+}
+
 /// `mineru-kit`
 pub fn kit() -> ExitCode {
     // Before anything else, while there is one thread.
     vision::prepare();
     keep_memory();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let args: Vec<String> = std::env::args().collect();
+    let mut args = args.iter().map(String::as_str);
+    let mut words = command_of(args.next().unwrap_or_default()).to_vec();
+    words.extend(args);
     let result = match words[..] {
         [] | ["--help", ..] => {
             print!("{KIT_HELP}");
@@ -68,6 +84,7 @@ pub fn kit() -> ExitCode {
         ["api-server", ref rest @ ..] => api_server::run(rest),
         ["file-parse-server", ref rest @ ..] => file_parse_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
+        ["router", ref rest @ ..] => router::run(rest),
         ["models", ref rest @ ..] => models::run(rest),
         [other, ..] => Err(usage(format!("No such command '{other}'."))),
     };

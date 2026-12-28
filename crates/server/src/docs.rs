@@ -13,6 +13,9 @@ macro_rules! asset {
 }
 
 pub const API_SERVER: &[u8] = asset!("api_server.json");
+pub const ROUTER: &[u8] = asset!("router.json");
+/// With the workers.
+pub const MANAGED_ROUTER: &[u8] = asset!("managed_router.json");
 pub const FILE_PARSE: &[u8] = asset!("file_parse.json");
 
 fn page(title: &str, head: &str, body: &str) -> Response {

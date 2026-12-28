@@ -2,13 +2,11 @@
 //! `kit/file_parse/service.py`.
 
 use std::collections::HashMap;
-use std::fs::{self, File};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 use client::{Api, Detail, Error, Status, Step, TaskState, Uploads};
 use pyext::log::Logger;
@@ -17,6 +15,8 @@ use tokio::sync::watch;
 
 use super::Refusal;
 use super::record::{Fault, Origin, Record, Remote, Stage, Store};
+use crate::files::Temporary;
+use crate::outcome;
 use crate::time::{now, token};
 
 const LOG: Logger = Logger("mineru.file_parse");
@@ -29,15 +29,6 @@ type Result<T> = std::result::Result<T, Refusal>;
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// A file that is deleted when this is dropped.
-pub struct Temporary(pub PathBuf);
-
-impl Drop for Temporary {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }
 
 impl From<io::Error> for Refusal {
@@ -411,7 +402,7 @@ impl Gate {
         }
         let place = Temporary(self.store.results.join(format!("result-{}", token(12))));
         let formats = entry.record().options.output_formats;
-        let task = self.api.download(&task, &place.0, |path| check_result(path, &formats))?;
+        let task = self.api.download(&task, &place.0, |path| outcome::check(path, &formats))?;
         self.apply(entry, &task, true)?;
         Ok(place)
     }
@@ -434,19 +425,4 @@ fn order(record: &Record) -> serde_json::Value {
         order["tier"] = tier.as_str().into();
     }
     order
-}
-
-/// Whether a file is what was asked for.
-fn check_result(path: &Path, formats: &[String]) -> std::result::Result<(), String> {
-    let is_only = |format: &str| formats == [format];
-    if !is_only("html") {
-        let names = client::check_archive(path)?;
-        let is_whole = !is_only("docx") || names.iter().any(|name| name == "word/document.xml");
-        return if is_whole { Ok(()) } else { Err("no Word document".into()) };
-    }
-    let mut start = Vec::new();
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    file.take(1 << 18).read_to_end(&mut start).map_err(|e| e.to_string())?;
-    let is_page = String::from_utf8_lossy(&start).to_lowercase().contains("<html");
-    if is_page { Ok(()) } else { Err("no HTML document".into()) }
 }

@@ -30,8 +30,13 @@ from mineru.parser.api_server import create_app  # noqa: E402
 
 from mineru.kit.file_parse.app import create_app as file_parse  # noqa: E402
 from mineru.kit.file_parse.settings import FileParseSettings  # noqa: E402
+from mineru.kit.router.app import create_app as router  # noqa: E402
+from mineru.kit.router.workers import RouterSettings  # noqa: E402
 
 compact = {"ensure_ascii": False, "separators": (",", ":")}
 write("api_server.json", json.dumps(create_app(tiers=("flash",)).openapi(), **compact).encode())
 settings = FileParseSettings("http://127.0.0.1:8000")
 write("file_parse.json", json.dumps(file_parse(settings).openapi(), **compact).encode())
+for name, key in (("router", None), ("managed_router", "key")):
+    settings = RouterSettings(admin_api_key=key)
+    write(f"{name}.json", json.dumps(router(settings).openapi(), **compact).encode())

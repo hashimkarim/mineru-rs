@@ -163,19 +163,20 @@ impl Reporter {
         self.change(|_, place| *place = progress);
     }
 
-    pub fn fail(&self, error: Detail) {
+    /// `None` if nobody said why.
+    pub fn fail(&self, error: impl Into<Option<Detail>>) {
         self.change(|_, place| {
             place.status = Status::Failed;
-            place.error = Some(error);
+            place.error = error.into();
         });
     }
 
     /// The file is done, with this result.
-    pub fn complete(&self, name: &str, result: &Blob, parsed: Parsed) {
+    pub fn complete(&self, name: &str, result: &Blob, parsed: Option<Parsed>) {
         self.change(|tasks, place| {
             tasks.files.publish(&self.file, name, result, true, &self.owner);
             place.status = Status::Completed;
-            place.parsed = Some(parsed);
+            place.parsed = parsed;
         });
     }
 }

@@ -68,6 +68,15 @@ impl Drop for Blob {
     }
 }
 
+/// A file that is deleted when this is dropped.
+pub struct Temporary(pub PathBuf);
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 /// A file that is being received. It is deleted unless it is kept.
 pub struct Incoming {
     files: Arc<Files>,
@@ -141,6 +150,18 @@ impl Files {
         let path = self.root.join(format!("incoming-{}", token(12)));
         let file = File::create_new(&path)?;
         Ok(Incoming { files: self.clone(), path, file, hash: Sha256::new(), bytes: 0 })
+    }
+
+    /// Where a file can be written that is then adopted.
+    pub fn new_place(&self) -> Temporary {
+        Temporary(self.root.join(format!("incoming-{}", token(12))))
+    }
+
+    /// Takes over a file that is already there.
+    pub fn adopt(self: &Arc<Self>, path: &Path) -> io::Result<Incoming> {
+        let (mut file, mut hash) = (File::open(path)?, Sha256::new());
+        let bytes = io::copy(&mut file, &mut hash)?;
+        Ok(Incoming { files: self.clone(), path: path.into(), file, hash, bytes })
     }
 
     fn pin(self: &Arc<Self>, sha256: &str) -> Option<Blob> {

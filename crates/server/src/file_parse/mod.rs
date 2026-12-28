@@ -20,13 +20,14 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use self::gate::{Entry, Gate, Temporary};
+use self::gate::{Entry, Gate};
 use self::record::{Fault, Options, Record, Stage, Store, fingerprint};
-use crate::docs;
+use crate::files::Temporary;
 use crate::http::{self, Call, Service, json_response, not_found, ok, text};
 use crate::problem::Problem;
 use crate::request::check_name;
 use crate::time::token;
+use crate::{docs, outcome};
 
 /// How long the next part of a file may take.
 const RECEIVE: Duration = Duration::from_secs(600);
@@ -262,13 +263,8 @@ impl Server {
     async fn attach(&self, call: &Call, entry: &Arc<Entry>) -> Result<Response, Refusal> {
         let place = self.apart(entry, |gate, entry| gate.load(entry)).await?;
         let record = entry.record();
-        let extension = match &record.options.output_formats[..] {
-            [only] if only == "docx" || only == "html" => only,
-            _ => "zip",
-        };
-        let (stem, _) = mineru::input::split_name(record.filename.as_ref());
         let sent = http::Sent {
-            name: format!("{stem}.{extension}"),
+            name: outcome::name(&record.filename, &record.options.output_formats),
             path: place.0.clone(),
             bytes: std::fs::metadata(&place.0)?.len(),
             tag: token(16),

@@ -231,7 +231,7 @@ impl Local {
                     drop(state);
                     let duration_ms = Some((before + start.elapsed()).as_millis() as u64);
                     let parsed = Parsed { tier: tier.name().into(), duration_ms, parser_version: Some(VERSION.into()) };
-                    report.complete(&name, &result, parsed);
+                    report.complete(&name, &result, Some(parsed));
                 }
                 Err(why) => {
                     LOG.error(&format!("{} cannot be converted: {}", work.input.name, why.message));
