@@ -4,7 +4,7 @@ Python's `mineru-kit api-server` and to the port's, and compares the answers.
 Runs in a network of its own, where a public address is on this computer:
     unshare -rn python parity/api_server.py target/release/mineru-kit
 Texts of errors, times and random names are left out of the comparison."""
-import hashlib, http.client, http.server, io, json, os, re, subprocess, sys, tempfile, threading, time, zipfile
+import atexit, hashlib, http.client, http.server, io, json, os, re, subprocess, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 
 from PIL import Image
@@ -38,12 +38,25 @@ class Files(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def begin(command, port, log, env):
+    """Starts a server that ends with this script, on a port that nobody has."""
+    try:
+        http.client.HTTPConnection("127.0.0.1", port, timeout=5).connect()
+    except OSError:
+        pass
+    else:
+        raise SystemExit(f"port {port} belongs to another program")
+    process = subprocess.Popen(command, stdout=log, stderr=log, env=env)
+    atexit.register(process.kill)
+    return process
+
+
 class Server:
     def __init__(self, command, port, options, env, name="api-server"):
         self.port, self.names, self.others = port, {}, []
         self.log = tempfile.TemporaryFile()
         command = [*command, name, "--port", str(port), *options]
-        self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log, env=os.environ | env)
+        self.process = begin(command, port, self.log, os.environ | env)
         for _ in range(600):
             try:
                 self.ask("GET", "/v1/health")

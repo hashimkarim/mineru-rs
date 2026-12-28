@@ -7,7 +7,7 @@ import json, os, re, sys, tempfile, threading, time, http.server
 from pathlib import Path
 
 import remote
-from api_server import CORPORA, PAGE, Server, contents, shape
+from api_server import CORPORA, PAGE, Server, begin, contents, shape
 from remote import FAULTS, Faulty
 
 HEADERS = ("content-type", "content-disposition", "location", "retry-after", "x-request-id", "x-task-id")
@@ -34,9 +34,8 @@ class Gate(Server):
     def __init__(self, command, port, url, folder, *more):
         self.port, self.names, self.others = port, {}, []
         self.log = tempfile.TemporaryFile()
-        import subprocess
         command = [*command, "file-parse-server", "--port", str(port), "--api-url", url, "--state-dir", str(folder), "--api-key", "secret", *more]
-        self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log, env=os.environ | {"MINERU_LOG__LEVEL": "error"})
+        self.process = begin(command, port, self.log, os.environ | {"MINERU_LOG__LEVEL": "error"})
         for _ in range(600):
             try:
                 self.ask("GET", "/nothing")
