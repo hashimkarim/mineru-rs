@@ -56,6 +56,12 @@ impl Scope {
 }
 
 impl Element {
+    /// An element that is not read from a file.
+    pub fn new(ns: &Rc<str>, name: &str) -> Element {
+        let scope = Rc::new(Scope { prefix: None, uri: None, outer: None });
+        Element { ns: Some(ns.clone()), name: name.into(), attrs: Vec::new(), children: Vec::new(), scope }
+    }
+
     /// An element of the same name and attributes with other content.
     pub fn with(&self, children: Vec<Node>) -> Element {
         let (ns, name, scope) = (self.ns.clone(), self.name.clone(), self.scope.clone());

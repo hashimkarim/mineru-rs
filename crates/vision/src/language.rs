@@ -31,6 +31,9 @@ impl Model {
 
     /// The name of the language, or [`UNKNOWN`].
     pub fn read(&self, code: &str) -> Result<&'static str> {
+        if code.is_empty() {
+            return Ok(UNKNOWN);
+        }
         self.name(code.as_bytes()).map(|name| if name == BINARY { UNKNOWN } else { name })
     }
 

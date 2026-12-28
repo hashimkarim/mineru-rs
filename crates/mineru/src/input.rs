@@ -65,7 +65,7 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
 }
 
 /// Formats without pages of a fixed size, which only have one way to be read.
-const PLAIN: &[&str] = &["csv", "docx", "epub", "html", "mhtml", "odp", "ods", "odt", "pptx", "tsv", "xlsx"];
+const PLAIN: &[&str] = &["csv", "docx", "epub", "html", "mhtml", "odp", "ods", "odt", "pptx", "rtf", "tsv", "xlsx"];
 
 /// What a file says about itself. Damage there does not keep it from being
 /// read.
@@ -77,6 +77,7 @@ fn properties(data: &[u8], kind: &str) -> Result<Properties> {
     let read = || match kind {
         "docx" | "pptx" | "xlsx" => office::properties::of_package(&Zip::open(data)?, kind),
         "odt" | "ods" | "odp" => office::odf::properties(data, open_document(kind)?),
+        "rtf" => office::rtf::properties(data),
         "doc" | "ppt" | "xls" => office::properties::of_compound(&Ole::open(data)?, kind),
         _ => Ok(Properties { page_count: Some(1), page_count_kind: Some("logical"), ..Properties::default() }),
     };
@@ -111,6 +112,7 @@ fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, 
         "docx" => (properties(data, kind)?, office::word::convert(data)?),
         "pptx" => (properties(data, kind)?, office::slides::convert(data)?),
         "xlsx" => (properties(data, kind)?, office::xlsx::convert(data)?),
+        "rtf" => (properties(data, kind)?, office::rtf::convert(data)?),
         "odt" | "ods" | "odp" => (properties(data, kind)?, office::odf::convert(data, open_document(kind)?)?),
         "html" => {
             let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;

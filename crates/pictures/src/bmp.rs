@@ -142,20 +142,27 @@ impl Bitmap {
         let rest = data.get(self.offset..).unwrap_or(&[]);
         let turn = |y: usize| if self.is_top_down { y } else { h - 1 - y };
         if let Some(table) = &self.table {
+            let mut bits = self.bits;
             let indexes = if self.compression == 0 {
+                // A black-to-white table is dropped, whatever the depth: Pillow
+                // then reads the bytes as they are.
+                if self.is_gray {
+                    bits = if table.len() <= 2 { 1 } else { 8 };
+                }
                 // The last row may lack its padding.
-                let last = (w * self.bits as usize).div_ceil(8);
+                let last = (w * bits as usize).div_ceil(8);
+                if last > stride {
+                    return broken("codec configuration error when reading image file");
+                }
                 if rest.len() < stride * (h - 1) + last {
                     return broken("image file is truncated");
                 }
-                (0..h).flat_map(|y| unpack(&rest[turn(y) * stride..], self.bits, w)).collect()
+                (0..h).flat_map(|y| unpack(&rest[turn(y) * stride..], bits, w)).collect()
             } else {
                 let rows = run_lengths(rest, w, h, self.compression == RLE4, self.offset)?;
                 (0..h).flat_map(|y| rows[turn(y) * w..][..w].iter().copied()).collect()
             };
             let image = Gray::from_vec(w, h, indexes);
-            // A black-to-white table is dropped, whatever the depth: Pillow
-            // then reads the bytes as they are.
             return Ok(match (self.is_gray, table.len()) {
                 (false, _) => Pixels::Indexed(image, table.clone()),
                 (true, 0..=2) => Pixels::Bits(crate::map(&image, |v| if v != 0 { 255 } else { 0 })),

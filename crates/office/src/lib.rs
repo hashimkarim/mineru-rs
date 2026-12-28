@@ -9,6 +9,7 @@ pub mod odf;
 pub mod package;
 pub mod properties;
 pub mod rich;
+pub mod rtf;
 pub mod sheet;
 pub mod slides;
 pub mod symbols;

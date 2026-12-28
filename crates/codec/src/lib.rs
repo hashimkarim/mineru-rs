@@ -44,6 +44,7 @@ impl CodePage {
     pub const SHIFT_JIS: Self = Self(65101);
     pub const BIG5: Self = Self(65102);
     pub const GB18030: Self = Self(65103);
+    pub const MAC_ROMAN: Self = Self(65104);
 
     pub fn new(number: i64) -> Option<Self> {
         let number = u16::try_from(number).ok()?;

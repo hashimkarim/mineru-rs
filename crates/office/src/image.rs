@@ -27,7 +27,7 @@ pub fn drawing_placeholder() -> Picture {
     jpeg(DRAWING)
 }
 
-fn is_emf(data: &[u8]) -> bool {
+pub fn is_emf(data: &[u8]) -> bool {
     data.len() >= 44 && data.starts_with(&[1, 0, 0, 0]) && &data[40..44] == b" EMF"
 }
 

@@ -31,11 +31,16 @@ enum Part<'a> {
     Properties(Properties<'a>),
 }
 
-/// The LaTeX of a formula. `None` if there is something in it that is not
-/// understood.
-pub fn latex(formula: Node) -> Option<String> {
+/// The LaTeX of a formula, which may be empty. `None` if there is something in
+/// it that is not understood.
+pub fn checked(formula: Node) -> Option<String> {
     let text = text_of(formula)?.replace("  ", " ");
-    Some(pyext::strip(&text).to_string()).filter(|text| !text.is_empty())
+    Some(pyext::strip(&text).to_string())
+}
+
+/// The LaTeX of a formula, if it has any that is understood.
+pub fn latex(formula: Node) -> Option<String> {
+    checked(formula).filter(|text| !text.is_empty())
 }
 
 fn properties(node: Node<'_>) -> Option<Properties<'_>> {

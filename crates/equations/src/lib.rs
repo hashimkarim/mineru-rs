@@ -11,7 +11,7 @@ pub mod picture;
 
 pub use mtef::{decode as mathtype, from_native, from_object};
 pub use object::{Objects, is_equation};
-pub use omml::{NS as OMML, latex as omml};
+pub use omml::{NS as OMML, checked as checked_omml, latex as omml};
 
 /// Something is larger than it may be.
 #[derive(Clone, Debug, PartialEq, Eq)]

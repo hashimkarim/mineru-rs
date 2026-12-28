@@ -39,6 +39,7 @@ corpus() { # name: its files, one per line
     made-xlsx) find "$D/made/$1" -type f ;; # see parity/make_xlsx.py
     made-pptx) find "$D/made/$1" -type f ;; # see parity/make_pptx.py
     made-odf) find "$D/made/$1" -type f ;; # see parity/make_odf.py
+    made-rtf) find "$D/made/$1" -type f ;; # see parity/make_rtf.py
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py
     made-mhtml) find "$D/made/$1" -type f ;; # see parity/make_mhtml.py
