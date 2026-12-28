@@ -248,7 +248,7 @@ impl<'a> Zip<'a> {
                 let read = DeflateDecoder::new(packed).take(entry.size).read_to_end(&mut out);
                 // What ends too early shows in the sum.
                 read.or_else(|e| if e.kind() == std::io::ErrorKind::UnexpectedEof { Ok(0) } else { Err(e) })
-                    .map_err(|e| Error::Unusable(format!("{name:?}: {e}")))?;
+                    .map_err(|e| Error::Packing(format!("{name:?}: {e}")))?;
             }
             _ => return Err(Error::Unusable("That compression method is not supported".into())),
         }

@@ -242,7 +242,19 @@ pub struct Projector<'a, C> {
     pub has_wrong_styles: Cell<bool>,
 }
 
-impl<C: Context> Projector<'_, C> {
+impl<'a, C: Context> Projector<'a, C> {
+    pub fn new(tree: &'a Tree, context: &'a C, sheet: &'a Stylesheet) -> Self {
+        Self {
+            tree,
+            context,
+            sheet,
+            has_one_title: false,
+            is_title_done: false,
+            notes_sources: false,
+            has_wrong_styles: Cell::new(false),
+        }
+    }
+
     fn look(&self, id: Id, outer: Look) -> Look {
         self.sheet.look(self.tree, id, outer)
     }

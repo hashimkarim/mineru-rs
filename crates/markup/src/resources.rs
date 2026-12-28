@@ -127,7 +127,7 @@ impl Resources {
 
     /// The first limit that a picture or a stylesheet passed.
     pub fn check(&self) -> Result<()> {
-        self.state.borrow().limit.clone().map_or(Ok(()), |why| Err(Error::Limit(why)))
+        self.state.borrow().limit.clone().map_or(Ok(()), |why| Err(Error::Unusable(why)))
     }
 
     fn stop(&self, why: &str) {
@@ -234,7 +234,7 @@ impl Resources {
         let mut state = self.state.borrow_mut();
         state.css_bytes += bytes;
         if bytes > MAX_CSS || state.css_bytes > MAX_ALL_CSS {
-            return Err(Error::Limit("the stylesheets are too large".into()));
+            return Err(Error::Unusable("the stylesheets are too large".into()));
         }
         Ok(())
     }

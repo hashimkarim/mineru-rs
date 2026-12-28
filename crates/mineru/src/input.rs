@@ -25,15 +25,6 @@ impl From<paginate::Error> for Error {
     }
 }
 
-impl From<markup::Error> for Error {
-    fn from(e: markup::Error) -> Self {
-        match e {
-            markup::Error::Limit(why) => Self::new(Code::ResourceLimit, why),
-            markup::Error::Invalid(why) => Self::failed(why),
-        }
-    }
-}
-
 /// How long pages are divided, from the environment. `None` if they are not.
 pub fn long_pages() -> Result<Option<paginate::Options>> {
     let mode = pyext::env::var("MINERU_LONG_PAGE_PAGINATION").unwrap_or_else(|| "auto".into());
@@ -74,7 +65,7 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
 }
 
 /// Formats without pages of a fixed size, which only have one way to be read.
-const PLAIN: &[&str] = &["csv", "html", "tsv"];
+const PLAIN: &[&str] = &["csv", "epub", "html", "tsv"];
 
 /// What a file says about itself. Damage there does not keep it from being
 /// read.
@@ -117,6 +108,7 @@ fn convert_plain(data: &[u8], path: &Path, kind: &'static str, models: &Models, 
             let (properties, blocks) = page::convert(data, &source)?;
             (properties, vec![blocks])
         }
+        "epub" => markup::epub::convert(data)?,
         _ => return Err(Error::failed(format!("Unsupported file type: {kind}"))),
     };
     if pages.iter().flatten().any(has_wrong_styles) {

@@ -52,20 +52,26 @@ pub fn recognize(data: &[u8]) -> Option<Picture> {
     Some(Picture { format: format.into(), data: data.into() })
 }
 
+/// The picture, if the data is of the kind that the last part of a MIME type
+/// names.
+pub fn named(format: &str, data: Vec<u8>) -> Option<Picture> {
+    let extension = extension(format);
+    let is_good = !format.is_empty()
+        && !format.contains(';')
+        && (extension != "svg" || format.to_lowercase() == "svg+xml")
+        && is_valid(&data, &extension);
+    is_good.then(|| Picture { format: format.into(), data: data.into() })
+}
+
 /// The picture in a data URI, if the URI is correct and the data is of the
 /// kind that it names.
 pub fn read_uri(uri: &str) -> Option<Picture> {
     let engine = GeneralPurpose::new(&STANDARD, GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true));
     let (format, code) = uri.strip_prefix("data:image/")?.split_once(";base64,")?;
-    if format.is_empty() || format.contains(';') || code.len() > MAX_BYTES.div_ceil(3) * 4 {
+    if code.len() > MAX_BYTES.div_ceil(3) * 4 {
         return None;
     }
-    let extension = extension(format);
-    if extension == "svg" && format.to_lowercase() != "svg+xml" {
-        return None;
-    }
-    let data = engine.decode(code).ok()?;
-    is_valid(&data, &extension).then(|| Picture { format: format.into(), data: data.into() })
+    named(format, engine.decode(code).ok()?)
 }
 
 pub fn looks_like_svg(data: &[u8]) -> bool {

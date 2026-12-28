@@ -242,7 +242,7 @@ impl Parser {
         let lower = self.data[self.at..].to_ascii_lowercase();
         let after = |data: &[u8], text: &str| {
             let end = data.iter().position(|c| *c == 0).unwrap_or(data.len());
-            pyext_find(&data[..end], text.as_bytes())
+            find(&data[..end], text.as_bytes())
         };
         let mut from = 0;
         for text in ["http-equiv", "content", "charset="] {
@@ -739,8 +739,42 @@ impl Parser {
 }
 
 /// The place of the first match.
-fn pyext_find(data: &[u8], part: &[u8]) -> Option<usize> {
+fn find(data: &[u8], part: &[u8]) -> Option<usize> {
     data.windows(part.len()).position(|window| window == part)
+}
+
+/// Writes an element and the text after it, as libxml2 does. Of elements in
+/// `opened` only what is in them is written.
+pub fn write(tree: &Tree, id: Id, opened: &[Id], out: &mut String) {
+    let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let name = tree.tag(id).map_or("", |tag| &tag.full);
+    let is_whole = tree.is_element(id) && !opened.contains(&id);
+    if is_whole {
+        out.extend(["<", name]);
+        for (name, value) in tree.attrs(id) {
+            let mut value = escape(value);
+            if matches!(&**name, "href" | "src" | "action") {
+                value = value.trim_start_matches([' ', '\t', '\n', '\r']).into();
+                if value.contains(|c: char| !c.is_ascii_graphic()) {
+                    let code = |byte: u8| {
+                        if byte.is_ascii_graphic() { (byte as char).to_string() } else { format!("%{byte:02X}") }
+                    };
+                    value = value.bytes().map(code).collect();
+                }
+            }
+            match (value.contains('"'), value.contains('\'')) {
+                (true, false) => out.extend([" ", name, "='", &value, "'"]),
+                _ => out.extend([" ", name, "=\"", &value.replace('"', "&quot;"), "\""]),
+            }
+        }
+        out.push('>');
+    }
+    out.push_str(&escape(tree.text(id)));
+    tree.nodes(id).for_each(|child| write(tree, child, opened, out));
+    if is_whole && !EMPTY.contains(&name) {
+        out.extend(["</", name, ">"]);
+    }
+    out.push_str(&escape(tree.tail(id)));
 }
 
 /// Reads a document. Without a name for the encoding it is what the document

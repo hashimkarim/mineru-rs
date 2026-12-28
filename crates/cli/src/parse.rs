@@ -55,7 +55,7 @@ const OPTIONS: &[Opt] = &[
 
 /// Extensions of the files that can be converted.
 const EXTENSIONS: &[&str] =
-    &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2", "csv", "tsv", "htm", "html", "shtml"];
+    &["pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "jp2", "csv", "tsv", "epub", "htm", "html", "shtml"];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Format {

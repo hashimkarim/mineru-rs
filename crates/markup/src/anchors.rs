@@ -21,7 +21,7 @@ pub fn name(prefix: &str, key: &str, identity: &str) -> String {
 }
 
 /// The elements around one and itself, from the outermost.
-fn chain(tree: &Tree, id: Id) -> Vec<Id> {
+pub(crate) fn chain(tree: &Tree, id: Id) -> Vec<Id> {
     let mut out: Vec<Id> = std::iter::once(id).chain(tree.ancestors(id)).collect();
     out.reverse();
     out
@@ -39,7 +39,7 @@ pub trait Policy {
     fn is_note(tree: &Tree, id: Id, sheet: &Stylesheet) -> bool;
 }
 
-fn visible_line<P: Policy>(tree: &Tree, id: Id, sheet: &Stylesheet) -> String {
+pub(crate) fn visible_line<P: Policy>(tree: &Tree, id: Id, sheet: &Stylesheet) -> String {
     let mut chain = chain(tree, id);
     if P::IS_XHTML
         && let Some(body) = chain[..chain.len() - 1].iter().position(|id| tree.name(*id) == "body")
@@ -106,17 +106,6 @@ impl Anchors {
         around.or_else(|| tree.inner(id).find_map(|id| self.own(id)))
     }
 
-    /// Names a place that has none, for the `id` of an element whose text is
-    /// there. `old` is the name of that place.
-    pub fn add_text<P: Policy>(&mut self, key: &str, fragment: &str, old: Option<&str>) -> Option<String> {
-        if self.targets.contains_key(fragment) {
-            return None;
-        }
-        let anchor = old.map_or_else(|| name(P::PREFIX, key, &format!("text-{fragment}")), str::to_string);
-        self.targets.insert(fragment.into(), anchor.clone());
-        Some(anchor)
-    }
-
     pub fn heading(&self, id: Id) -> Option<&str> {
         self.headings.get(&id).map(String::as_str)
     }
@@ -134,13 +123,8 @@ impl Anchors {
     }
 }
 
-/// Whether an element is a footnote or an endnote.
-pub fn is_note(tree: &Tree, id: Id) -> bool {
-    let words = |name: &str| crate::formula::words(tree, id, name);
-    let folded = pyext::casefold(tree.attr(id, "data-block-type").unwrap_or_default());
-    if folded == "page_footnote" || words("class").iter().any(|word| word == "docvortex-page-footnote") {
-        return true;
-    }
+/// What the attributes named `type` in any namespace say.
+pub(crate) fn types(tree: &Tree, id: Id) -> impl Iterator<Item = &str> {
     let is_type = |name: &str| {
         let bare = match name.strip_prefix('{') {
             Some(name) => name.rsplit_once('}').map_or(name, |(_, name)| name),
@@ -148,9 +132,18 @@ pub fn is_note(tree: &Tree, id: Id) -> bool {
         };
         bare == "type"
     };
-    let mut types = tree.attrs(id).iter().filter(|(name, _)| is_type(name));
+    tree.attrs(id).iter().filter(move |(name, _)| is_type(name)).map(|(_, value)| value.as_str())
+}
+
+/// Whether an element is a footnote or an endnote.
+pub fn is_note(tree: &Tree, id: Id) -> bool {
+    let words = |name: &str| crate::formula::words(tree, id, name);
+    let folded = pyext::casefold(tree.attr(id, "data-block-type").unwrap_or_default());
+    if folded == "page_footnote" || words("class").iter().any(|word| word == "docvortex-page-footnote") {
+        return true;
+    }
     words("role").iter().any(|word| ["doc-footnote", "doc-endnote"].contains(&word.as_str()))
-        || types.any(|(_, value)| {
+        || types(tree, id).any(|value| {
             let value = pyext::casefold(value);
             pyext::split_ws(&value).any(|word| ["footnote", "endnote", "rearnote"].contains(&word))
         })

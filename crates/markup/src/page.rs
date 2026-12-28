@@ -1,6 +1,5 @@
 //! HTML files.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -70,7 +69,7 @@ fn parse(data: &[u8], encoding: Option<&str>) -> Result<(Tree, Id)> {
     const MARKS: [&[u8]; 5] =
         [&[0, 0, 0xfe, 0xff], &[0xff, 0xfe, 0, 0], &[0xef, 0xbb, 0xbf], &[0xfe, 0xff], &[0xff, 0xfe]];
     if data.len() > MAX_BYTES {
-        return Err(Error::Limit("the page is too large".into()));
+        return Err(Error::Unusable("the page is too large".into()));
     }
     if data.iter().all(|byte| byte.is_ascii_whitespace() || *byte == 0x0b) {
         let mut tree = Tree::default();
@@ -82,12 +81,12 @@ fn parse(data: &[u8], encoding: Option<&str>) -> Result<(Tree, Id)> {
         let is_plain = !MARKS.iter().any(|mark| data.starts_with(mark)) && !names_encoding(data);
         (is_plain && std::str::from_utf8(data).is_ok()).then_some(Coding::Utf8)
     });
-    let (tree, root) = html::parse(data, coding).ok_or_else(|| Error::Invalid("the page is empty".into()))?;
+    let (tree, root) = html::parse(data, coding).ok_or_else(|| Error::Unusable("the page is empty".into()))?;
     let mut depth = 1;
     let mut last = root;
     for (count, id) in tree.all_nodes(root).enumerate() {
         if count >= MAX_NODES {
-            return Err(Error::Limit("the page has too many elements".into()));
+            return Err(Error::Unusable("the page has too many elements".into()));
         }
         if id != root {
             // Down by one, or up to an element next to one around the last.
@@ -100,7 +99,7 @@ fn parse(data: &[u8], encoding: Option<&str>) -> Result<(Tree, Id)> {
             }
         }
         if depth > MAX_DEPTH && tree.is_element(id) {
-            return Err(Error::Limit("the elements of the page are too deep".into()));
+            return Err(Error::Unusable("the elements of the page are too deep".into()));
         }
         last = id;
     }
@@ -270,7 +269,7 @@ fn holds_only_formula(tree: &Tree, id: Id) -> bool {
 /// with a formula that XML cannot hold is an error.
 fn mark_formulas(tree: &mut Tree, root: Id) -> Result<()> {
     let checked = |text: String| {
-        if is_text(&text) { Ok(text) } else { Err(Error::Invalid("a formula has control characters".into())) }
+        if is_text(&text) { Ok(text) } else { Err(Error::Unusable("a formula has control characters".into())) }
     };
     let ids: Vec<Id> = tree.all(root).collect();
     for id in ids {
@@ -380,18 +379,11 @@ pub fn convert(data: &[u8], source: &Source) -> Result<(Properties, Vec<Block>)>
     tree.detach(selected);
     let key = source.uri.as_deref().filter(|uri| !uri.is_empty()).unwrap_or("html");
     resources.set_anchors(Anchors::new::<Html>(&tree, selected, &sheet, key));
-    let mut projector = Projector {
-        tree: &tree,
-        context: &resources,
-        sheet: &sheet,
-        has_one_title: true,
-        is_title_done: false,
-        notes_sources: false,
-        has_wrong_styles: Cell::new(false),
-    };
+    let mut projector = Projector::new(&tree, &resources, &sheet);
+    projector.has_one_title = true;
     let mut blocks = projector.convert(selected);
     if projector.has_wrong_styles.get() {
-        return Err(Error::Invalid("text cannot be both superscript and subscript".into()));
+        return Err(Error::Unusable("text cannot be both superscript and subscript".into()));
     }
     resources.check()?;
     if !blocks.iter().any(|block| block.kind == Kind::DocTitle)
@@ -402,7 +394,7 @@ pub fn convert(data: &[u8], source: &Source) -> Result<(Properties, Vec<Block>)>
         blocks.insert(0, Block { level: Some(1), ..Block::new(Kind::DocTitle, None, Content::Spans(spans)) });
     }
     if output_size(&blocks) > MAX_OUTPUT {
-        return Err(Error::Limit("the blocks of the page are too large".into()));
+        return Err(Error::Unusable("the blocks of the page are too large".into()));
     }
     Ok((properties, blocks))
 }

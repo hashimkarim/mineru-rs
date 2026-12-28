@@ -61,7 +61,7 @@ impl From<pack::Error> for Error {
         let code = match &e {
             pack::Error::Limit(_) => Code::ResourceLimit,
             pack::Error::Corrupted(_) => Code::FileCorrupted,
-            pack::Error::Unusable(_) => Code::ParseFailed,
+            pack::Error::Unusable(_) | pack::Error::Packing(_) => Code::ParseFailed,
         };
         Self::new(code, e.to_string())
     }

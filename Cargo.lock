@@ -756,6 +756,7 @@ dependencies = [
  "encoding_rs",
  "mathml",
  "media",
+ "pack",
  "pyext",
  "sha2",
  "soup",

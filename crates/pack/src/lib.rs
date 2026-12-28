@@ -17,11 +17,14 @@ pub enum Error {
     Corrupted(String),
     /// It can be opened, but not used for this reason.
     Unusable(String),
+    /// Something in it was packed wrongly. Python stops at this where it goes
+    /// on after the others.
+    Packing(String),
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Self::Limit(why) | Self::Corrupted(why) | Self::Unusable(why)) = self;
+        let (Self::Limit(why) | Self::Corrupted(why) | Self::Unusable(why) | Self::Packing(why)) = self;
         f.write_str(why)
     }
 }

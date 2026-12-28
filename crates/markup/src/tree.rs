@@ -293,7 +293,7 @@ impl Tree {
             };
             text.push_str(&tail);
             if !is_text(text) {
-                return Err(Error::Invalid("the text has control characters".into()));
+                return Err(Error::Unusable("the text has control characters".into()));
             }
         }
         self.detach(id);

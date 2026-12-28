@@ -2,6 +2,7 @@
 
 pub mod anchors;
 pub mod encoding;
+pub mod epub;
 mod formula;
 pub mod html;
 pub mod page;
@@ -11,14 +12,6 @@ mod select;
 mod style;
 pub mod tree;
 
+pub use pack::{Error, Result};
 pub use project::{Context, Found, Projector};
 pub use style::{Look, Stylesheet};
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Error {
-    /// The document is larger than allowed.
-    Limit(String),
-    Invalid(String),
-}
-
-pub type Result<T> = std::result::Result<T, Error>;

@@ -12,6 +12,7 @@ codec.workspace = true
 encoding_rs.workspace = true
 mathml.workspace = true
 media.workspace = true
+pack.workspace = true
 pyext.workspace = true
 sha2.workspace = true
 soup.workspace = true
