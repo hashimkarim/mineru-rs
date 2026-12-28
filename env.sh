@@ -25,3 +25,5 @@ export MINERU_UPDATE_CHECK_ENABLED=false
 export MINERU_RS_CORPORA="${MINERU_RS_CORPORA:-/mnt/mir-project/cache/marker-rs/bench}"
 # No core dumps: systemd stores them on the system disk.
 ulimit -S -c 0
+# The same build of llama.cpp as the reference.
+export MINERU_LLAMA_SERVER="${MINERU_LLAMA_SERVER:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/mineru_llama_cpp/bin/llama-server}"

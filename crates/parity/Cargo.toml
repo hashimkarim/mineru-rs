@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 blocks.workspace = true
+config.workspace = true
 render.workspace = true
 encoding_rs.workspace = true
 docvortex-core.workspace = true

@@ -3,6 +3,7 @@
 mod args;
 pub mod output;
 mod parse;
+mod settings;
 
 use std::process::ExitCode;
 

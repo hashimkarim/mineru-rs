@@ -43,7 +43,7 @@ pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
         options.pages = Selection::parse(pages).expect("a valid selection");
         let data = std::fs::read(path).expect("a readable file");
         let archive = match input::convert(data, extension(path), &models, &options) {
-            Ok(document) => mineru_cli::output::zip(document).expect("an archive"),
+            Ok(document) => mineru_cli::output::zip(document, &Default::default()).expect("an archive"),
             Err(e) => {
                 out.push(json!({"file": path, "pages": pages, "error": e.code.name()}));
                 continue;

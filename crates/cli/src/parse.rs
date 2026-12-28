@@ -6,15 +6,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use blocks::document::Tier;
+use blocks::document::{Document, Tier};
+use config::expand as expand_user;
 use mineru::error::{Code, Error, Result};
 use mineru::input;
 use mineru::models::Models;
 use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
+use render::Delimiters;
 
 use crate::args::{Args, Opt};
-use crate::{output, usage};
+use crate::{output, settings, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit parse [OPTIONS] INPUTS...
@@ -107,14 +109,6 @@ fn split_name(path: &Path) -> (String, String) {
     }
 }
 
-fn home(path: &str) -> PathBuf {
-    match (path.strip_prefix('~'), std::env::var_os("HOME")) {
-        (Some(""), Some(home)) => home.into(),
-        (Some(rest), Some(home)) if rest.starts_with('/') => Path::new(&home).join(&rest[1..]),
-        _ => path.into(),
-    }
-}
-
 /// The files, and those in the folders that can be converted.
 fn expand(inputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
@@ -170,16 +164,7 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
     Ok(out)
 }
 
-/// The folder with the models.
-fn models() -> PathBuf {
-    let base = std::env::var_os("MINERU_MODEL_BASE_DIR").map(PathBuf::from).unwrap_or_else(|| {
-        let own = std::env::var_os("MINERU_HOME").map(PathBuf::from);
-        own.unwrap_or_else(|| home("~/.mineru")).join("models")
-    });
-    base.join("MinerU-4.5_models_onnx")
-}
-
-fn convert(path: &Path, models: &Models, options: &Options) -> Result<blocks::document::Document> {
+fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> {
     let failed = |e: std::io::Error| {
         let code = match e.kind() {
             std::io::ErrorKind::NotFound => Code::FileNotFound,
@@ -195,11 +180,11 @@ fn convert(path: &Path, models: &Models, options: &Options) -> Result<blocks::do
     input::convert(fs::read(path).map_err(failed)?, &split_name(path).1, models, options)
 }
 
-fn save(document: blocks::document::Document, to: &Path, format: Format) -> Result<()> {
+fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) -> Result<()> {
     let content = match format {
-        Format::Markdown => output::markdown(&document).into_bytes(),
+        Format::Markdown => output::markdown(&document, delimiters).into_bytes(),
         Format::MiddleJson => output::middle_json(document).map_err(Error::failed)?.into_bytes(),
-        Format::Zip => output::zip(document).map_err(Error::failed)?,
+        Format::Zip => output::zip(document, delimiters).map_err(Error::failed)?,
     };
     fs::write(to, content).map_err(|e| Error::failed(format!("{}: {e}", to.display())))
 }
@@ -217,9 +202,11 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
-    let mut options = Options::new(tier(args.value("--tier").unwrap_or("standard"))?);
-    options.long_pages = input::long_pages()?;
-    let models = Models::new(models());
+    let config = config::Loaded::load().map_err(usage)?.config;
+    settings::log(&config);
+    let mut options = settings::options(&config, tier(args.value("--tier").unwrap_or("standard"))?)?;
+    let models = settings::models(&config, options.tier)?;
+    let delimiters = settings::delimiters(&config);
     options.ocr = match args.value("--ocr-mode").unwrap_or("auto") {
         "auto" => Ocr::Auto,
         "txt" => Ocr::Txt,
@@ -231,16 +218,17 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     if args.has("--remote") || args.has("--remote-url") {
         return Err(usage("Remote services are not supported yet.".into()));
     }
+    options.describes_pictures = !args.has("--disable-image-analysis");
     if args.rest.is_empty() {
         return Err(usage("At least one input path is required.".into()));
     }
-    let inputs: Vec<PathBuf> = args.rest.iter().map(|path| home(path)).collect();
+    let inputs: Vec<PathBuf> = args.rest.iter().map(|path| expand_user(path)).collect();
     let is_batch = inputs.len() > 1 || inputs[0].is_dir();
     let paths = expand(&inputs)?;
     if paths.is_empty() {
         return Err(usage("No input files found.".into()));
     }
-    let destinations = destinations(&paths, &home(output), format, is_batch)?;
+    let destinations = destinations(&paths, &expand_user(output), format, is_batch)?;
     let folder = destinations[0].parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(folder).map_err(|e| usage(format!("{}: {e}", folder.display())))?;
     let (mut succeeded, mut skipped, mut failed, mut is_stopped) = (0, 0, 0, false);
@@ -266,7 +254,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
                 continue;
             }
         };
-        if let Err(e) = save(document, to, format) {
+        if let Err(e) = save(document, to, format, &delimiters) {
             if !is_batch {
                 return Err(e);
             }

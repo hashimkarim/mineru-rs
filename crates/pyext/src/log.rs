@@ -1,10 +1,19 @@
-//! Messages on standard error, as Python's `logging` writes them for Marker
-//! and Surya.
+//! Messages on standard error, as Python's `logging` writes them.
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The levels of Python's `logging`.
 const LEVELS: [(&str, u8); 5] = [("DEBUG", 10), ("INFO", 20), ("WARNING", 30), ("ERROR", 40), ("CRITICAL", 50)];
+
+/// The rank from which messages are written.
+static LEAST: AtomicU8 = AtomicU8::new(20);
+
+/// Only writes messages of this level, such as `INFO`, and above.
+pub fn set_level(name: &str) {
+    let rank = LEVELS.iter().find(|l| l.0 == name).map_or(0, |l| l.1);
+    LEAST.store(rank, Ordering::Relaxed);
+}
 
 /// A named source of messages.
 pub struct Logger(pub &'static str);
@@ -12,8 +21,7 @@ pub struct Logger(pub &'static str);
 impl Logger {
     fn write(&self, level: &str, message: &str) {
         let rank = |name: &str| LEVELS.iter().find(|l| l.0 == name).map(|l| l.1);
-        let least = crate::env::var("LOGLEVEL").and_then(|l| rank(&l)).unwrap_or(20);
-        if rank(level).is_some_and(|r| r >= least) {
+        if rank(level).is_some_and(|r| r >= LEAST.load(Ordering::Relaxed)) {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             let (time, ms) = (local_time(now.as_secs()), now.subsec_millis());
             eprintln!("{time},{ms:03} [{level}] {}: {message}", self.0);

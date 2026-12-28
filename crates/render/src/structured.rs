@@ -11,11 +11,14 @@ use crate::assets;
 use crate::markdown::{self, Options, escape, inline};
 
 /// Serializes as the structured content of a document.
-pub struct Structured<'a>(pub &'a Document);
+pub struct Structured<'a> {
+    pub document: &'a Document,
+    pub options: &'a Options<'a>,
+}
 
-struct Pages<'a>(&'a [Page]);
-struct Blocks<'a>(&'a [Block]);
-struct Entry<'a>(&'a Block);
+struct Pages<'a>(&'a [Page], &'a Options<'a>);
+struct Blocks<'a>(&'a [Block], &'a Options<'a>);
+struct Entry<'a>(&'a Block, &'a Options<'a>);
 
 #[derive(Serialize)]
 struct Note<'a> {
@@ -29,34 +32,34 @@ struct Note<'a> {
 impl Serialize for Structured<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("pages", &Pages(&self.0.pages))?;
-        self.0.put_head(&mut map)?;
-        map.serialize_entry("is_full_document", &self.0.is_full)?;
+        map.serialize_entry("pages", &Pages(&self.document.pages, self.options))?;
+        self.document.put_head(&mut map)?;
+        map.serialize_entry("is_full_document", &self.document.is_full)?;
         map.end()
     }
 }
 
-impl Serialize for Pages<'_> {
+impl<'a> Serialize for Pages<'a> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
         struct One<'a> {
             page_idx: usize,
             blocks: Blocks<'a>,
         }
-        serializer.collect_seq(self.0.iter().map(|page| One { page_idx: page.index, blocks: Blocks(&page.blocks) }))
+        let one = |page: &'a Page| One { page_idx: page.index, blocks: Blocks(&page.blocks, self.1) };
+        serializer.collect_seq(self.0.iter().map(one))
     }
 }
 
 impl Serialize for Blocks<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.0.iter().map(Entry))
+        serializer.collect_seq(self.0.iter().map(|block| Entry(block, self.1)))
     }
 }
 
 impl Serialize for Entry<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let block = self.0;
-        let options = Options::default();
+        let Entry(block, options) = *self;
         let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("type", block.kind.name())?;
         let is_visual = block.kind.parts().is_some();
@@ -72,13 +75,13 @@ impl Serialize for Entry<'_> {
         }
         let pictured = match block.kind.parts() {
             Some([_, caption, note]) => {
-                map.serialize_entry("content", &markdown::body(block, &options))?;
-                map.serialize_entry("captions", &notes(block, caption, &options))?;
-                map.serialize_entry("footnotes", &notes(block, note, &options))?;
+                map.serialize_entry("content", &markdown::body(block, options))?;
+                map.serialize_entry("captions", &notes(block, caption, options))?;
+                map.serialize_entry("footnotes", &notes(block, note, options))?;
                 block.body().filter(|_| block.kind != Kind::Code)
             }
             None => {
-                map.serialize_entry("content", &text(block, &options))?;
+                map.serialize_entry("content", &text(block, options))?;
                 (block.kind == Kind::Equation).then_some(block)
             }
         };

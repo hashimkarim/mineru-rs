@@ -14,6 +14,7 @@ publish = false
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
 clipper = { path = "crates/clipper" }
+config = { path = "crates/config" }
 cores = { path = "crates/cores" }
 docvortex-core = { path = "vendor/docvortex/core" }
 docvortex-pdfium = { path = "vendor/docvortex/pdfium" }
@@ -40,6 +41,7 @@ smol_str = "0.3"
 regex = "1"
 render = { path = "crates/render" }
 soup = { path = "crates/soup" }
+yaml-rust2 = { version = "0.10", default-features = false }
 xml = { path = "crates/xml" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
@@ -47,6 +49,7 @@ tagged = { path = "crates/tagged" }
 tables = { path = "crates/tables" }
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 vlm = { path = "crates/vlm" }
 vision = { path = "crates/vision" }
 zip = { version = "2", default-features = false, features = ["deflate"] }

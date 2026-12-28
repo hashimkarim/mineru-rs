@@ -15,7 +15,7 @@ use pyext::log::Logger;
 use pyext::re;
 use vision::formula::Place;
 use vision::layout::Label;
-use vlm::{Ask, Reader};
+use vlm::{Ask, Reader, Unavailable};
 
 use crate::basic::{self, Formula, Steps, Work};
 use crate::error::Result;
@@ -284,10 +284,17 @@ fn read_wide(document: &Document, page: &Rgb, blocks: &mut [(usize, Block)], rea
 fn read_texts(reader: &Reader, images: &[Rgb]) -> Result<Vec<Option<String>>> {
     let why = match reader.read_texts(images) {
         Ok(read) => return Ok(read),
+        // no picture can be read any more
+        Err(why) if why.is::<Unavailable>() => return Err(why.into()),
         Err(why) => why,
     };
     LOG.warning(&format!("pictures of text are read one by one: {why}"));
-    Ok(images.iter().map(|image| reader.read_texts(std::slice::from_ref(image)).ok()?.pop()?).collect())
+    let alone = |image| match reader.read_texts(std::slice::from_ref(image)) {
+        Ok(mut read) => Ok(read.pop().flatten()),
+        Err(why) if why.is::<Unavailable>() => Err(why.into()),
+        Err(_) => Ok(None),
+    };
+    images.iter().map(alone).collect()
 }
 
 /// Text with formulas in it as the model writes it, in the form of a line.

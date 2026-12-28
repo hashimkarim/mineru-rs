@@ -20,12 +20,19 @@ pub struct Models {
     formulas: OnceLock<formula::Model>,
     tables: OnceLock<tables::Models>,
     reader: OnceLock<vlm::Reader>,
+    /// Where the large model is, if not here.
+    server: Option<vlm::Remote>,
     pub languages: Guesser,
 }
 
 impl Models {
     pub fn new(folder: PathBuf) -> Self {
         Self { folder, ..Self::default() }
+    }
+
+    /// The same with a server that runs the large model.
+    pub fn with_server(self, server: Option<vlm::Remote>) -> Self {
+        Self { server, ..self }
     }
 
     fn get<'m, T>(&self, place: &'m OnceLock<T>, path: &str, open: impl Fn(&Path) -> Result<T>) -> Result<&'m T> {
@@ -74,9 +81,27 @@ impl Models {
         Self { reader: reader.into(), ..self }
     }
 
-    /// The model that reads parts of pages.
+    /// The model that reads parts of pages. Without a server it is run on this
+    /// computer.
     pub fn reader(&self) -> Result<&vlm::Reader> {
-        self.reader.get().ok_or_else(|| "there is no model for this tier".into())
+        if let Some(server) = &self.server {
+            return self.get(&self.reader, "", |_| Ok(vlm::Reader::new(Box::new(vlm::Client::connect(server)?))));
+        }
+        self.get(&self.reader, "../MinerU2.5-Pro-2605-1.2B-GGUF", |folder| {
+            // a graphics card is only used if somebody asks for it
+            let uses_gpu = match std::env::var("MINERU_LLAMA_CPP_BACKEND").as_deref() {
+                Err(_) | Ok("auto" | "cpu") => false,
+                Ok("vulkan" | "metal") => true,
+                Ok(_) => return Err("MINERU_LLAMA_CPP_BACKEND must be auto, cpu, vulkan or metal".into()),
+            };
+            let setup = vlm::Setup {
+                program: vlm::program()?,
+                model: folder.join("MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"),
+                eyes: folder.join("mmproj-MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"),
+                uses_gpu,
+            };
+            Ok(vlm::Reader::new(Box::new(vlm::Local::new(setup))))
+        })
     }
 
     /// Fails if a model is missing that scans need in the tier `flash`.

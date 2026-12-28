@@ -1,0 +1,13 @@
+[package]
+name = "config"
+description = "MinerU's settings, from its file and the environment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pyext.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+yaml-rust2.workspace = true

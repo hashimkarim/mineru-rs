@@ -43,6 +43,7 @@ fn main() {
     for path in args {
         let lines = match stage.as_str() {
             "objects" => objects(&path),
+            "config" => vec![settings()],
             "collect" => collect::lines(&path),
             "lines" => lines::lines(&path),
             "materialize" => materialize::lines(&path),
@@ -84,6 +85,11 @@ fn main() {
             writeln!(out, "{line}").expect("stdout");
         }
     }
+}
+
+/// All settings, or that they are wrong.
+fn settings() -> Value {
+    config::Loaded::load().map_or(json!("error"), |loaded| loaded.config.tree())
 }
 
 /// The models of the reference.

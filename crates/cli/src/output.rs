@@ -4,6 +4,7 @@ use std::io::{self, Write};
 
 use blocks::block::Block;
 use blocks::document::Document;
+use render::Delimiters;
 use render::files::take_pictures;
 use render::structured::Structured;
 use serde::Serialize;
@@ -58,16 +59,18 @@ pub fn middle_json(mut document: Document) -> serde_json::Result<String> {
     python_json(&document)
 }
 
-pub fn markdown(document: &Document) -> String {
-    render::markdown::render(&document.pages, &render::markdown::Options::default())
+pub fn markdown(document: &Document, delimiters: &Delimiters) -> String {
+    let options = render::markdown::Options { delimiters: delimiters.clone(), ..Default::default() };
+    render::markdown::render(&document.pages, &options)
 }
 
 /// All formats and the pictures in one archive.
-pub fn zip(mut document: Document) -> io::Result<Vec<u8>> {
+pub fn zip(mut document: Document, delimiters: &Delimiters) -> io::Result<Vec<u8>> {
     let mut files = take_pictures(&mut document);
+    let options = render::markdown::Options { delimiters: delimiters.clone(), ..Default::default() };
     let mut add = |name: &str, text: String| files.insert(name.into(), text.into_bytes().into());
-    add("markdown.md", markdown(&document));
-    add("structured_content.json", python_json(&Structured(&document))?);
+    add("markdown.md", markdown(&document, delimiters));
+    add("structured_content.json", python_json(&Structured { document: &document, options: &options })?);
     add("middle_json.json", middle_json(document)?);
     let mut archive = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
     for (name, data) in &files {

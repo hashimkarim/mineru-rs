@@ -2,13 +2,18 @@
 //! and what its answers mean. The port of `mineru_vl_utils`.
 
 mod clean;
+mod client;
 mod code;
+pub mod gguf;
 pub mod layout;
+mod local;
 mod reader;
 mod tables;
 
 use blocks::block::{BBox, Kind};
 
+pub use client::{Client, Remote};
+pub use local::{Local, Setup, Unavailable, program};
 pub use reader::{Ask, Engine, Error, Reader, Request, Result, Task};
 
 /// A part of a page.
