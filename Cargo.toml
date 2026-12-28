@@ -11,6 +11,7 @@ license = "LicenseRef-MinerU"
 publish = false
 
 [workspace.dependencies]
+ammonia = "=4.2.7"
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
 clipper = { path = "crates/clipper" }

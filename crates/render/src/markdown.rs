@@ -7,11 +7,11 @@ mod table;
 
 use std::collections::HashSet;
 
-use ::blocks::block::{Block, Kind};
+use ::blocks::block::Block;
 use ::blocks::post::Page;
 
 use crate::plan::{Planned, plan};
-use crate::{Delimiters, Mode};
+use crate::{Delimiters, Mode, anchors};
 
 /// Writes the picture of a block in its own way.
 pub type WritePicture<'a> = &'a dyn Fn(&Block) -> String;
@@ -26,7 +26,7 @@ pub struct Options<'a> {
 }
 
 pub fn render(pages: &[Page], options: &Options) -> String {
-    let mut writer = blocks::Writer { options, targets: Some(targets(pages)), written: HashSet::new() };
+    let mut writer = blocks::Writer { options, targets: Some(anchors::all(pages).into_iter().map(str::to_string).collect()), written: HashSet::new() };
     let pages: Vec<String> = plan(pages, options.mode)
         .iter()
         .map(|page| {
@@ -55,40 +55,4 @@ pub(crate) fn body(block: &Block, options: &Options) -> String {
 
 fn alone<'a>(options: &'a Options) -> blocks::Writer<'a> {
     blocks::Writer { options, targets: None, written: HashSet::new() }
-}
-
-/// The name by which links find a block, if it shows any text.
-fn anchor(block: &Block) -> Option<&str> {
-    let name = pyext::strip(block.anchor.as_deref()?);
-    (!name.is_empty() && !pyext::strip(&block.plain()).is_empty()).then_some(name)
-}
-
-fn is_annotation(kind: Kind) -> bool {
-    use Kind::*;
-    matches!(
-        kind,
-        ImageCaption
-            | ImageFootnote
-            | TableCaption
-            | TableFootnote
-            | ChartCaption
-            | ChartFootnote
-            | CodeCaption
-            | CodeFootnote
-    )
-}
-
-/// All names that links can lead to.
-fn targets(pages: &[Page]) -> HashSet<String> {
-    let mut names = HashSet::new();
-    for block in pages.iter().flat_map(|page| &page.blocks) {
-        match block.kind {
-            Kind::Text | Kind::DocTitle | Kind::ParagraphTitle | Kind::PageFootnote => names.extend(anchor(block)),
-            Kind::Image | Kind::Table | Kind::Chart | Kind::Code => {
-                names.extend(block.children().iter().filter(|c| is_annotation(c.kind)).filter_map(anchor));
-            }
-            _ => {}
-        }
-    }
-    names.into_iter().map(str::to_string).collect()
 }

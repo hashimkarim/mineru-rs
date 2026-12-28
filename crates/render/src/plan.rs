@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use blocks::block::{Block, Content, Kind};
+use blocks::block::{Block, Content, Kind, Place};
 use blocks::post::Page;
 use blocks::span::{self, Span};
 use blocks::table::merge::{Columns, merge};
@@ -41,6 +41,28 @@ pub fn plan(pages: &[Page], mode: Mode) -> Vec<Vec<Planned<'_>>> {
     pages.iter().map(|page| all.by_ref().take(page.blocks.len()).collect()).collect()
 }
 
+/// Notes in all blocks where they stand.
+pub fn note_places(pages: &mut [Page]) {
+    fn note(block: &mut Block, page: usize, index: usize, path: &[usize]) {
+        block.hints.places = block.bbox.map(|bbox| Place { page, index, path: path.to_vec(), bbox }).into_iter().collect();
+        for (at, child) in block.children_mut().iter_mut().enumerate() {
+            note(child, page, index, &[path, &[at]].concat());
+        }
+    }
+    for page in pages {
+        for block in &mut page.blocks {
+            note(block, page.index, block.index.unwrap_or_default(), &[]);
+        }
+    }
+}
+
+/// Adds the places of a block that is joined to another.
+fn add_places(to: &mut Cow<Block>, from: &Block) {
+    if !from.hints.places.is_empty() {
+        to.to_mut().hints.places.extend_from_slice(&from.hints.places);
+    }
+}
+
 fn children<'b>(block: &'b mut Cow<Block>) -> Option<&'b mut Vec<Block>> {
     match &mut block.to_mut().content {
         Content::Blocks(blocks) => Some(blocks),
@@ -71,10 +93,12 @@ fn join_text(all: &mut [Planned], mode: Mode) {
                 if let Some(tail) = children(&mut previous.block).and_then(|items| items.last_mut()) {
                     let parts = std::iter::once(tail.spans()).chain(current.parts.iter().copied());
                     tail.content = Content::Spans(span::join(parts));
+                    tail.hints.places.extend_from_slice(&current.block.hints.places);
                 }
             } else {
                 previous.parts.extend(&current.parts);
             }
+            add_places(&mut previous.block, &current.block);
             current.is_removed = true;
         }
         if kind == Kind::Text && !current.is_removed {
@@ -116,6 +140,7 @@ fn join_lists(all: &mut [Planned], mode: Mode) {
             if let Some(items) = children(&mut previous.block) {
                 items.extend_from_slice(current.block.children());
             }
+            add_places(&mut previous.block, &current.block);
             current.is_removed = true;
         } else {
             (last, last_references) = (Some(at), Some(at));
@@ -139,6 +164,15 @@ fn join_tables(all: &mut [Planned]) {
             && let Some(merged) = merge(&target.block, &current.block, columns.as_ref(), false)
         {
             target.block = Cow::Owned(merged.table);
+            add_places(&mut target.block, &current.block);
+            let body = |block: &Block| block.body().map(|body| body.hints.places.clone()).unwrap_or_default();
+            let places = body(&current.block);
+            if !places.is_empty()
+                && let Some(children) = children(&mut target.block)
+                && let Some(body) = children.iter_mut().find(|child| child.kind == Kind::TableBody)
+            {
+                body.hints.places.extend(places);
+            }
             columns = Some(merged.columns);
             current.is_removed = true;
         }

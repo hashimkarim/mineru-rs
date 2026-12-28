@@ -217,6 +217,19 @@ impl Soup {
         }
     }
 
+    /// Gives a tag these attributes and no others.
+    pub fn set_attrs(&mut self, id: Id, new: Vec<(String, String)>) {
+        if let NodeKind::Tag { attrs, .. } = &mut self.nodes[id].kind {
+            *attrs = new.into_iter().map(|(name, value)| (name, AttrValue::Text(value))).collect();
+        }
+    }
+
+    pub fn rename(&mut self, id: Id, new: &str) {
+        if let NodeKind::Tag { name, .. } = &mut self.nodes[id].kind {
+            *name = new.into();
+        }
+    }
+
     pub fn append(&mut self, parent: Id, child: Id) {
         self.insert(parent, usize::MAX, child);
     }
@@ -227,6 +240,12 @@ impl Soup {
         self.nodes[child].parent = Some(parent);
         let children = self.children_mut(parent);
         children.insert(at.min(children.len()), child);
+    }
+
+    pub fn insert_before(&mut self, next: Id, new: Id) {
+        self.extract(new);
+        let Some((parent, at)) = self.index(next) else { return };
+        self.insert(parent, at, new);
     }
 
     /// Takes over the nodes of `other` without giving them a place yet. Their
@@ -241,6 +260,16 @@ impl Soup {
             node
         }));
         offset
+    }
+
+    /// Puts all of another tree in the place of a node.
+    pub fn replace_with_all(&mut self, id: Id, other: Soup) {
+        let tops: Vec<Id> = other.children(0).to_vec();
+        let offset = self.absorb(other);
+        for top in tops {
+            self.insert_before(id, top + offset);
+        }
+        self.extract(id);
     }
 
     pub fn extract(&mut self, id: Id) {

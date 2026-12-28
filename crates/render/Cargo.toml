@@ -7,10 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ammonia.workspace = true
 blocks.workspace = true
+media.workspace = true
 pyext.workspace = true
 serde.workspace = true
-soup.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true
+soup.workspace = true

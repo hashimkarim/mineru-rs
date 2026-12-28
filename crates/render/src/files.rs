@@ -7,21 +7,48 @@ use std::sync::Arc;
 use blocks::block::{Block, Content, Kind, Picture};
 use blocks::document::Document;
 use pyext::re;
+use pyext::url::Url;
+use soup::Soup;
 
 /// The files by their paths.
 pub type Files = BTreeMap<String, Arc<[u8]>>;
 
 /// Moves all pictures of a document into files with the page, the kind and the
-/// number of the block in their names.
-pub fn take_pictures(document: &mut Document) -> Files {
+/// number of the block in their names. Refuses documents that show files which
+/// are no pictures or are not there.
+pub fn take_pictures(document: &mut Document) -> Result<Files, String> {
     let mut files = Files::new();
     for page in &mut document.pages {
         for block in &mut page.blocks {
             let owner = (block.kind, block.index);
             take(block, page.index, owner, &mut files);
+            check(block, &files)?;
         }
     }
-    files
+    for (path, data) in &files {
+        if !media::is_valid(data, path.rsplit('.').next().unwrap_or_default()) {
+            return Err(format!("not a picture: {path}"));
+        }
+    }
+    Ok(files)
+}
+
+/// Whether all pictures that a block shows are there: `validate_materialized_assets`.
+fn check(block: &Block, files: &Files) -> Result<(), String> {
+    let is_there = |path: &str| files.contains_key(path).then_some(()).ok_or_else(|| format!("no picture: {path}"));
+    block.image.path.as_deref().filter(|path| !path.is_empty()).map_or(Ok(()), is_there)?;
+    if let (Kind::ImageBody | Kind::TableBody | Kind::ChartBody, Content::Plain(html)) = (block.kind, &block.content)
+        && html.to_lowercase().contains("<img")
+    {
+        let soup = Soup::parse(html);
+        for id in soup.find_all(0, &["img"]) {
+            let Some(source) = soup.attr_str(id, "src").filter(|source| !source.is_empty()) else { continue };
+            if !Url::split(source).is_some_and(|url| matches!(url.scheme.as_str(), "http" | "https")) {
+                is_there(source)?;
+            }
+        }
+    }
+    block.children().iter().try_for_each(|child| check(child, files))
 }
 
 fn extension(format: &str) -> String {

@@ -5,6 +5,7 @@ pub mod block;
 pub mod document;
 pub mod normalize;
 pub mod post;
+pub mod read;
 pub mod span;
 pub mod table;
 pub mod text;

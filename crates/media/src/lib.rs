@@ -7,6 +7,10 @@ use blocks::block::Picture;
 use pyext::log::Logger;
 use pyext::round0;
 
+mod drawing;
+
+pub use drawing::generated_png;
+
 const LOG: Logger = Logger("media");
 
 /// How large a picture may be, in bytes.

@@ -33,6 +33,7 @@ mod risk;
 mod tables;
 mod tagged;
 mod titles;
+mod written;
 
 use std::io::Write;
 
@@ -85,6 +86,7 @@ fn main() {
             "long" => long::lines(&path),
             "layout" => layout::lines(&path),
             "render" => self::render::lines(&path),
+            "to_html" => written::html(&path),
             "risk" => risk::lines(&path),
             "page" => page::lines(&path),
             other => panic!("no stage {other}"),

@@ -182,6 +182,30 @@ pub struct Hints {
     pub label: Option<String>,
     /// The numbers of the elements that its text comes from.
     pub sources: Vec<usize>,
+    /// Where it and what was joined to it stand in the document.
+    pub places: Vec<Place>,
+}
+
+/// The place of a block in a document.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Place {
+    #[serde(rename = "page_idx")]
+    pub page: usize,
+    /// The number of the block on the page.
+    #[serde(rename = "block_index")]
+    pub index: usize,
+    /// The way to a block in it.
+    #[serde(rename = "child_path")]
+    pub path: Vec<usize>,
+    pub bbox: BBox,
+}
+
+impl Place {
+    /// A name for the block.
+    pub fn name(&self) -> String {
+        let path: String = self.path.iter().map(|part| format!("-c{part}")).collect();
+        format!("p{}-b{}{path}", self.page, self.index)
+    }
 }
 
 /// Small pictures that stand inside a text: a stamp, a button, a symbol.

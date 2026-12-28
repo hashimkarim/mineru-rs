@@ -1,7 +1,10 @@
 //! Writes documents: the port of DocVortex's `render` package.
 
+mod anchors;
 mod assets;
 pub mod files;
+pub mod html;
+mod items;
 pub mod markdown;
 mod plan;
 pub mod structured;

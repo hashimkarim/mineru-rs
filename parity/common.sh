@@ -49,6 +49,10 @@ corpus() { # name: its files, one per line
     made-html) find "$D/made/$1" -type f ;; # see parity/make_html.py
     made-svg) find "$D/made/$1" -name "*.html" ;; # see parity/make_svg.py
     made-mhtml) find "$D/made/$1" -type f ;; # see parity/make_mhtml.py
+    # What Python wrote for the files of another corpus with the tier `flash` or `basic`.
+    from-basic-*) find "$STAGES/ref/basic/${1#from-basic-}" -name '*.jsonl' ;;
+    from-*) find "$STAGES/ref/flash/${1#from-}" -name '*.jsonl' ;;
+    documents) find "$D/made/$1" -name '*.jsonl' ;; # see parity/make_documents.py
     web | weasy) find "$B/$1" -name '*.html' ;;
     broken-zips) find "$B/$1" -type f ;;
     olmocr) find "$B/olmocr/pdfs" -name '*.pdf' ;;

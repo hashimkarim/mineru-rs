@@ -66,7 +66,7 @@ pub fn markdown(document: &Document, delimiters: &Delimiters) -> String {
 
 /// All formats and the pictures in one archive.
 pub fn zip(mut document: Document, delimiters: &Delimiters) -> io::Result<Vec<u8>> {
-    let mut files = take_pictures(&mut document);
+    let mut files = take_pictures(&mut document).map_err(io::Error::other)?;
     let options = render::markdown::Options { delimiters: delimiters.clone(), ..Default::default() };
     let mut add = |name: &str, text: String| files.insert(name.into(), text.into_bytes().into());
     add("markdown.md", markdown(&document, delimiters));

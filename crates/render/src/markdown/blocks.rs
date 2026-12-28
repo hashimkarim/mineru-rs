@@ -2,14 +2,15 @@
 
 use std::collections::HashSet;
 
-use blocks::block::{Block, Content, Kind};
+use blocks::block::{Block, Kind};
 use blocks::span::{self, Span};
 use pyext::re;
 
-use super::{Options, anchor, escape, inline, is_annotation, table};
-use crate::Delimiters;
-use crate::assets;
+use super::{Options, escape, inline, table};
+use crate::anchors::{anchor, is_annotation};
+use crate::items::{needs_bullets, without_page};
 use crate::plan::Planned;
+use crate::{Delimiters, assets};
 
 pub struct Writer<'a> {
     pub options: &'a Options<'a>,
@@ -240,39 +241,13 @@ fn details(content: &str, block: &Block, name: &str) -> String {
     format!("<details>\n<summary>{name}</summary>\n\n{content}\n</details>")
 }
 
-/// Whether most entries of a list of references have no number.
-fn needs_bullets(block: &Block) -> bool {
-    if block.sub_type.as_deref() != Some("ref_text") {
-        return false;
-    }
-    let texts = block.children().iter().filter(|c| matches!(c.content, Content::Spans(_))).map(Block::plain);
-    let texts: Vec<String> = texts.map(|t| pyext::lstrip(&t).to_string()).filter(|t| !t.is_empty()).collect();
-    let numbered = texts.iter().filter(|t| re!(r"^\D{0,4}\d").is_match(t)).count();
-    !texts.is_empty() && numbered * 2 <= texts.len()
-}
-
-/// A line of contents without its page number.
-fn without_page(spans: &[Span]) -> Vec<Span> {
-    let mut spans = span::normalize(spans.to_vec());
-    let text = span::plain(&spans);
-    let Some(tab) = text.rfind('\t') else { return spans };
-    if is_page(pyext::strip(&text[tab + 1..])) {
-        spans = span::slice(&spans, 0, pyext::len(&text[..tab]));
-    }
-    span::map_text(spans, &|text| text.replace('\t', " "))
-}
-
-fn is_page(text: &str) -> bool {
-    !text.is_empty()
-        && pyext::len(text) <= 12
-        && (pyext::all(text, pyext::is_digit) || re!(r"(?i)^(?:[ivxlcdm]+|[A-Za-z])\Z").is_match(text))
-}
-
 #[cfg(test)]
 mod tests {
+    use blocks::block::Content;
+    use blocks::post::Page;
+
     use super::*;
     use crate::markdown::render;
-    use blocks::post::Page;
 
     fn text(kind: Kind, content: &str) -> Block {
         Block::new(kind, None, Content::Spans(vec![Span::text(content)]))

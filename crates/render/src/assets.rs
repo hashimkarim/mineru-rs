@@ -19,11 +19,12 @@ fn join(base: &str, path: &str) -> String {
     format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
 }
 
-/// Escapes all but what may stand in an address.
+/// Escapes all but what may stand in an address, except in data URIs.
 pub fn quote(address: &str) -> String {
-    if address.starts_with("data:") {
-        return address.to_string();
-    }
+    if address.starts_with("data:") { address.to_string() } else { escape(address) }
+}
+
+pub fn escape(address: &str) -> String {
     let mut out = String::with_capacity(address.len());
     for byte in address.bytes() {
         if byte.is_ascii_alphanumeric() || b"/:#?&=%@+~,;!$'*-._".contains(&byte) {

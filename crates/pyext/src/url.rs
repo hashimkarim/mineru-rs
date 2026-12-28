@@ -149,6 +149,11 @@ impl Url {
         (host, Some(port).filter(|port| !port.is_empty()))
     }
 
+    /// The host in the case that it is written in.
+    pub fn host(&self) -> &str {
+        self.host_and_port().0
+    }
+
     pub fn has_host(&self) -> bool {
         !self.host_and_port().0.is_empty()
     }
