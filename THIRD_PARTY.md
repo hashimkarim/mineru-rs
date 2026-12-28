@@ -8,7 +8,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | DocVortex | 0.10.0 | MIT, parts Apache-2.0 and BSD-3-Clause ([licence](vendor/docvortex/LICENSE.md)) | `vendor/docvortex`: two of its Rust crates as published; its Python parts are ported in `crates` |
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `ftfy`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup`, `xml`; the sessions in `vision` |
 | mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
-| Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, part of the program |
+| Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, `crates/glyphs/src/aileron.ttf`, part of the program |
 | CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec`; the rules of `email` in `crates/markup/src/mime.rs` |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |
@@ -33,6 +33,10 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | mammoth | 1.13.1 | BSD-2-Clause | `crates/mammoth` (from marker-rs): tables of Word files as HTML |
 | python-docx | 1.2.0 | MIT | `crates/office/src/word`: which parts, styles and properties are found; `default-styles.xml` as published |
 | openpyxl | 3.1.5 | MIT | `crates/office/src/sheet`: the values of a workbook, dates and number formats |
+| FreeType | 2.14.3 | FTL ([text](vendor/freetype/FTL.TXT)): portions of this software are copyright © 2026 The FreeType Project (www.freetype.org) | `vendor/freetype` as published, only what is built; `crates/glyphs` |
+| Raqm, as in Pillow | 0.11.0 | MIT | `crates/glyphs/src/layout.rs`: which parts of a text are shaped together |
+| HarfBuzz, through the crate `rustybuzz` 0.20 (MIT) | | MIT | linked by `crates/glyphs` |
+| metafile-render | 0.4.2 | MIT | `crates/metafile`, `crates/glyphs/src/find.rs`: drawings in WMF and EMF |
 | resvg, with usvg and tiny-skia | 0.48.1 | Apache-2.0 or MIT; BSD-3-Clause | linked by `crates/media` |
 | resvg_py | 0.5.0 | MIT | `crates/media`: which options it draws with |
 | Adobe Glyph List, through fontTools 4 | | BSD-3-Clause (Adobe) | `crates/pdfdoc/data/agl.txt` |

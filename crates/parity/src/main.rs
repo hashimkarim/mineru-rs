@@ -14,6 +14,7 @@ mod finals;
 mod formulas;
 mod image;
 mod layout;
+mod letters;
 mod lines;
 mod long;
 mod marginals;
@@ -68,6 +69,7 @@ fn main() {
             "latex" => mfr::repairs(&path),
             "equations" => self::equations::lines(path.as_ref()),
             "bent" => bent::lines(&path),
+            "letters" => letters::lines(path.as_ref()),
             "read" => read::lines(&path),
             "classify" => classify::lines(&path),
             "flash" => finals::lines(&path, blocks::document::Tier::Flash),

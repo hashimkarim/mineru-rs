@@ -23,6 +23,7 @@ encoding_rs = "0.8"
 fetch = { path = "crates/fetch" }
 fancy-regex = "0.16"
 flate2 = "1"
+glyphs = { path = "crates/glyphs" }
 ftfy = { path = "crates/ftfy" }
 imgops = { path = "crates/imgops" }
 libc = "0.2"

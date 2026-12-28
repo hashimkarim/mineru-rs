@@ -148,6 +148,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
 | `mineru-kit vlm-server` | done for llama.cpp | `parity/vlm_server.py`: the options for llama.cpp equal in 684 of 684 combinations of options and variables |
 | `office::word`, `mammoth`, `equations`: Word files (DOCX) with lists, tables, formulas of Word and MathType, charts, headers and footers | done but for drawings in WMF and EMF, which show a fixed picture | `parity/stage.sh equations equations`: 80,085 of 80,085 lines equal; `parity/stage.sh flash docx` (511 files): all lines equal but for 108 texts with such a drawing and one file with a password, which Python gives to its DOC reader |
+| `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -180,6 +181,13 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - The two pictures that stand for a drawing which cannot be shown, or is too
   large, are always the same files. Python draws them with whatever font the
   machine has; they are what it draws with Liberation Sans.
+- Texts in WMF and EMF drawings: the FreeType inside of Pillow asks HarfBuzz
+  which glyphs are superscripts and hints those apart, in fonts without hints
+  of their own; and HarfBuzz places accents by the hinted glyph in fonts
+  without rules for them. The port does neither, so that a few pixels of such
+  letters differ (48 of 20,000 random texts).
+- The name of a font in a drawing is only looked up among the fonts of the
+  system. Python also opens a file of that name from the current folder.
 - PNG files inside of documents are packed by another library than Pillow's, so
   their bytes differ. `parity/compare.py` compares their mode, size and every
   pixel.

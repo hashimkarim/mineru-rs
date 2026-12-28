@@ -19,6 +19,7 @@ corpus() { # name: its files, one per line
   case $1 in
     upstream-tables) find "$D/made/$1" -name "*.jsonl" ;; # see parity/upstream
     latex) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_latex.py
+    letters) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_letters.py
     equations) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_equations.py
     bent) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_bent.py
     upstream-pdfs | seals) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_seals.py
