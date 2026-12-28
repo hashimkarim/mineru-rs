@@ -8,6 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
+use client::Detail;
 use markup::page;
 use mineru::pdf::Stop;
 use ureq::Agent;
@@ -17,7 +18,6 @@ use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 use crate::files::{Blob, Files};
-use crate::problem::Detail;
 use crate::request::Input;
 
 fn is_public_v4(address: Ipv4Addr) -> bool {
@@ -102,13 +102,11 @@ fn failed(e: impl fmt::Display) -> Detail {
     Detail::new("parse_failed", e.to_string())
 }
 
-impl From<ureq::Error> for Detail {
-    fn from(e: ureq::Error) -> Self {
-        let is_private = |e: &io::Error| e.get_ref().is_some_and(|inner| inner.is::<NotPublic>());
-        match &e {
-            ureq::Error::Io(inner) if is_private(inner) => Self::new("unsupported_source", NotPublic.to_string()),
-            _ => failed(e),
-        }
+fn unreachable(e: ureq::Error) -> Detail {
+    let is_private = |e: &io::Error| e.get_ref().is_some_and(|inner| inner.is::<NotPublic>());
+    match &e {
+        ureq::Error::Io(inner) if is_private(inner) => Detail::new("unsupported_source", NotPublic.to_string()),
+        _ => failed(e),
     }
 }
 
@@ -139,7 +137,7 @@ impl Downloads {
 
     pub fn get(&self, files: &Arc<Files>, input: &Input, stop: &Stop) -> Result<Download, Detail> {
         let url = input.url.as_deref().and_then(crate::request::web_address).ok_or_else(|| failed("no address"))?;
-        let mut answer = self.agent.get(url.as_str()).call()?;
+        let mut answer = self.agent.get(url.as_str()).call().map_err(unreachable)?;
         if !answer.status().is_success() {
             return Err(failed(format!("the server of the file answered {}", answer.status())));
         }

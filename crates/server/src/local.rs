@@ -7,8 +7,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use blocks::document::Tier;
+use client::{Detail, Parsed, Status};
 use markup::page;
-use mineru::error::{Code, Error};
 use mineru::input::{self, Origin};
 use mineru::models::Models;
 use mineru::pdf::Stop;
@@ -19,9 +19,9 @@ use render::Delimiters;
 use crate::VERSION;
 use crate::download::{Download, Downloads};
 use crate::files::{Blob, Files};
-use crate::problem::{Detail, Problem, Result};
+use crate::problem::{Problem, Result};
 use crate::request::{Input, Options, choose_tier, web_address};
-use crate::tasks::{Backend, Parsed, Progress, Reporter, Status, Work};
+use crate::tasks::{Backend, Progress, Reporter, Work};
 use crate::time::{now, stamp};
 
 const LOG: Logger = Logger("mineru.server");
@@ -40,17 +40,6 @@ pub struct Settings {
     pub allows_http: bool,
     pub options: mineru::pdf::Options,
     pub delimiters: Delimiters,
-}
-
-impl From<Error> for Detail {
-    fn from(e: Error) -> Self {
-        let param = match e.code {
-            Code::PageRangeInvalid => Some("page_range".into()),
-            Code::FileTypeUnsupported => Some("input".into()),
-            _ => None,
-        };
-        Self { param, ..Self::new(e.code.name(), e.message) }
-    }
 }
 
 /// What was converted since the start.

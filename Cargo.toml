@@ -15,6 +15,7 @@ ammonia = "=4.2.7"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
 blocks = { path = "crates/blocks" }
+client = { path = "crates/client" }
 clipper = { path = "crates/clipper" }
 codec = { path = "crates/codec" }
 config = { path = "crates/config" }
@@ -31,6 +32,7 @@ ftfy = { path = "crates/ftfy" }
 getrandom = "0.4"
 http-body = "1"
 http-body-util = "0.1"
+httpdate = "1"
 imgops = { path = "crates/imgops" }
 libc = "0.2"
 libwebp-sys = "0.14"

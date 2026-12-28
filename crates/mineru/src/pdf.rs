@@ -37,6 +37,14 @@ pub enum Ocr {
 }
 
 impl Ocr {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Txt => "txt",
+            Self::Ocr => "ocr",
+        }
+    }
+
     pub fn named(name: &str) -> Option<Self> {
         match name {
             "auto" => Some(Self::Auto),

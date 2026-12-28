@@ -319,6 +319,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "client"
+version = "4.5.6"
+dependencies = [
+ "blocks",
+ "getrandom 0.4.4",
+ "httpdate",
+ "media",
+ "mineru",
+ "pack",
+ "pyext",
+ "render",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "clipper"
 version = "4.5.6"
 dependencies = [
@@ -1272,6 +1291,7 @@ name = "mineru-cli"
 version = "4.5.6"
 dependencies = [
  "blocks",
+ "client",
  "config",
  "cores",
  "fetch",
@@ -2046,6 +2066,7 @@ version = "4.5.6"
 dependencies = [
  "axum",
  "blocks",
+ "client",
  "flate2",
  "getrandom 0.4.4",
  "http-body",

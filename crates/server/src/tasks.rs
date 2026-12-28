@@ -4,58 +4,16 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
+use client::{Detail, Parsed, Status};
 use mineru::pdf::Stop;
-use serde::Serialize;
 
 use crate::files::{Blob, Files, Incoming};
-use crate::problem::{Detail, Problem, Result};
+use crate::problem::{Problem, Result};
 use crate::request::{Input, Options};
 use crate::time::{now, stamp, token};
 
 /// The seconds in which files can be sent.
 pub const UPLOAD_SECONDS: u64 = 3600;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Status {
-    #[default]
-    WaitingFile,
-    Pending,
-    Running,
-    Completed,
-    /// Some files of the task failed.
-    Partial,
-    Failed,
-    Canceled,
-}
-
-impl Status {
-    pub fn is_final(self) -> bool {
-        matches!(self, Self::Completed | Self::Partial | Self::Failed | Self::Canceled)
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::WaitingFile => "waiting-file",
-            Self::Pending => "pending",
-            Self::Running => "running",
-            Self::Completed => "completed",
-            Self::Partial => "partial",
-            Self::Failed => "failed",
-            Self::Canceled => "canceled",
-        }
-    }
-}
-
-/// How a file was converted.
-#[derive(Clone, Debug, Serialize, serde::Deserialize)]
-pub struct Parsed {
-    pub tier: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parser_version: Option<String>,
-}
 
 /// What is known about a file.
 #[derive(Clone, Debug, Default)]

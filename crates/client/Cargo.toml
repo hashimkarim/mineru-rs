@@ -1,0 +1,22 @@
+[package]
+name = "client"
+description = "Speaks to a parse server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blocks.workspace = true
+getrandom.workspace = true
+httpdate.workspace = true
+media.workspace = true
+mineru.workspace = true
+pack.workspace = true
+pyext.workspace = true
+render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+url.workspace = true

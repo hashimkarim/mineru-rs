@@ -7,6 +7,7 @@ use axum::body::Body;
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use blocks::document::Tier;
+use client::{Detail, Parsed, Status};
 use render::output::Format;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -14,9 +15,9 @@ use serde_json::{Value, json};
 use crate::files::Files;
 use crate::http::{self, Call, Service, json_response, not_found, ok, text};
 use crate::local::Local;
-use crate::problem::{Detail, Problem, Result};
+use crate::problem::{Problem, Result};
 use crate::request::{self, MAX_FILES};
-use crate::tasks::{Entry, Parsed, Status, Task, Tasks, UPLOAD_SECONDS};
+use crate::tasks::{Entry, Task, Tasks, UPLOAD_SECONDS};
 use crate::{VERSION, docs};
 
 /// The header by which a caller keeps results from being deleted.

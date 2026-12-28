@@ -7,18 +7,17 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use blocks::document::{Document, Tier};
+use client::{Failure, OFFICIAL, Order, Remote};
 use config::expand as expand_user;
 use mineru::error::{Code, Error, Result};
 use mineru::input::{self, split_name};
 use mineru::models::Models;
 use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
-use render::Delimiters;
+use mineru::settings;
+use render::{Delimiters, output};
 
 use crate::args::{Args, Opt};
-use mineru::settings;
-use render::output;
-
 use crate::usage;
 
 const HELP: &str = "\
@@ -149,7 +148,14 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
     Ok(out)
 }
 
-fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> {
+/// Who converts the files.
+enum Converter {
+    Here { models: Box<Models>, options: Box<Options> },
+    There { server: Remote, order: Order },
+}
+
+/// Reads a file, if it is of a kind that can be converted.
+fn check(path: &Path) -> Result<()> {
     let failed = |e: std::io::Error| {
         let code = match e.kind() {
             std::io::ErrorKind::NotFound => Code::FileNotFound,
@@ -162,7 +168,41 @@ fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> 
     if !fs::metadata(path).map_err(failed)?.is_file() || !is_known {
         return Err(Error::new(Code::FileTypeUnsupported, format!("Unsupported file type: {}", path.display())));
     }
-    input::convert(fs::read(path).map_err(failed)?, path, models, options)
+    Ok(())
+}
+
+impl Converter {
+    fn convert(&self, path: &Path) -> std::result::Result<Document, Failure> {
+        check(path)?;
+        match self {
+            Self::Here { models, options } => {
+                let data = fs::read(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
+                Ok(input::convert(data, path, models, options)?)
+            }
+            Self::There { server, order } => Ok(server.convert(path, order, |_| {})?.document),
+        }
+    }
+}
+
+/// The address of the server, if one is to convert the files.
+fn server_url(args: &Args) -> Result<Option<&str>> {
+    match (args.has("--remote"), args.value("--remote-url").filter(|url| !url.is_empty())) {
+        (true, Some(_)) => Err(usage("--remote and --remote-url are mutually exclusive.".into())),
+        (true, None) => Ok(Some(OFFICIAL)),
+        (false, url) => Ok(url),
+    }
+}
+
+/// Files of other kinds than PDF and pictures cannot be read more carefully.
+fn check_tier(path: &Path, tier: Tier) -> Result<()> {
+    let extension = split_name(path).1.to_lowercase();
+    if tier != Tier::Flash && input::FLASH_ONLY.contains(&extension.as_str()) {
+        let tier = tier.name();
+        return Err(Error::failed(format!(
+            "Tier '{tier}' is only supported for PDF and image files; '{extension}' files use tier 'flash'."
+        )));
+    }
+    Ok(())
 }
 
 fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) -> Result<()> {
@@ -175,9 +215,9 @@ fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) 
 }
 
 /// Whether the other files are still worth a try after this error.
-fn is_about_file(code: Code) -> bool {
+fn is_about_file(code: &str) -> bool {
     use Code::*;
-    matches!(code, FileCorrupted | FileEncrypted | ResourceLimit | FileNotFound | FilePermissionDenied)
+    [FileCorrupted, FileEncrypted, ResourceLimit, FileNotFound, FilePermissionDenied].iter().any(|c| c.name() == code)
 }
 
 pub fn run(words: &[&str]) -> Result<ExitCode> {
@@ -188,17 +228,26 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     }
     let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
     let config = settings::load()?;
-    let mut options = settings::options(&config, tier(args.value("--tier").unwrap_or("standard"))?)?;
-    let models = settings::models(&config, options.tier)?;
-    let delimiters = settings::delimiters(&config);
+    let given = args.value("--tier").map(tier).transpose()?;
     let mode = args.value("--ocr-mode").unwrap_or("auto");
-    options.ocr = Ocr::named(mode).ok_or_else(|| usage(format!("Unsupported OCR mode: {mode}")))?;
+    let ocr = Ocr::named(mode).ok_or_else(|| usage(format!("Unsupported OCR mode: {mode}")))?;
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
-    options.pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
-    if args.has("--remote") || args.has("--remote-url") {
-        return Err(usage("Remote services are not supported yet.".into()));
-    }
-    options.describes_pictures = !args.has("--disable-image-analysis");
+    let pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
+    let delimiters = settings::delimiters(&config);
+    let converter = match server_url(&args)? {
+        Some(url) => {
+            let server = Remote::new(Some(url), args.value("--api-key")).map_err(|e| usage(e.message))?;
+            let order = Order { tier: given, ocr: Some(ocr.name()), pages: pages.normalized() };
+            Converter::There { server, order }
+        }
+        None => {
+            let mut options = settings::options(&config, given.unwrap_or(Tier::Standard))?;
+            (options.ocr, options.pages) = (ocr, pages);
+            options.describes_pictures = !args.has("--disable-image-analysis");
+            let models = settings::models(&config, options.tier)?;
+            Converter::Here { models: models.into(), options: options.into() }
+        }
+    };
     if args.rest.is_empty() {
         return Err(usage("At least one input path is required.".into()));
     }
@@ -211,23 +260,25 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     let destinations = destinations(&paths, &expand_user(output), format, is_batch)?;
     let folder = destinations[0].parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(folder).map_err(|e| usage(format!("{}: {e}", folder.display())))?;
+    if let (false, Converter::Here { .. }, Some(tier)) = (is_batch, &converter, given) {
+        check_tier(&paths[0], tier)?;
+    }
     let (mut succeeded, mut skipped, mut failed, mut is_stopped) = (0, 0, 0, false);
     for (path, to) in paths.iter().zip(&destinations) {
-        let result = convert(path, &models, &options);
-        let document = match result {
+        let document = match converter.convert(path) {
             Ok(document) => document,
             Err(e) if !is_batch => {
-                return Err(Error::new(e.code, format!("Failed to parse {}: {e}", path.display())));
+                return Err(Error::failed(format!("Failed to parse {}: [{}] {e}", path.display(), e.code)));
             }
-            Err(e) if e.code == Code::FileTypeUnsupported => {
+            Err(e) if e.code == Code::FileTypeUnsupported.name() => {
                 skipped += 1;
-                println!("Skipped {}: [{}] {e}", path.display(), e.code.name());
+                println!("Skipped {}: [{}] {e}", path.display(), e.code);
                 continue;
             }
             Err(e) => {
                 failed += 1;
-                eprintln!("Error: Failed to parse {}: [{}] {e}", path.display(), e.code.name());
-                is_stopped = !is_about_file(e.code);
+                eprintln!("Error: Failed to parse {}: [{}] {e}", path.display(), e.code);
+                is_stopped = !is_about_file(&e.code);
                 if is_stopped {
                     break;
                 }

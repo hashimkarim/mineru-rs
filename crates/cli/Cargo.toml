@@ -16,6 +16,7 @@ path = "src/bin/mineru_kit.rs"
 
 [dependencies]
 blocks.workspace = true
+client.workspace = true
 config.workspace = true
 cores.workspace = true
 fetch.workspace = true

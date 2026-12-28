@@ -2,25 +2,10 @@
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde::{Deserialize, Serialize};
+use client::Detail;
 use serde_json::json;
 
 use crate::http::json_response;
-
-/// What an answer says about an error.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Detail {
-    pub code: String,
-    pub message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub param: Option<String>,
-}
-
-impl Detail {
-    pub fn new(code: &str, message: impl Into<String>) -> Self {
-        Self { code: code.into(), message: message.into(), param: None }
-    }
-}
 
 #[derive(Clone, Debug)]
 pub struct Problem {
