@@ -105,8 +105,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - **Installed:** `tools/package.sh` makes a folder with the programs, the
   libraries they load and all licences. It runs with `env -i` and an empty HOME,
   without `env.sh`, and leaves no `Microsoft` folder there. The install size is
-  that of this folder. Its size is 99 MB, of which llama.cpp is 41 MB
-  (without its Vulkan part); models are downloaded separately.
+  that of this folder. It is 176 MB with the libraries for graphics cards, and
+  120 MB without them (`--cpu`); models are downloaded separately.
 - **Robustness:** one bad or hostile file never takes down the process, a batch
   or the server. Sizes read from a file are checked before allocating, and
   unpacked bytes are limited as they are unpacked.
@@ -166,8 +166,10 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `library`, `server::library`: the document library with its database, queue, folders that are followed, search, and server on a socket or port | done; results of MinerU 3 and of the first 4.x are read again instead of converted | `parity/library.py`, in a network of its own, with a home for each program: `api` 1,802 of 1,802 answers equal (files of every kind, results by page and block, pictures, search, rules, settings, followed folders, cleaning up), `swap` 67 of 67 with each program in the home that the other left, `managed` 47 of 47 with the parse server that the library starts (`basic`) |
 | `mineru`: the commands for the library, in English and Chinese | done; its colours and the breaking of lines on a terminal only looked at | `parity/library.py … cli`: output, errors and exit codes of 203 calls equal |
 | `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit` | made by `tools/package.sh` |
-| `gpus`, `vision::card`, `mineru::device`: the models on graphics cards (WebGPU part of ONNX Runtime, Linux), whether to use one, and the times that decide for cards without memory of their own (`model/runtime/{webgpu,vulkan,gpu_hardware,onnx_device,rec_calibration}.py`) | done for Linux, tried on one card (RTX 2080) | `parity/card.py`, middle JSON of both programs on that card: `basic` sub10 10 of 10 files equal, docs-small 2 of 2; `standard` sub10 8 of 10, and the other two are equal when converted alone (one word and one comma change with the questions that share a batch). Time on sub10: `basic` 17.8 s in Python, 13.4 s in the port; `standard` 57.8 s and 32.8 s (single runs). Files with other cards were not tried |
+| `gpus`, `vision::card`, `mineru::device`: the models on graphics cards (WebGPU part of ONNX Runtime, Linux), whether to use one, and the times that decide for cards without memory of their own (`model/runtime/{webgpu,vulkan,gpu_hardware,onnx_device,rec_calibration}.py`) | done for Linux, tried on one card (RTX 2080) | `parity/card.py`, middle JSON of both programs on that card: `flash` and `basic` docs and hostile 10 of 10 files equal each, `basic` sub10 10 of 10, docs-small 2 of 2; `standard` sub10 8 of 10, and the other two are equal when converted alone (one word and one comma change with the questions that share a batch). Time on docs and hostile: `flash` 193 s in Python, 28 s in the port; `basic` 267 s and 107 s. On sub10: `basic` 17.8 s and 13.4 s; `standard` 57.8 s and 32.8 s (single runs). Files with other cards were not tried |
 | `mineru-kit hardware detect` and `info` | done | `parity/hardware.py`: 84 of 84 answers, texts and settings files equal: as the machine is, with settings and variables, without a driver, and with a Vulkan library (`fake_vulkan.c`) that calls the card integrated, virtual, small or without memory |
+| Options, variables and settings of `mineru-kit parse` | done | `parity/options.py`: middle JSON or Markdown equal in 20 of 20 cases (resolution, small pages, size of a window, `--ocr-mode`, `--pages`, trust in layouts, turned pages, marks of formulas), each of which changes the result or is marked as not doing so |
+| How `mineru-kit` ends, `version` | done | `parity/exit_codes.py`: 56 of 56 calls, right and wrong ones, end with the same status, but for one that is named there |
 | Everything else | not started | |
 
 ## Deliberate differences
@@ -205,6 +207,15 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   there to test on. The variants of MinerU for CUDA and PyTorch are left out.
 - If the model for formulas cannot be loaded on the graphics card, the port says
   so and reads them on the processor. Python stops with an error.
+- These variables have no effect, as the port has nothing that they are for:
+  `MINERU_PDF_RENDER_{TIMEOUT,THREADS}` and `DOCVORTEX_PDF_RENDER_{BACKEND,TIMEOUT,THREADS}`
+  (processes that draw pages; the port draws in its own threads),
+  `MINERU_TABLE_DEVICE` (CUDA for tables), `MINERU_DEVICE_MODE`,
+  `MINERU_VIRTUAL_VRAM_SIZE`, `MINERU_VLLM_DEVICE`, `MINERU_LMDEPLOY_…` (PyTorch
+  and engines in Python), `MINERU_MALLOC_TRIM`, `MINERU_MAX_CONCURRENT_WINDOWS`
+  and `MINERU_ENABLE_…_INFERENCE_LOCKS` (speed only), and those for debugging
+  (`MINERU_ONNX_PROFILE_DIR`, `MINERU_PROFILE_STAGES`, `MINERU_SEAL_OCR_DEBUG…`,
+  `MINERU_VL_DEBUG_ENABLE`).
 - `mineru-kit hardware info` says nothing about Python, PyTorch, or a process
   of its own for each question, as the port has none of them. It asks
   `llama-server` for its cards; Python fails to load the llama.cpp that it

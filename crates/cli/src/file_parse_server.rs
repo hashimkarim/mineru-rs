@@ -9,7 +9,7 @@ use url::Url;
 
 use crate::api_server::number;
 use crate::args::{Args, Opt};
-use crate::usage;
+use crate::{End, misuse, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit file-parse-server [OPTIONS]
@@ -40,27 +40,27 @@ const OPTIONS: &[Opt] = &[
     Opt { names: &["--help"], has_value: false },
 ];
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
         print!("{HELP}");
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {
-        return Err(usage(format!("Got unexpected extra argument ({word})")));
+        return Err(misuse(format!("Got unexpected extra argument ({word})")));
     }
     let given = |name: &str, variable: &str| {
         let own = || pyext::env::var(variable).filter(|own| !own.is_empty());
         args.value(name).map(String::from).or_else(own)
     };
-    let url = given("--api-url", "MINERU_API_URL").ok_or_else(|| usage("Missing option '--api-url'.".into()))?;
+    let url = given("--api-url", "MINERU_API_URL").ok_or_else(|| misuse("Missing option '--api-url'.".into()))?;
     let is_plain = Url::parse(&url).is_ok_and(|url| url.query().is_none() && url.fragment().is_none());
     if !is_plain || client::origin(&url).is_none() {
-        return Err(usage("The API URL must be one of HTTP(S) without a password, query or fragment".into()));
+        return Err(usage("The API URL must be one of HTTP(S) without a password, query or fragment".into()).into());
     }
     let key = given("--api-key", "MINERU_API_KEY").unwrap_or_default();
     if key.contains(['\r', '\n']) {
-        return Err(usage("The API key must not contain line breaks".into()));
+        return Err(usage("The API key must not contain line breaks".into()).into());
     }
     let port = number(&args, "--port", 8003, 1)?;
     let setup = Setup {

@@ -18,7 +18,7 @@ use serde::Serialize;
 use vision::card::{self, Card};
 
 use crate::args::{Args, Opt};
-use crate::usage;
+use crate::{End, misuse, no_command, usage};
 use system::{Memory, Processor, System};
 
 const HELP: &str = "\
@@ -334,7 +334,7 @@ fn probe_models(asked: Device) -> std::result::Result<(Models, Option<Vec<Card>>
         providers: card::providers().map_err(failed)?,
         ..Models::default()
     };
-    if !cfg!(target_os = "linux") {
+    if !device::runs_on_cards() {
         models.selected_device = Selected::from(&device::inspect(asked, &[], None));
         return Ok((models, None));
     }
@@ -571,15 +571,16 @@ fn collect(loaded: &Loaded) -> Result<Info> {
     })
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let (help, rest) = match words {
-        [] | ["--help", ..] => {
+        [] => return Ok(no_command(HELP)),
+        ["--help", ..] => {
             print!("{HELP}");
             return Ok(ExitCode::SUCCESS);
         }
         ["detect", rest @ ..] => (DETECT_HELP, rest),
         ["info", rest @ ..] => (INFO_HELP, rest),
-        [other, ..] => return Err(usage(format!("No such command '{other}'."))),
+        [other, ..] => return Err(misuse(format!("No such command '{other}'."))),
     };
     let args = Args::read(rest, OPTIONS)?;
     if args.has("--help") {
@@ -587,11 +588,11 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {
-        return Err(usage(format!("Got unexpected extra argument ({word})")));
+        return Err(misuse(format!("Got unexpected extra argument ({word})")));
     }
     let loaded = settings::load_with_sources()?;
     if loaded.config.model.small_backend == SmallBackend::Torch {
-        return Err(usage("model.small_backend 'torch' is not supported; use onnx".into()));
+        return Err(usage("model.small_backend 'torch' is not supported; use onnx".into()).into());
     }
     let is_json = args.has("--json");
     let json = |value: serde_json::Result<String>| value.map_err(Error::failed);

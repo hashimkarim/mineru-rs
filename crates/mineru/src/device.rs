@@ -89,8 +89,10 @@ impl Selection {
 }
 
 /// Whether models can run on graphics cards with this system. Elsewhere the
-/// reference uses other libraries.
-const RUNS_ON_CARDS: bool = cfg!(target_os = "linux");
+/// reference uses other libraries. The library for it can be left out.
+pub fn runs_on_cards() -> bool {
+    cfg!(target_os = "linux") && card::library().is_some()
+}
 
 /// What the settings and the cards say, before anything is measured. `chosen`
 /// is the best of `cards`.
@@ -98,7 +100,7 @@ pub fn inspect(asked: Device, cards: &[Card], chosen: Option<Card>) -> Selection
     if asked == Device::Cpu {
         return Selection::processor(Reason::ConfiguredCpu);
     }
-    if !RUNS_ON_CARDS {
+    if !runs_on_cards() {
         return Selection::processor(Reason::UnsupportedPlatform);
     }
     let Some(card) = chosen else {
@@ -119,7 +121,7 @@ pub fn inspect(asked: Device, cards: &[Card], chosen: Option<Card>) -> Selection
 
 /// Looks for the best card without measuring.
 pub fn look(asked: Device) -> Result<(Vec<Card>, Selection, Option<Card>)> {
-    if asked == Device::Cpu || !RUNS_ON_CARDS {
+    if asked == Device::Cpu || !runs_on_cards() {
         return Ok((Vec::new(), inspect(asked, &[], None), None));
     }
     let cards = card::cards()?;

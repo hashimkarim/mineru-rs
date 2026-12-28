@@ -11,7 +11,7 @@ use mineru::error::{Error, Result};
 
 use mineru::{device, settings};
 
-use crate::usage;
+use crate::{End, misuse, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit vlm-server [OPTIONS]
@@ -273,7 +273,7 @@ fn whole(text: &str) -> Option<i64> {
     pyext::strip(text).parse().ok()
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let mut args = Vec::new();
     let mut engine = "auto";
     let mut words = words.iter();
@@ -284,7 +284,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             _ if *word == "--engine" => {
-                engine = words.next().ok_or_else(|| usage("Option '--engine' requires an argument.".into()))?;
+                engine = words.next().ok_or_else(|| misuse("Option '--engine' requires an argument.".into()))?;
             }
             Some(("--engine", name)) => engine = name,
             // what follows is for the server alone
@@ -295,9 +295,9 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
     match engine {
         "auto" | "llama-cpp" => {}
         "vllm" | "lmdeploy" | "mlx" => {
-            return Err(usage(format!("Engine '{engine}' is not supported; use llama-cpp.")));
+            return Err(usage(format!("Engine '{engine}' is not supported; use llama-cpp.")).into());
         }
-        other => return Err(usage(format!("Unsupported engine '{other}'."))),
+        other => return Err(usage(format!("Unsupported engine '{other}'.")).into()),
     }
     let config = settings::load()?;
     let program = vlm::program().map_err(|e| Error::failed(e.to_string()))?;
@@ -336,7 +336,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         Ok(status) => return Ok(if status.success() { ExitCode::SUCCESS } else { ExitCode::FAILURE }),
         Err(e) => e,
     };
-    Err(Error::failed(format!("{}: {failure}", program.display())))
+    Err(Error::failed(format!("{}: {failure}", program.display())).into())
 }
 
 #[cfg(test)]

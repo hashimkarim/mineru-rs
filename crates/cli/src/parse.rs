@@ -18,7 +18,7 @@ use mineru::settings;
 use render::{Delimiters, output};
 
 use crate::args::{Args, Opt};
-use crate::usage;
+use crate::{End, misuse, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit parse [OPTIONS] INPUTS...
@@ -220,13 +220,13 @@ fn is_about_file(code: &str) -> bool {
     [FileCorrupted, FileEncrypted, ResourceLimit, FileNotFound, FilePermissionDenied].iter().any(|c| c.name() == code)
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
         print!("{HELP}");
         return Ok(ExitCode::SUCCESS);
     }
-    let output = args.value("--output").ok_or_else(|| usage("Missing option '-o' / '--output'.".into()))?;
+    let output = args.value("--output").ok_or_else(|| misuse("Missing option '-o' / '--output'.".into()))?;
     let config = settings::load()?;
     let given = args.value("--tier").map(tier).transpose()?;
     let mode = args.value("--ocr-mode").unwrap_or("auto");
@@ -249,13 +249,13 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         }
     };
     if args.rest.is_empty() {
-        return Err(usage("At least one input path is required.".into()));
+        return Err(usage("At least one input path is required.".into()).into());
     }
     let inputs: Vec<PathBuf> = args.rest.iter().map(|path| expand_user(path)).collect();
     let is_batch = inputs.len() > 1 || inputs[0].is_dir();
     let paths = expand(&inputs)?;
     if paths.is_empty() {
-        return Err(usage("No input files found.".into()));
+        return Err(usage("No input files found.".into()).into());
     }
     let destinations = destinations(&paths, &expand_user(output), format, is_batch)?;
     let folder = destinations[0].parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -268,7 +268,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         let document = match converter.convert(path) {
             Ok(document) => document,
             Err(e) if !is_batch => {
-                return Err(Error::failed(format!("Failed to parse {}: [{}] {e}", path.display(), e.code)));
+                return Err(Error::failed(format!("Failed to parse {}: [{}] {e}", path.display(), e.code)).into());
             }
             Err(e) if e.code == Code::FileTypeUnsupported.name() => {
                 skipped += 1;
@@ -287,7 +287,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         };
         if let Err(e) = save(document, to, format, &delimiters) {
             if !is_batch {
-                return Err(e);
+                return Err(e.into());
             }
             failed += 1;
             is_stopped = true;

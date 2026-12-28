@@ -31,6 +31,34 @@ impl Default for Options {
     }
 }
 
+impl Options {
+    /// As the variables of MinerU say, or those of DocVortex.
+    pub fn from_environment() -> Self {
+        let own = Self::of_docvortex();
+        let upscale = match word("MINERU_PDF_AUTO_UPSCALE").as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => own.upscale,
+        };
+        Self { dpi: positive("MINERU_PDF_RENDER_DPI").unwrap_or(own.dpi), upscale }
+    }
+
+    /// For what DocVortex draws by itself.
+    pub fn of_docvortex() -> Self {
+        let is_off = matches!(word("DOCVORTEX_PDF_AUTO_UPSCALE").as_str(), "0" | "false" | "no" | "off");
+        Self { dpi: positive("DOCVORTEX_PDF_RENDER_DPI").unwrap_or(DEFAULT_DPI), upscale: !is_off }
+    }
+}
+
+fn word(name: &str) -> String {
+    pyext::env::var(name).unwrap_or_default().trim().to_lowercase()
+}
+
+/// A variable that is a number above zero; others do not count.
+fn positive(name: &str) -> Option<u32> {
+    pyext::env::number(name).ok().flatten().filter(|number| *number > 0)
+}
+
 /// Makes `scale` small enough for a side of `long` points, also after the
 /// number of pixels is rounded up.
 fn clamp(mut scale: f64, long: f64, max: f64) -> f64 {

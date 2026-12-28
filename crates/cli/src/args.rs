@@ -1,8 +1,6 @@
 //! Reads the options of a command line.
 
-use mineru::error::Result;
-
-use crate::usage;
+use crate::{End, misuse};
 
 /// An option by its spellings, and whether a value follows it.
 pub struct Opt {
@@ -18,10 +16,10 @@ pub struct Args {
 }
 
 impl Args {
-    pub fn read(words: &[&str], known: &[Opt]) -> Result<Args> {
+    pub fn read(words: &[&str], known: &[Opt]) -> Result<Args, End> {
         let find = |name: &str| {
             let option = known.iter().find(|o| o.names.contains(&name));
-            option.ok_or_else(|| usage(format!("No such option: {name}")))
+            option.ok_or_else(|| misuse(format!("No such option: {name}")))
         };
         let mut out = Args::default();
         let mut words = words.iter();
@@ -34,10 +32,10 @@ impl Args {
                 let value = match (option.has_value, value) {
                     (true, Some(value)) => value,
                     (true, None) => {
-                        words.next().ok_or_else(|| usage(format!("Option '{name}' requires an argument.")))?
+                        words.next().ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?
                     }
                     (false, None) => "",
-                    (false, Some(_)) => return Err(usage(format!("Option '{name}' does not take a value."))),
+                    (false, Some(_)) => return Err(misuse(format!("Option '{name}' does not take a value."))),
                 };
                 out.put(option, value);
             } else if word.starts_with('-') && word.len() > 1 {
@@ -51,7 +49,7 @@ impl Args {
                     }
                     let own = &word[at + letter.len_utf8()..];
                     let value = if own.is_empty() {
-                        words.next().ok_or_else(|| usage(format!("Option '{name}' requires an argument.")))?
+                        words.next().ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?
                     } else {
                         own
                     };

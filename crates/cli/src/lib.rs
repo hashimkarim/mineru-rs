@@ -11,12 +11,11 @@ mod router;
 mod say;
 mod vlm_server;
 
+use std::fmt;
 use std::process::ExitCode;
 
 use mineru::device;
 use mineru::error::{Code, Error};
-
-use blocks::document::VERSION;
 
 const KIT_HELP: &str = "\
 Usage: mineru-kit [OPTIONS] COMMAND [ARGS]...
@@ -39,7 +38,7 @@ Commands:
   models             Download, inspect, and verify local MinerU models.
   hardware           Detect recommended tiers or inspect hardware and runtime
                      information.
-  version            Print the version.
+  version            Print the version of MinerU.
 ";
 
 /// Lets the allocator keep the memory of large tensors, which are made again
@@ -53,8 +52,41 @@ fn keep_memory() {
     }
 }
 
+/// Why a command of `mineru-kit` ends.
+#[derive(Debug)]
+enum End {
+    /// The command line cannot be understood.
+    Misuse(String),
+    Failed(Error),
+}
+
+impl fmt::Display for End {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Misuse(message) => f.write_str(message),
+            Self::Failed(e) => e.fmt(f),
+        }
+    }
+}
+
+impl<E: Into<Error>> From<E> for End {
+    fn from(e: E) -> Self {
+        Self::Failed(e.into())
+    }
+}
+
+fn misuse(message: String) -> End {
+    End::Misuse(message)
+}
+
 fn usage(message: String) -> Error {
     Error::new(Code::InvalidRequest, message)
+}
+
+/// Says which commands there are, as Click does if none was given.
+fn no_command(help: &str) -> ExitCode {
+    eprint!("{help}");
+    ExitCode::from(2)
 }
 
 /// Some commands have programs of their own, which are links to this one.
@@ -87,27 +119,26 @@ pub fn kit() -> ExitCode {
         return library::run(&words);
     }
     let result = match words[..] {
-        [] | ["--help", ..] => {
+        [] => Ok(no_command(KIT_HELP)),
+        ["--help", ..] => {
             print!("{KIT_HELP}");
             Ok(ExitCode::SUCCESS)
         }
-        ["--version" | "version", ..] => {
-            println!("mineru {VERSION}");
-            Ok(ExitCode::SUCCESS)
-        }
+        // the same as of `mineru`
+        ["--version" | "version", ..] => return library::run(&words),
         ["parse", ref rest @ ..] => parse::run(rest),
         ["api-server", ref rest @ ..] => api_server::run(rest),
         ["file-parse-server", ref rest @ ..] => file_parse_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
         ["router", ref rest @ ..] => router::run(rest),
-        ["library-server"] => library::serve(),
-        [device::COMMAND, model, card] => device::run_measurement(model, card).map_err(Error::failed),
+        ["library-server"] => library::serve().map_err(End::from),
+        [device::COMMAND, model, card] => device::run_measurement(model, card).map_err(|e| Error::failed(e).into()),
         ["models", ref rest @ ..] => models::run(rest),
         ["hardware", ref rest @ ..] => hardware::run(rest),
-        [other, ..] => Err(usage(format!("No such command '{other}'."))),
+        [other, ..] => Err(misuse(format!("No such command '{other}'."))),
     };
-    result.unwrap_or_else(|e| {
-        eprintln!("Error: {e}");
-        ExitCode::FAILURE
+    result.unwrap_or_else(|end| {
+        eprintln!("Error: {end}");
+        ExitCode::from(if matches!(end, End::Misuse(_)) { 2 } else { 1 })
     })
 }

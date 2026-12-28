@@ -11,6 +11,8 @@ use render::Delimiters;
 use crate::error::{Code, Error, Result};
 use crate::input;
 use crate::models::Models;
+use pdfdoc::render::Options as Drawing;
+
 use crate::pdf::Options;
 
 const LOG: Logger = Logger("mineru");
@@ -30,11 +32,27 @@ pub fn load_with_sources() -> Result<config::Loaded> {
     Ok(loaded)
 }
 
+/// How many pages are in memory together, if a variable says so.
+fn window() -> Option<usize> {
+    const NAME: &str = "MINERU_PROCESSING_WINDOW_SIZE";
+    match pyext::env::number::<i64>(NAME) {
+        Ok(size) => size.map(|size| size.max(1) as usize),
+        Err(why) => {
+            LOG.warning(&format!("{why}; the usual size is used"));
+            None
+        }
+    }
+}
+
 pub fn options(config: &Config, tier: Tier) -> Result<Options> {
     let mut options = Options::new(tier);
     options.long_pages = input::long_pages()?;
     options.least_confidence = config.flash.layout_confidence_threshold;
     options.straightens = config.model.page_rectification;
+    options.drawing = Drawing::from_environment();
+    if let Some(size) = window() {
+        options.window = size;
+    }
     Ok(options)
 }
 

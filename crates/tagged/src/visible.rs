@@ -363,7 +363,11 @@ pub fn draw(document: &Document, marked: &Page, blocks: &mut Vec<Tagged>, siblin
 
     for i in candidates.into_iter().filter(|i| !absorbed.contains(i)) {
         let patch = patches.remove(&i);
-        let options = Options { upscale: patch.is_none(), ..Options::default() };
+        // patches are made for the usual size
+        let options = match patch {
+            Some(_) => Options { upscale: false, ..Options::default() },
+            None => Options::of_docvortex(),
+        };
         let members: HashSet<usize> = blocks[i].members.iter().copied().collect();
         let picture = {
             let _hidden = canvas.show_only(|i| members.contains(&i) || is_background(i));

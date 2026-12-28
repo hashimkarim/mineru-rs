@@ -8,7 +8,7 @@ use server::router::{self, Setup, WorkerSetup, normalize_url};
 
 use crate::api_server::{number, retention};
 use crate::args::{Args, Opt};
-use crate::usage;
+use crate::{End, misuse, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit router [OPTIONS]
@@ -75,19 +75,19 @@ fn read_cards(given: &str) -> Result<Vec<(String, Option<String>)>> {
     Ok(cards)
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
         print!("{HELP}");
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {
-        return Err(usage(format!("Got unexpected extra argument ({word})")));
+        return Err(misuse(format!("Got unexpected extra argument ({word})")));
     }
     let tier = args.value("--worker-tier").unwrap_or("auto");
     if tier != "auto" && Tier::named(tier).is_none() {
         let known = "auto, flash, basic, standard, advanced";
-        return Err(usage(format!("Unsupported worker tier '{tier}'. Supported tiers: {known}")));
+        return Err(usage(format!("Unsupported worker tier '{tier}'. Supported tiers: {known}")).into());
     }
     let mut urls = Vec::new();
     for url in args.values("--upstream-url") {

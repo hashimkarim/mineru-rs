@@ -9,7 +9,7 @@ use mineru::error::{Error, Result};
 use crate::args::{Args, Opt};
 use mineru::settings;
 
-use crate::usage;
+use crate::{End, misuse, no_command, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit models [OPTIONS] COMMAND [ARGS]...
@@ -143,7 +143,7 @@ fn repo(name: &str) -> Result<&'static Repo> {
     })
 }
 
-fn download(args: &Args, config: &config::Config) -> Result<ExitCode> {
+fn download(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
     let mut store = settings::store(config);
     if store.source == Source::Local {
         store.source = Source::Auto;
@@ -154,8 +154,8 @@ fn download(args: &Args, config: &config::Config) -> Result<ExitCode> {
         })?;
     }
     let (repos, label) = match (args.rest.first(), args.value("--tier")) {
-        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into())),
-        (None, None) => return Err(usage("Pass a model repo name or --tier.".into())),
+        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into()).into()),
+        (None, None) => return Err(usage("Pass a model repo name or --tier.".into()).into()),
         (Some(name), None) => (vec![repo(name)?], name.clone()),
         (None, Some(tier)) => (Backends::read(args, config)?.repos(tier)?, format!("tier {tier}")),
     };
@@ -170,7 +170,7 @@ fn download(args: &Args, config: &config::Config) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode> {
+fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode, End> {
     let model = &loaded.config.model;
     let backends = Backends::read(args, &loaded.config)?;
     let source = std::env::var("MINERU_MODEL_SOURCE").ok().filter(|source| !source.is_empty());
@@ -203,9 +203,9 @@ fn show(args: &Args, loaded: &config::Loaded) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn verify(args: &Args, config: &config::Config) -> Result<ExitCode> {
+fn verify(args: &Args, config: &config::Config) -> Result<ExitCode, End> {
     let repos = match (args.rest.first(), args.value("--tier")) {
-        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into())),
+        (Some(_), Some(_)) => return Err(usage("Pass either a model repo name or --tier, not both.".into()).into()),
         (Some(name), None) => vec![repo(name)?],
         (None, tier) => Backends::read(args, config)?.repos(tier.unwrap_or("standard"))?,
     };
@@ -223,17 +223,18 @@ fn verify(args: &Args, config: &config::Config) -> Result<ExitCode> {
     Ok(if is_good { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     // the options of each command, from the start of the list
     let (help, options, most) = match words.first() {
-        None | Some(&"--help") => {
+        None => return Ok(no_command(HELP)),
+        Some(&"--help") => {
             print!("{HELP}");
             return Ok(ExitCode::SUCCESS);
         }
         Some(&"download") => (DOWNLOAD_HELP, OPTIONS, 1),
         Some(&"show") => (SHOW_HELP, &OPTIONS[..3], 0),
         Some(&"verify") => (VERIFY_HELP, &OPTIONS[..4], 1),
-        Some(other) => return Err(usage(format!("No such command '{other}'."))),
+        Some(other) => return Err(misuse(format!("No such command '{other}'."))),
     };
     let args = Args::read(&words[1..], options)?;
     if args.has("--help") {
@@ -241,7 +242,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(extra) = args.rest.get(most) {
-        return Err(usage(format!("Got unexpected extra argument ({extra})")));
+        return Err(misuse(format!("Got unexpected extra argument ({extra})")));
     }
     let loaded = settings::load_with_sources()?;
     match words[0] {

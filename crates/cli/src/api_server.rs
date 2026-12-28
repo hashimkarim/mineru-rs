@@ -12,7 +12,7 @@ use pyext::log;
 use server::{Place, Settings, usual_tiers};
 
 use crate::args::{Args, Opt};
-use crate::usage;
+use crate::{End, misuse, usage};
 
 const HELP: &str = "\
 Usage: mineru-kit api-server [OPTIONS]
@@ -83,40 +83,40 @@ const OPTIONS: &[Opt] = &[
 ];
 
 /// A whole number that is not less than `least`.
-pub fn number<T: std::str::FromStr + PartialOrd>(args: &Args, name: &str, usual: T, least: T) -> Result<T> {
+pub fn number<T: std::str::FromStr + PartialOrd>(args: &Args, name: &str, usual: T, least: T) -> Result<T, End> {
     let Some(value) = args.value(name) else { return Ok(usual) };
     let number = value.trim().parse().ok().filter(|number| *number >= least);
-    number.ok_or_else(|| usage(format!("Invalid value for '{name}': '{value}'.")))
+    number.ok_or_else(|| misuse(format!("Invalid value for '{name}': '{value}'.")))
 }
 
 /// How long results are kept.
-pub fn retention(args: &Args) -> Result<u64> {
+pub fn retention(args: &Args) -> Result<u64, End> {
     const NAME: &str = "MINERU_API_RETENTION_SECONDS";
     let own = pyext::env::var(NAME).filter(|_| !args.has("--retention-seconds"));
     match own.map(|own| own.trim().parse()) {
-        Some(own) => own.map_err(|_| usage(format!("{NAME} must be a non-negative integer"))),
+        Some(own) => own.map_err(|_| usage(format!("{NAME} must be a non-negative integer")).into()),
         None => number(args, "--retention-seconds", 86400, 0),
     }
 }
 
-pub fn set_log_level(args: &Args) -> Result<()> {
+pub fn set_log_level(args: &Args) -> Result<(), End> {
     let Some(level) = args.value("--log-level") else { return Ok(()) };
     match level.to_lowercase().as_str() {
         level @ ("critical" | "error" | "warning" | "info" | "debug") => log::set_level(&level.to_uppercase()),
         "trace" => log::set_level("DEBUG"),
-        _ => return Err(usage(format!("Invalid value for '--log-level': '{level}'."))),
+        _ => return Err(usage(format!("Invalid value for '--log-level': '{level}'.")).into()),
     }
     Ok(())
 }
 
-pub fn run(words: &[&str]) -> Result<ExitCode> {
+pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
         print!("{HELP}");
         return Ok(ExitCode::SUCCESS);
     }
     if let Some(word) = args.rest.first() {
-        return Err(usage(format!("Got unexpected extra argument ({word})")));
+        return Err(misuse(format!("Got unexpected extra argument ({word})")));
     }
     let mut config = settings::load()?;
     set_log_level(&args)?;
