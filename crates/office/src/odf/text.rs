@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use base64::Engine;
 use base64::alphabet::STANDARD;
-use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use base64::engine::{GeneralPurpose, GeneralPurposeConfig};
 use blocks::block::{Block, Content, Kind, Picture};
 use blocks::span::{Span, Styles, extend, plain, push_equation, push_text, strip};
 use pyext::html_escape;
@@ -236,15 +236,8 @@ fn atoms_spans(atoms: &[Atom]) -> Vec<Span> {
 /// `base64.b64decode(…, validate=True)`.
 fn decode_base64(text: &str) -> Option<Vec<u8>> {
     let text: String = pyext::split_ws(text).collect();
-    let data = text.trim_end_matches('=');
-    let padding = text.len() - data.len();
-    if padding > 2 || !data.len().is_multiple_of(4) && data.len() % 4 + padding < 4 {
-        return None;
-    }
-    let config = GeneralPurposeConfig::new()
-        .with_decode_allow_trailing_bits(true)
-        .with_decode_padding_mode(DecodePaddingMode::Indifferent);
-    GeneralPurpose::new(&STANDARD, config).decode(data).ok()
+    let config = GeneralPurposeConfig::new().with_decode_allow_trailing_bits(true);
+    GeneralPurpose::new(&STANDARD, config).decode(text).ok()
 }
 
 /// A picture in a form that every reader knows.

@@ -11,7 +11,7 @@ use blocks::document::{Properties, date, text, values};
 use pyext::strip;
 use xml::Element;
 
-use crate::{Pages, Result, int};
+use crate::{Pages, Result, int, wrong};
 use package::{Package, body};
 use styles::StyleSheet;
 use text::{Flow, Reader, Shared, anchors, block, text_of, unstyled};
@@ -103,6 +103,12 @@ fn marginals(master: Option<&Element>, reader: &mut Reader) -> Result<Vec<Block>
         let find = |name: &str| master.and_then(|master| master.child(STYLE, name));
         let Some(part) = find(name).or_else(|| find(&format!("{name}-left"))) else { continue };
         for found in reader.container(part)? {
+            // Python takes an index with plain text in it for a line, and stops
+            // at that in the end.
+            let has_plain = |block: &Block| block.kind == Kind::Text && block.is_plain();
+            if found.children().iter().any(|child| has_plain(child) && !strip(&child.plain()).is_empty()) {
+                return wrong("a header holds what is no text");
+            }
             if matches!(found.content, Content::Spans(_)) && !strip(&found.plain()).is_empty() {
                 out.push(block(kind, found.content));
             }
@@ -296,6 +302,12 @@ fn sheets(mut reader: Reader, body: &Element) -> Result<Pages> {
     Ok(pages.into_iter().map(with_name).collect())
 }
 
+/// Whether a text is none. An index takes the content of all blocks in it, and
+/// Python stops at the end if that was, say, a table.
+fn is_unfit(block: &Block) -> bool {
+    block.kind == Kind::Text && !matches!(block.content, Content::Spans(_)) || block.children().iter().any(is_unfit)
+}
+
 pub fn convert(data: &[u8], suffix: Suffix) -> Result<Pages> {
     let (package, content) = Package::open(data, suffix)?;
     let common = package.xml("styles.xml")?;
@@ -315,6 +327,9 @@ pub fn convert(data: &[u8], suffix: Suffix) -> Result<Pages> {
             slides.map(|page| slide(page, &mut reader, &mut has_title)).collect::<Result<Pages>>()?
         }
     };
+    if pages.iter().flatten().any(is_unfit) {
+        return wrong("an index holds what is no text");
+    }
     if pages.is_empty() {
         pages.push(Vec::new());
     }
