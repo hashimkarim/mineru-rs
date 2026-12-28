@@ -173,6 +173,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | How `mineru-kit` ends, `version` | done | `parity/exit_codes.py`: 56 of 56 calls, right and wrong ones, end with the same status, but for one that is named there |
 | Texts of `mineru-kit` in English and Chinese | done | `parity/texts.py`: 46 of 46 outputs and errors equal, but that the port has no version of Python to name |
 | Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal, and `basic damaged`: 726 of 729, in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
+| Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (86 suites), `tools/package.sh` with and without `--cpu` |
+| Independent review against the Python source | open | arranged by the owner |
 | Accuracy (olmOCR-Bench, the sample of 210 pages) | equal in all tiers | `parity/score.sh <side> <stage>`, Python and the port: `flash` 44.5 and 44.5, `basic` 73.3 and 73.3, `standard` 80.0 and 80.0, `advanced` 79.0 and 79.0, with the same count in every group of tests |
 
 ## Cost
@@ -215,8 +217,8 @@ than Python in two places, both with all cores: memory for `flash` on resnet,
 and CPU time for `basic` on naca.
 
 What the port writes does not depend on the number of cores:
-`parity/cores.py` with 1, 2, 3, 4 and 6 cores gave equal results for 56 of 56
-files in `flash` and 10 of 10 (sub10) in `basic`.
+`parity/cores.py` gave equal results for 56 of 56 files in `flash` with 1, 2, 3,
+4 and 6 cores, and for 10 of 10 (sub10) in `basic` with 1, 2, 3, 4, 6 and 8.
 
 ## Deliberate differences
 
