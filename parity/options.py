@@ -130,4 +130,5 @@ def main():
     sys.exit(good != len(CASES))
 
 
-main()
+if __name__ == "__main__":
+    main()

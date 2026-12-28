@@ -50,6 +50,10 @@ pub fn options(config: &Config, tier: Tier) -> Result<Options> {
     options.least_confidence = config.flash.layout_confidence_threshold;
     options.straightens = config.model.page_rectification;
     options.drawing = Drawing::from_environment();
+    let helper = &config.llm_aided;
+    if helper.features.title_leveling || helper.features.cross_page_table_cell_merge {
+        options.helper = Some(helper.clone());
+    }
     if let Some(size) = window() {
         options.window = size;
     }

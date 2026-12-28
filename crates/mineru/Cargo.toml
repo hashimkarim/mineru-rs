@@ -10,6 +10,7 @@ publish.workspace = true
 office.workspace = true
 ofd.workspace = true
 pack.workspace = true
+assist.workspace = true
 blocks.workspace = true
 config.workspace = true
 cores.workspace = true

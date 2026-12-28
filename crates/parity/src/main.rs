@@ -14,6 +14,7 @@ mod fill;
 mod finals;
 mod formulas;
 mod image;
+mod judged;
 mod layout;
 mod letters;
 mod lines;
@@ -70,6 +71,7 @@ fn main() {
             "repair" => pages::repaired(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
+            "judged" => judged::lines(&path),
             "omml" => written::formulas(&path),
             "words" => words::lines(&path),
             "equations" => self::equations::lines(path.as_ref()),

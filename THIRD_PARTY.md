@@ -10,6 +10,8 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
 | Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, `crates/glyphs/src/aileron.ttf`, part of the program |
 | CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec`; the rules of `email` in `crates/markup/src/mime.rs` |
+| json_repair | 0.64.11 | MIT ([text](licenses/json_repair-0.64.11.txt)) | `crates/assist/src/answer.rs`: what damaged JSON means |
+| openai (Python package) | 2.54.0 | Apache-2.0 | `crates/assist/src/ask.rs`: when a request is sent again |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
 | Beautiful Soup | 4.15 | MIT | `crates/soup` |
 | NumPy | 2.5.5 | BSD-3-Clause | `crates/pyext` |

@@ -1,6 +1,7 @@
 //! Tables as rows of cells that may span several rows and columns: the port
 //! of `content/table/{html,structure,rules,blocks}.py`.
 
+pub mod edge;
 pub mod merge;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};

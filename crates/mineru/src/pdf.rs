@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use blocks::block::Block;
 use blocks::document::{Divided, Document as Parsed, PageLayout, Properties, TextSource, Tier, whole_points};
 use blocks::post::Page;
+use config::LlmAided;
 use native::geom::Size;
 use native::pipeline;
 use native::risk::{self, Proof};
@@ -90,6 +91,8 @@ pub struct Options {
     pub long_pages: Option<paginate::Options>,
     /// Whether `advanced` describes pictures.
     pub describes_pictures: bool,
+    /// The language model on a server that is asked about titles and tables.
+    pub helper: Option<LlmAided>,
     pub stop: Stop,
 }
 
@@ -105,6 +108,7 @@ impl Options {
             window: 64,
             long_pages: Some(paginate::Options::default()),
             describes_pictures: true,
+            helper: None,
             stop: Stop::default(),
         }
     }
@@ -287,11 +291,14 @@ fn read(
     let inline_images = window::take_inline_images(&mut pages);
     let mut pages =
         blocks::post::pages(numbers.iter().copied().zip(pages).collect(), &|code| models.languages.guess(code));
-    inline_images::link(&mut pages, &inline_images);
     let mut layout = page_layouts(&document, &sizes, rotations);
     layout.iter_mut().for_each(|page| page.index = numbers[page.index]);
     pages.extend(broken.into_iter().map(|index| Page { index, blocks: Vec::new() }));
     pages.sort_by_key(|page| page.index);
+    if let Some(helper) = &options.helper {
+        assist::improve(&mut pages, is_full, helper);
+    }
+    inline_images::link(&mut pages, &inline_images);
     Ok(Parsed {
         suffix: "pdf",
         properties,
