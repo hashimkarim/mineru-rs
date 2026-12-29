@@ -13,9 +13,8 @@ tiers=("${@:4}")
 [[ -n ${tiers[*]-} ]] || tiers=(flash basic)
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-# The library's socket needs a short path; the temporary folder of macOS is long.
-[[ $(uname -s) != Darwin ]] || export TMPDIR=/tmp
-work=$(mktemp -d)
+# Not the temporary folder of macOS: the library's socket needs a short path.
+work=$(mktemp -d /tmp/check.XXXXXX)
 trap 'cd /; rm -rf "$work"' EXIT
 odd="$work/Über uns, 日本語 Ж"
 mkdir -p "$odd/temporary" "$odd/input"
@@ -119,7 +118,9 @@ grep -q 'A page to try' log.txt || fail "the text is not there"
 library search "page to try"
 grep -q '文書' log.txt || fail "the search does not find the file"
 if [[ $best != flash ]]; then
-  # with the parse server that the library starts
+  # With the parse server that the library starts. It wants all models of the
+  # tier, also those that no file has needed so far.
+  run mineru-kit models download --tier "$best" > log.txt 2>&1 || { cat log.txt; fail "models download"; }
   library config set parse_server.local.managed_tier "$best"
   library config set parse_server.local.mode managed
   for _ in $(seq 60); do

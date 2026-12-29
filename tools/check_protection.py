@@ -3,7 +3,7 @@
 crash PDFium, keep it busy for ever or make it take all memory must fail alone, on
 Linux, macOS and Windows, with nothing but Python itself. `parity/robust.py` checks
 more, on Linux. The two files are those of pdf.js; the others are made here."""
-import http.client, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import http.client, json, os, re, shutil, signal, subprocess, sys, tempfile, time, zlib
 from pathlib import Path
 
 WINDOWS = os.name == "nt"
@@ -26,6 +26,18 @@ def form(count):
     objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
                b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</XObject<</X 5 0 R>>>>/Contents 4 0 R>>", head(b"/X Do", b"")]
     objects += [shape(6 + at if count > 1 else 5, b"/X Do /X Do" if at < count - 1 or count == 1 else b"0 0 9 9 re f") for at in range(count)]
+    return pdf(objects)
+
+
+def path():
+    """A page with one path of a very large number of points, in a small file."""
+    line, pack = b"0 0 9 9 re " * (1 << 16), zlib.compressobj(9)
+    data = zlib.compress(b"".join(pack.compress(line) for _ in range(1440)) + pack.flush(), 9)
+    return pdf([b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R>>",
+                b"<</Length %d/Filter[/FlateDecode/FlateDecode]>>stream\n%s\nendstream" % (len(data), data)])
+
+
+def pdf(objects):
     out, places = b"%PDF-1.7\n", []
     for number, text in enumerate(objects, 1):
         places.append(len(out))
@@ -108,13 +120,17 @@ def available():
 
 
 def memory():
-    """The file needs memory and stack. With much memory the stack is full first, so
-    all but 1.5 GB is taken before."""
+    """All but 1.5 GB is taken before, so that the limit is low. Else PDFium ends
+    itself first, as it does for a form that draws itself: that needs memory and
+    stack. macOS has no limit that a process feels, so there the form will do."""
     taken, block = [], os.urandom(64 << 20)
     while available() > 3 << 29:
         taken.append(bytearray(block))
+    file = FILES / "d-loop.pdf" if sys.platform == "darwin" else ROOT / "path.pdf"
+    if not file.exists():
+        file.write_bytes(path())
     begin = time.monotonic()
-    done = run("parse", FILES / "d-loop.pdf", SAMPLE, "--tier", "flash", "-o", ROOT / "memory", limit=400, MINERU_PDF_RENDER_TIMEOUT="300")
+    done = run("parse", file, SAMPLE, "--tier", "flash", "-o", ROOT / "memory", limit=400, MINERU_PDF_RENDER_TIMEOUT="300")
     why = re.search(r"needs more memory than there is \(\d+ MB\)", done.stderr)
     check(f"memory: {why and why[0]}, {time.monotonic() - begin:.0f} s", done.returncode == 1 and "[resource_limit]" in done.stderr, (done.returncode, done.stderr))
     check("memory: the next one is written", "succeeded=1, skipped=0, failed=1, unprocessed=0" in done.stdout, done.stdout)

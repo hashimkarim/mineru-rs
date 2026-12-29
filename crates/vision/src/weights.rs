@@ -5,7 +5,6 @@
 //! nodes that only depend on packed weights are worked out one weight after
 //! the other and taken out of the graph.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -75,20 +74,17 @@ impl<'a> Stored<'a> {
         matches!(self.kind, kind::F16 | kind::U8)
     }
 
-    fn bytes(&self, file: &mut File) -> Result<Cow<'a, [u8]>> {
-        Ok(match self.place {
-            Place::Here(bytes) => bytes.into(),
+    fn load(&self, file: &mut File) -> Result<Array> {
+        let mut read = Vec::new();
+        let bytes = match self.place {
+            Place::Here(bytes) => bytes,
             Place::File { start, len } => {
-                let mut read = vec![0; len];
+                read.resize(len, 0);
                 file.seek(SeekFrom::Start(start))?;
                 file.read_exact(&mut read)?;
-                read.into()
+                &read
             }
-        })
-    }
-
-    fn load(&self, file: &mut File) -> Result<Array> {
-        let bytes = self.bytes(file)?;
+        };
         let values = match self.kind {
             kind::F32 => Values::Float(bytes.as_chunks().0.iter().map(|b| f32::from_le_bytes(*b)).collect()),
             kind::F16 => Values::Float(bytes.as_chunks().0.iter().map(|b| widen(u16::from_le_bytes(*b))).collect()),
@@ -304,16 +300,6 @@ fn placeholder(name: &str, weight: &Tensor<f32>) -> Vec<u8> {
     field(5, &out)
 }
 
-/// The entry for one of the few tensors that are not packed, with its values.
-/// ONNX Runtime for ARM would look for some in the wrong folder.
-fn inline(tensor: &Stored, file: &mut File) -> Result<Vec<u8>> {
-    let mut out: Vec<u8> = tensor.shape.iter().flat_map(|d| number(1, *d as u64)).collect();
-    out.extend(number(2, tensor.kind));
-    out.extend(field(8, tensor.name.as_bytes()));
-    out.extend(field(9, &tensor.bytes(file)?));
-    Ok(field(5, &out))
-}
-
 /// `path` is the file with the weights.
 pub fn unpack(model: &[u8], path: &Path) -> Result<Unpacked> {
     let model = fields(model)?;
@@ -358,19 +344,15 @@ pub fn unpack(model: &[u8], path: &Path) -> Result<Unpacked> {
     let weights: Vec<(String, Tensor<f32>)> = names.into_iter().map(String::from).zip(arrays).collect();
 
     let mut new_graph: Vec<u8> = nodes.iter().flat_map(|f| f.whole).copied().collect();
-    let mut file = File::open(path)?;
-    for part in parts.iter().filter(|f| f.number != 1) {
-        if part.number == 5 {
-            let tensor = Stored::read(part.bytes()?)?;
-            if !needed.contains(tensor.name) {
-                continue;
-            }
-            if matches!(tensor.place, Place::File { .. }) {
-                new_graph.extend(inline(&tensor, &mut file)?);
-                continue;
-            }
+    for part in &parts {
+        let is_kept = match part.number {
+            1 => false,
+            5 => needed.contains(Stored::read(part.bytes()?)?.name),
+            _ => true,
+        };
+        if is_kept {
+            new_graph.extend(part.whole);
         }
-        new_graph.extend(part.whole);
     }
     weights.iter().for_each(|(name, weight)| new_graph.extend(placeholder(name, weight)));
     let mut out: Vec<u8> = model.iter().filter(|f| f.number != 7).flat_map(|f| f.whole).copied().collect();
