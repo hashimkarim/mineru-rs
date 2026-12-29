@@ -22,7 +22,8 @@ jobs:
             target
           key: ci-${{ hashFiles('Cargo.lock') }}
           restore-keys: ci-
-      - run: cargo fmt --all --check
+      # not --all: that includes vendor, which stays as published
+      - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # some tests load PDFium and ONNX Runtime
       - run: tools/fetch_libs.sh libs
