@@ -30,7 +30,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | Magika, as `mineru-magika` | 1.0.3 | Apache-2.0 | `crates/vision`: the model and its labels in `data`, part of the program |
 | olefile | 0.47 | BSD-2-Clause, with PIL's licence for older parts | `crates/pack`: which streams and properties are found |
 | CPython's `zipfile` and `csv` | 3.12 | PSF-2.0 | `crates/pack`, `crates/xml`, `crates/office` |
-| libxml2, as in lxml | 2.14.6 | MIT | `crates/markup/src/html.rs`: how wrong HTML is read |
+| libxml2, as in lxml | 2.14.6 | MIT | `crates/markup/src/html.rs`: how wrong HTML is read; `crates/xml`: how much entities may add |
 | lxml | 6.2.1 | BSD-3-Clause | `crates/markup`: behaviour of its trees |
 | dwml, as changed by DocVortex | | Apache-2.0 | `crates/equations/src/omml.rs` and tables in `data.rs` |
 | pylatexenc | 2.11 | MIT | `crates/equations/src/data.rs`: which characters are which commands |

@@ -2,6 +2,7 @@
 
 pub mod tree;
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -233,7 +234,7 @@ struct Parser<'a> {
     /// The values of `xml:id` so far.
     ids: HashSet<String>,
     /// The bytes that had to be read for entities so far.
-    expanded: std::cell::Cell<usize>,
+    expanded: Cell<usize>,
     /// Whether this is the text of an entity, which counts where it is used.
     is_declaring: bool,
     options: Options,
@@ -249,11 +250,25 @@ struct Parser<'a> {
 const MAX_EXPANDED: usize = 8 << 20;
 const MAX_GROWTH: usize = 100;
 
+/// The entities that every document has.
+const USUAL: [&str; 5] = ["lt", "gt", "amp", "quot", "apos"];
+
 /// The text of an entity, and how much has to be read for it.
 struct Entity {
     text: String,
     cost: usize,
+    /// The text as it is written, with the references in it.
+    raw: String,
+    /// What `libxml2` counts for it, once it was used.
+    size: Cell<Option<usize>>,
 }
+
+/// The same for `libxml2`, which also counts something for each reference, and
+/// how many entities may be in each other there.
+const MAX_COPIED: usize = 1_000_000;
+const MAX_COPIES: usize = 5;
+const REFERENCE: usize = 20;
+const MAX_NESTED: usize = 20;
 
 /// How a document is read.
 #[derive(Clone, Copy, Debug, Default)]
@@ -308,7 +323,7 @@ pub fn read(data: &[u8], options: Options) -> Result<Document> {
         entities: HashMap::new(),
         outer_entities: HashSet::new(),
         ids: HashSet::new(),
-        expanded: std::cell::Cell::default(),
+        expanded: Cell::default(),
         is_declaring: false,
         options,
         has_doctype: false,
@@ -400,6 +415,8 @@ impl<'a> Parser<'a> {
                 };
                 let mut raw = &rest[..end];
                 while let Some((before, name)) = self.kept_entity(raw) {
+                    let after = self.at + end - raw.len() + before.len() + name.len() + 2;
+                    self.count_entity(name, after, 1)?;
                     let text = self.unescape(before, false)?;
                     if !text.is_empty() {
                         open.element.children.push(Node::Text(text));
@@ -594,7 +611,7 @@ impl<'a> Parser<'a> {
         }
         let is_kept = |name: &str| {
             let is_named = !name.is_empty() && !name.contains(|c: char| is_name_end(c) || c == '#');
-            let is_usual = ["lt", "gt", "amp", "quot", "apos"].contains(&name);
+            let is_usual = USUAL.contains(&name);
             is_named
                 && !is_usual
                 && (self.has_outer_type || self.entities.contains_key(name) || self.outer_entities.contains(name))
@@ -603,6 +620,44 @@ impl<'a> Parser<'a> {
             let name = raw[at + 1..].split(';').next()?;
             (at + 1 + name.len() < raw.len() && is_kept(name)).then_some((&raw[..at], name))
         })
+    }
+
+    /// Counts a reference to an entity as `libxml2` does, also where it stays as
+    /// it is. An error if that is too much for what was read up to `at`: a few
+    /// lines can stand for billions of letters.
+    fn count_entity(&self, name: &str, at: usize, depth: usize) -> Result<()> {
+        let Some(entity) = self.entities.get(name) else { return Ok(()) };
+        if depth >= MAX_NESTED {
+            return self.error("entities are nested too deeply, or in themselves");
+        }
+        let before = self.expanded.get();
+        let size = match entity.size.get() {
+            Some(size) => size,
+            None => {
+                for (start, _) in entity.raw.match_indices('&') {
+                    if let Some((name, _)) = entity.raw[start + 1..].split_once(';') {
+                        let is_known = name.starts_with('#')
+                            || USUAL.contains(&name)
+                            || self.has_outer_type
+                            || self.entities.contains_key(name)
+                            || self.outer_entities.contains(name);
+                        if !is_known {
+                            return self.error("undefined entity");
+                        }
+                        self.count_entity(name, start + name.len() + 2, depth + 1)?;
+                    }
+                }
+                let size = self.expanded.get().saturating_sub(before).saturating_add(entity.raw.len());
+                entity.size.set(Some(size));
+                size
+            }
+        };
+        let copied = before.saturating_add(size).saturating_add(REFERENCE);
+        self.expanded.set(copied);
+        if copied > MAX_COPIED && copied / MAX_COPIES > at {
+            return self.error("maximum entity amplification factor exceeded");
+        }
+        Ok(())
     }
 
     /// Reads the document type and the entities it declares.
@@ -634,7 +689,13 @@ impl<'a> Parser<'a> {
                 self.is_declaring = false;
                 let cost = self.expanded.replace(before).saturating_add(raw.len());
                 self.has_entities = true;
-                self.entities.entry(name.to_string()).or_insert(Entity { text: text?, cost });
+                self.entities.entry(name.to_string()).or_insert(Entity {
+                    // Where it stays as it is, it may name others that come later.
+                    text: if self.options.keeps_entities { text.unwrap_or_default() } else { text? },
+                    cost,
+                    raw: raw.into(),
+                    size: Cell::default(),
+                });
             } else if rest.starts_with("SYSTEM") || rest.starts_with("PUBLIC") {
                 self.outer_entities.insert(name.to_string());
             }
@@ -681,10 +742,14 @@ impl<'a> Parser<'a> {
                             "not well-formed (invalid token)"
                         });
                     };
+                    let is_counted_apart = self.options.keeps_entities && !self.is_declaring;
+                    if let (true, Some(name)) = (is_counted_apart, name) {
+                        self.count_entity(name, self.at, 1)?;
+                    }
                     let cost = name.and_then(|name| self.entities.get(name)).map_or(0, |entity| entity.cost);
-                    let expanded = self.expanded.get().saturating_add(cost);
+                    let expanded = self.expanded.get().saturating_add(if is_counted_apart { 0 } else { cost });
                     self.expanded.set(expanded);
-                    if expanded > MAX_EXPANDED && expanded / MAX_GROWTH > self.text.len() {
+                    if !is_counted_apart && expanded > MAX_EXPANDED && expanded / MAX_GROWTH > self.text.len() {
                         if self.is_declaring {
                             self.expanded.set(usize::MAX);
                             return Ok(String::new());
@@ -809,5 +874,36 @@ mod tests {
         let a = parse(b"<?xml version='1.0' encoding = 'GB2312'?><a>\xc4\xe3</a>").unwrap();
         assert_eq!(a.full_text(), "\u{4f60}");
         assert!(parse(b"<?xml version='1.0' encoding='foo'?><a/>").is_err());
+    }
+
+    /// The limits are those at which `lxml` 6 stops.
+    #[test]
+    fn entities_that_stay_are_counted() {
+        let options = Options { keeps_entities: true, ..Options::default() };
+        let is_read = |text: String| read(text.as_bytes(), options).is_ok();
+        let two = |length: usize, uses: usize, before: usize, count: usize| {
+            let (a, b) = ("x".repeat(length), "&a;".repeat(count));
+            let (space, uses) = (" ".repeat(before), "&b;".repeat(uses));
+            is_read(format!("<!DOCTYPE d [<!ENTITY a \"{a}\"><!ENTITY b \"{b}\">]><d>{space}{uses}</d>"))
+        };
+        for (length, uses, before, least) in [
+            (100, 1, 0, 8130),
+            (1000, 1, 0, 978),
+            (100, 2, 0, 4065),
+            (100, 3, 0, 2710),
+            (100, 1, 400_000, 8334),
+            (3, 1, 0, 38461),
+        ] {
+            assert!(
+                two(length, uses, before, least - 1) && !two(length, uses, before, least),
+                "{length} {uses} {before}"
+            );
+        }
+        let chain = |count: usize| {
+            let all: String = (1..count).map(|i| format!("<!ENTITY e{} \"&e{i};\">", i - 1)).collect();
+            is_read(format!("<!DOCTYPE d [{all}<!ENTITY e{} \"x\">]><d>&e0;</d>", count - 1))
+        };
+        assert!(chain(19) && !chain(20));
+        assert!(!is_read("<!DOCTYPE d [<!ENTITY a \"&b;\"><!ENTITY b \"&a;\">]><d>&a;</d>".into()));
     }
 }
