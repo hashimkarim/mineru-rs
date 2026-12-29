@@ -93,7 +93,7 @@ def main() -> None:
         sys.exit("cannot take over processes, so their CPU time would be lost")
     split = sys.argv.index("--")
     rounds, cores, tiers = int(sys.argv[1]), sys.argv[2], sys.argv[3:split]
-    print(f"cores {cores}, {rounds} rounds: median wall s / CPU s / peak MB, and the range of the wall time")
+    print(f"cores {cores}, {rounds} rounds: median wall s / CPU s / peak MB, and the ranges of the wall time and the peak")
     for tier in tiers:
         for path in map(Path, sys.argv[split + 1 :]):
             runs = {side: [] for side in SIDES}
@@ -106,7 +106,8 @@ def main() -> None:
                     continue
                 wall, cpu, peak = (statistics.median(r[i] for r in good) for i in range(3))
                 low, high = min(r[0] for r in good), max(r[0] for r in good)
-                print(f"{tier:6} {path.name:28} {side:6} {wall:7.2f} {cpu:7.1f} {peak:6.0f}   {low:.2f}-{high:.2f}", flush=True)
+                least, most = min(r[2] for r in good), max(r[2] for r in good)
+                print(f"{tier:6} {path.name:28} {side:6} {wall:7.2f} {cpu:7.1f} {peak:6.0f}   {low:.2f}-{high:.2f}   {least:.0f}-{most:.0f}", flush=True)
 
 
 main()

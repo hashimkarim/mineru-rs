@@ -193,20 +193,23 @@ the median of three runs. `sub10` is ten PDFs of one page, `resnet` a paper of
 nearly all of their time and memory is that of the large model.
 
 Four cores and at most 8 GB of memory without swap (`--limit 3 0-3`). No run
-of either program was stopped by the limit:
+of either program was stopped by the limit. The port was measured again after the
+second review, `basic` in two runs, on census in five. The peak of `basic` depends
+on which regions of the pages are read at the same moment: on census it was
+between 3,594 and 4,478 MB, the highest that was seen for any file:
 
 | Tier | Files | Python | Port | Wall time |
 | --- | --- | --- | --- | --- |
-| `flash` | sub10 | 8.07 / 17.5 / 1,323 | 4.84 / 10.9 / 1,110 | 1.7 times as fast |
-| `flash` | resnet | 7.04 / 7.9 / 518 | 1.11 / 2.1 / 393 | 6.3 |
-| `flash` | naca | 25.51 / 86.6 / 2,314 | 20.04 / 70.4 / 1,706 | 1.3 |
-| `flash` | census | 110.89 / 144.6 / 1,824 | 21.62 / 54.8 / 1,168 | 5.1 |
-| `flash` | nist | 48.32 / 75.8 / 2,130 | 20.41 / 48.4 / 1,087 | 2.4 |
-| `basic` | sub10 | 52.97 / 180.0 / 4,617 | 47.86 / 161.4 / 3,225 | 1.1 |
-| `basic` | resnet | 28.14 / 77.8 / 4,335 | 20.06 / 62.9 / 2,826 | 1.4 |
-| `basic` | naca | 112.03 / 406.5 / 4,321 | 100.48 / 343.9 / 3,042 | 1.1 |
-| `basic` | census | 195.34 / 673.8 / 6,591 | 145.06 / 519.0 / 3,729 | 1.3 |
-| `basic` | nist | 214.17 / 598.8 / 5,698 | 142.99 / 505.8 / 3,225 | 1.5 |
+| `flash` | sub10 | 8.07 / 17.5 / 1,323 | 4.98 / 11.0 / 1,112 | 1.6 times as fast |
+| `flash` | resnet | 7.04 / 7.9 / 518 | 1.11 / 2.0 / 374 | 6.3 |
+| `flash` | naca | 25.51 / 86.6 / 2,314 | 20.27 / 70.4 / 1,740 | 1.3 |
+| `flash` | census | 110.89 / 144.6 / 1,824 | 22.07 / 55.9 / 1,107 | 5.0 |
+| `flash` | nist | 48.32 / 75.8 / 2,130 | 20.26 / 48.0 / 1,067 | 2.4 |
+| `basic` | sub10 | 52.97 / 180.0 / 4,617 | 47.81 / 161.3 / 3,075 | 1.1 |
+| `basic` | resnet | 28.14 / 77.8 / 4,335 | 19.76 / 62.5 / 2,672 | 1.4 |
+| `basic` | naca | 112.03 / 406.5 / 4,321 | 100.55 / 345.0 / 2,866 | 1.1 |
+| `basic` | census | 195.34 / 673.8 / 6,591 | 143.68 / 516.2 / 4,217 | 1.4 |
+| `basic` | nist | 214.17 / 598.8 / 5,698 | 142.91 / 505.2 / 2,945 | 1.5 |
 | `standard` | sub10 | 844.27 / 2,947.6 / 3,488 | 733.87 / 2,887.3 / 3,293 | 1.15 |
 | `advanced` | sub10 | 1,464.02 / 5,207.1 / 3,392 | 1,283.04 / 5,059.0 / 3,255 | 1.14 |
 
