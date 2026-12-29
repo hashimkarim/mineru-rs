@@ -9,7 +9,7 @@
   <a href="LICENSE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/license-dark.svg"><img alt="license: MinerU, from Apache-2.0" src="assets/readme/license-light.svg"></picture></a>
   <a href="https://github.com/opendatalab/MinerU"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/port-dark.svg"><img alt="port of: MinerU 4.5.6" src="assets/readme/port-light.svg"></picture></a>
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/python-dark.svg"><img alt="python needed: none" src="assets/readme/python-light.svg"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/platform-dark.svg"><img alt="tested on: Linux x86-64" src="assets/readme/platform-light.svg"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/platform-dark.svg"><img alt="tested on: Linux, macOS, Windows" src="assets/readme/platform-light.svg"></picture>
 </p>
 
 mineru-rs turns PDFs, scans, Office files, web pages and EPUB books into Markdown
@@ -26,20 +26,28 @@ less time and memory.
 
 ## Start
 
-Download a package from the
-[releases](https://github.com/hashimkarim/mineru-rs/releases), unpack it and
-convert a file:
+Download the file for your system from the
+[releases](https://github.com/hashimkarim/mineru-rs/releases), and unpack it in a
+terminal:
+
+| System | Commands |
+| --- | --- |
+| Linux x86-64 | `tar xzf mineru-rs-linux-x64-cpu.tar.gz` |
+| the same, with a graphics card | `tar xzf mineru-rs-linux-x64.tar.gz` |
+| macOS 14 or newer, Apple silicon | `tar xzf mineru-rs-macos-arm64.tar.gz`<br>`xattr -dr com.apple.quarantine mineru-rs` |
+| Windows x64 | `tar -xf mineru-rs-windows-x64.zip` |
+
+Then convert a file (on Windows, `mineru-rs\mineru-kit`):
 
 ```sh
-tar xzf mineru-rs-linux-x64-cpu.tar.gz
 mineru-rs/mineru-kit parse paper.pdf --tier basic -o paper.md
 ```
 
-Take `mineru-rs-linux-x64.tar.gz` instead if you have a graphics card. Both run
-on Linux x86-64 with glibc 2.28 or newer (Ubuntu 20.04, Debian 10). Models that
-are missing are downloaded to `~/.mineru` the first time.
+Models that are missing are downloaded to `.mineru` in your home folder the first
+time. Linux needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10).
 
-To build it yourself, with a current Rust: `tools/package.sh <folder>`.
+To build it yourself, with a current Rust (and Git Bash on Windows):
+`tools/package.sh <folder>`.
 
 ## Choose a tier
 
@@ -74,7 +82,16 @@ letter by letter. Two reviews by others than its author have compared the code
 with MinerU's. [docs/PORT.md](docs/PORT.md) has every comparison with the command
 that makes it, and every known difference.
 
-It has not been tried on Windows or macOS.
+## What differs on macOS and Windows
+
+The packages are tested on the machines of GitHub for each system, and convert
+the same public files as on Linux.
+
+- Only Linux uses a graphics card. On macOS and Windows everything runs on the
+  processor, so `standard` and `advanced` are slow there.
+- macOS cannot limit the memory of a process. A file that wants all of it is
+  ended a moment after it goes over its share, not before.
+- The programs are not signed by a developer that Apple or Microsoft knows.
 
 ## What is contacted
 

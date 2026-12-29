@@ -147,8 +147,10 @@ impl Lib {
         let _loader = loader();
         // SAFETY: the library is PDFium, whose code runs as it is loaded, and nothing else
         // runs in it yet.
-        let library = unsafe { libloading::Library::new(path) }
-            .map_err(|e| Error::new(format!("cannot load PDFium from {}: {e}", path.display())))?;
+        let library = unsafe { libloading::Library::new(path) }.map_err(|e| {
+            let reason = std::error::Error::source(&e).map(|reason| format!(": {reason}")).unwrap_or_default();
+            Error::new(format!("cannot load PDFium from {}: {e}{reason}", path.display()))
+        })?;
         // SAFETY: the functions have the types that PDFium's headers give.
         let fns = unsafe { Fns::load(library) }.map_err(|e| Error::new(format!("incompatible PDFium library: {e}")))?;
         let config = sys::LibraryConfig {

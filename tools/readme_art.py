@@ -16,7 +16,7 @@ BADGES = [
     ("license", "license", "MinerU (Apache-2.0+)", "#0969DA", "#58A6FF"),
     ("port", "port of", "MinerU 4.5.6", "#0F766E", "#2DD4BF"),
     ("python", "python needed", "none", "#1A7F37", "#3FB950"),
-    ("platform", "tested on", "Linux x86-64", "#8250DF", "#A371F7"),
+    ("platform", "tested on", "Linux, macOS, Windows", "#8250DF", "#A371F7"),
 ]
 # pages, then for flash and for basic: seconds in Python, seconds here
 TIMES = [

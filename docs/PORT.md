@@ -166,7 +166,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `server::router`, `mineru-kit router`: one address for several parse servers, with servers of its own that are started again if they end, and the interface that adds and removes servers | done; `--local-gpus auto` starts one server, as Python's does without PyTorch; `--reload` is left out | `parity/router.py`, in a network of its own: `usual` 256 of 256 answers equal, `own` 29 of 29 (with a server killed at work), `keys` 68 of 68, `faults` 86 of 86 and the outcome for 40 faults as in Python or as under "Deliberate differences" |
 | `library`, `server::library`: the document library with its database, queue, folders that are followed, search, and server on a socket or port | done; results of MinerU 3 and of the first 4.x are read again instead of converted | `parity/library.py`, in a network of its own, with a home for each program: `api` 2,446 of 2,446 answers equal (files of every kind, results by page and block, search, rules, settings, followed folders, cleaning up, and the pictures of pages and blocks of PDFs with forms, tiny and uneven pages and image files, pixel by pixel), `swap` 76 of 76 with each program in the home that the other left, `managed` 47 of 47 with the parse server that the library starts (`basic`) |
 | `mineru`: the commands for the library, in English and Chinese | done; its colours and the breaking of lines on a terminal only looked at | `parity/library.py … cli`: output, errors and exit codes of 217 calls equal |
-| `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit` | made by `tools/package.sh` |
+| `mineru-api`, `mineru-router`, `mineru-models-download`, `mineru-openai-server` | done, as links to `mineru-kit`, on Windows as small programs that run it | made by `tools/package.sh` |
 | `gpus`, `vision::card`, `mineru::device`: the models on graphics cards (WebGPU part of ONNX Runtime, Linux), whether to use one, and the times that decide for cards without memory of their own (`model/runtime/{webgpu,vulkan,gpu_hardware,onnx_device,rec_calibration}.py`) | done for Linux, tried on one card (RTX 2080) | `parity/card.py`, middle JSON of both programs on that card: `flash` and `basic` docs and hostile 10 of 10 files equal each, `basic` sub10 10 of 10, docs-small 2 of 2, olmocr 210 of 210; `standard` sub10 8 of 10, and the other two are equal when converted alone (one word and one comma change with the questions that share a batch). Time on docs and hostile: `flash` 193 s in Python, 28 s in the port; `basic` 267 s and 107 s, on olmocr 297 s and 237 s. On sub10: `basic` 17.8 s and 13.4 s; `standard` 57.8 s and 32.8 s (single runs). Other cards were not tried |
 | `mineru-kit hardware detect` and `info` | done | `parity/hardware.py`: 84 of 84 answers, texts and settings files equal: as the machine is, with settings and variables, without a driver, and with a Vulkan library (`fake_vulkan.c`) that calls the card integrated, virtual, small or without memory |
 | `assist`: a language model on a server that is asked for the levels of titles and for table cells that go on over a page (`postprocess/{llm_aided,title_leveling}.py`, `table_merge/llm_cell_merge.py`); off unless the settings turn it on | done; tried with a made-up server on this machine only, never with a real model | `parity/assist.py`: all questions, the middle JSON and the Markdown equal in 9 of 9 cases on docs (292 pages, 36 questions), with a server that is busy, breaks off, refuses, thinks aloud or answers what does not fit. `parity/stage.sh judged answers`: what 40,000 made answers mean, most of them damaged: 39,987 equal, the others are under "Deliberate differences" |
@@ -284,6 +284,14 @@ What the port writes does not depend on the number of cores:
   other servers, whose files are only unpacked if memory allows; and joining the
   parts of a PDF that was divided for another server. None of it reads the
   file itself.
+- The system keeps the memory of a reading process within its limit on Linux
+  (`RLIMIT_DATA`) and Windows (a job object). macOS has nothing like it: there
+  the process that was started looks every 50 milliseconds at what the other one
+  has, and ends it above the limit. A file that takes a lot in between can go
+  over it for that long. On Windows a job object also ends the reading process
+  and `llama-server` with the program that started them; on macOS a reading
+  process ends when its connection does, and a small shell that waits for the
+  program ends `llama-server`.
 - A request to a server that is not a file (JSON, settings) may have 64 MB. The
   answer to a longer one is 413; Python takes any size into memory.
 - A scan of the library counts files whose names are not UTF-8 as errors and goes
@@ -315,8 +323,19 @@ What the port writes does not depend on the number of cores:
   loaded models from.
 - Models run on graphics cards with Linux only. Python uses DirectML with
   Windows, and Metal for llama.cpp with macOS; the port reports
-  `unsupported_platform` there and uses the processor, as neither system was
-  there to test on. The variants of MinerU for CUDA and PyTorch are left out.
+  `unsupported_platform` there and uses the processor, as the machines of GitHub
+  that it is tested on have no real card. So it loads the usual build of ONNX
+  Runtime 1.32.0 on Windows, where Python has `onnxruntime-windowsml`, and the
+  package for Windows leaves out llama.cpp's library for Vulkan. The variants
+  of MinerU for CUDA and PyTorch are left out.
+- Intel Macs are out of scope: ONNX Runtime 1.32.0 has no build for them.
+- On Windows, archives cannot hold links, so `mineru.exe` and the others are a
+  small program that runs `mineru-kit.exe` under their name. A file that
+  `mineru parse -o` writes ends its lines as on Linux (`\n`), where Python's
+  would have `\r\n`, as its source says; those of `mineru-kit parse` are the same
+  in both. The programs that need Microsoft's C++ runtime have it next to them.
+- On Windows the library only listens on a port, as Python has no Unix sockets
+  there either.
 - If the model for formulas cannot be loaded on the graphics card, the port says
   so and reads them on the processor. Python stops with an error.
 - These variables have no effect, as the port has nothing that they are for:

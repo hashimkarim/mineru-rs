@@ -29,9 +29,17 @@ def packages(site):
         if info is None:
             sys.exit(f"{name} is not in {site}")
         files = sorted(f for f in info.rglob("*") if f.is_file() and (FILE.search(f.name) or f.parent.name == "LICENSES"))
-        # PDFium's own are in the package that brings the library.
         files = [f for f in files if "BUILD_LICENSES" not in f.parts]
         (OUT / f"{info.name.removesuffix('.dist-info')}.txt").write_text(texts(info, files) + "\n")
+
+
+def pdfium(site):
+    """Those of the library itself, but for parts that are not in the builds in use."""
+    folder = next(site.glob("pypdfium2-*.dist-info")) / "licenses/BUILD_LICENSES"
+    others = {"v8_xfa", "android", "pbin_musl", "cibw_musl"}
+    build = json.loads((site / "pypdfium2_raw/version.json").read_text())["build"]
+    files = sorted(f for f in folder.rglob("*") if f.is_file() and f.parent.name not in others)
+    (OUT / f"pdfium-{build}.txt").write_text(texts(folder, files) + "\n")
 
 
 def crates():
@@ -62,6 +70,7 @@ OUT.mkdir(exist_ok=True)
 if sys.argv[1:]:
     site = Path(sys.argv[1])
     packages(site)
+    pdfium(site)
     lynx = site / "mineru/model/table/rec/lynxtsr"
     (OUT / "lynxtsr.txt").write_text(texts(lynx, [lynx / "LICENSE", lynx / "NOTICE"]) + "\n")
     onnx = site / "onnxruntime"

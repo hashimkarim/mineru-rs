@@ -12,8 +12,9 @@ pub fn number(name: &CStr) -> Option<u64> {
     (state == 0).then_some(value)
 }
 
-/// The memory that is free or only holds what was not used for a while. The
-/// system calls neither "available"; psutil adds up the same.
+/// The memory that is free or can be made free without swapping: copies of
+/// files, and what its owner has given up. The system has no number for it; the
+/// Activity Monitor shows the rest as used.
 pub fn available() -> Option<u64> {
     #[allow(deprecated)] // in favour of another crate for this one number
     // SAFETY: zeros are valid counts; the call gets the size of the structure.
@@ -23,7 +24,10 @@ pub fn available() -> Option<u64> {
         let state =
             libc::host_statistics64(libc::mach_host_self(), libc::HOST_VM_INFO64, (&raw mut pages).cast(), &mut count);
         let size = u64::try_from(libc::sysconf(libc::_SC_PAGESIZE)).ok()?;
-        (state == 0).then(|| (u64::from(pages.free_count) + u64::from(pages.inactive_count)) * size)
+        // Pages that were read ahead count as free and as copies of files.
+        let free = u64::from(pages.free_count.saturating_sub(pages.speculative_count));
+        let kept = u64::from(pages.external_page_count) + u64::from(pages.purgeable_count);
+        (state == 0).then_some((free + kept) * size)
     }
 }
 

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # tools/reports.sh <home>: fails if ONNX Runtime has kept anything to report in
-# a home folder or, on Windows, in the registry of the user.
+# a home folder. On Windows it gives events to the system instead, which
+# tools/check_events.ps1 listens to.
 set -euo pipefail
 found=$(find "$1" -ipath '*microsoft*onnxruntime*')
-if command -v reg.exe > /dev/null; then
-  found+=$(MSYS2_ARG_CONV_EXCL='*' reg.exe query 'HKCU\SOFTWARE\Microsoft\DeveloperTools\.onnxruntime' 2> /dev/null || true)
-fi
 [[ -z $found ]] || { echo "$found"; exit 1; }
