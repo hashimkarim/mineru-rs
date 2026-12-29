@@ -70,7 +70,7 @@ impl Pen {
 /// Where `a x² + b x + c` is zero.
 fn roots(a: f64, b: f64, c: f64) -> [Option<f64>; 2] {
     if a.abs() < f64::EPSILON {
-        return [(b.abs() >= f64::EPSILON).then(|| -c / b), None];
+        return [(b.abs() >= f64::EPSILON).then_some(-c / b), None];
     }
     let square = b * b - 4.0 * a * c;
     if square < 0.0 {

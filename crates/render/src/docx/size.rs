@@ -22,7 +22,7 @@ pub fn natural_size(data: &[u8]) -> Option<(&'static str, i64, i64)> {
     } else {
         return None;
     };
-    let length = |pixels: f64, density: f64| (density != 0.0).then(|| (pixels / density * 914_400.0) as i64);
+    let length = |pixels: f64, density: f64| (density != 0.0).then_some((pixels / density * 914_400.0) as i64);
     Some((format, length(width, across)?, length(height, down)?))
 }
 
