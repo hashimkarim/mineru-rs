@@ -105,8 +105,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - **Installed:** `tools/package.sh` makes a folder with the programs, the
   libraries they load and all licences. It runs with `env -i` and an empty HOME,
   without `env.sh`, and leaves no `Microsoft` folder there. The install size is
-  that of this folder. It is 176 MB with the libraries for graphics cards, and
-  120 MB without them (`--cpu`); models are downloaded separately.
+  that of this folder. It is 177 MB with the libraries for graphics cards, and
+  121 MB without them (`--cpu`); models are downloaded separately.
 - **Robustness:** one bad or hostile file never takes down the process, a batch
   or the server. Sizes read from a file are checked before allocating, and
   unpacked bytes are limited as they are unpacked. `parity/robust.py` checks it
@@ -129,8 +129,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `tagged`: PDFs that have a structure of their own (`document/pdf/{structure,marked_content,marked_visibility}.py`, `tagged*.py`), joined with `native` for what the structure leaves out | done; the list of elements that DocVortex adds as an extension and that MinerU does not write is left out | `parity/stage.sh tagged hostile docs olmocr upstream-pdfs`: objects, blocks and claims of every page and the final blocks with their points, 2,592 of 2,592 lines equal, floats and pictures bit by bit (121 of the files are tagged) |
 | `blocks`: blocks and pieces of text, what follows once all pages are read (`postprocess`, `content/table`, normalisation) | done for PDF; the paths for documents without positions (`post/flow.rs`) in use for CSV | `parity/stage.sh pages`: the pages of the document equal on sub10, olmocr, hostile and docs (517); of 1,621 DocVortex test files 16 of 4,931 lines differ, in the language of code, which Python guesses with a model |
 | `render`: Markdown, structured content, HTML, LaTeX, Word, EPUB, PDF and the content lists | done. The PDF writer (`render::pdf`, `typeset`, `mathdraw`) can only be reached as a library function, as in Python | `archive` below; `parity/stage.sh pages`: Markdown in both modes equal byte by byte on sub10, olmocr, hostile and docs (230 files); `parity/stage.sh to_html`: 12,000 of 12,000 lines equal on `documents` (2,000 random documents with wrong pictures, addresses and tables) and all equal on Python's results for DOCX, PPTX, OFD, web pages and sub10; `parity/stage.sh to_latex documents`: 6,000 of 6,000, pictures by pixels; `parity/stage.sh to_docx documents`: 4,000 of 4,000, part by part; `parity/stage.sh to_lists documents` (content lists): 8,000 of 8,000; `parity/stage.sh to_epub documents`: 4,000 of 4,000, part by part, PNG files by pixels. `parity/stage.sh to_pdf documents` (both layouts and every option, objects, operators and fonts of each file): 6,000 of 6,000; `parity/stage.sh drawn formulas` (formulas drawn for PDF files): 60,000 of 60,000. All of these stages are also equal on Python's own results for 18 to 24 corpora (`from-docx`, `from-made-xls`, `from-basic-olmocr` and so on): `to_html` 127,597 lines, `to_latex` 38,169, `to_docx` 25,489, `to_lists` 45,351, `to_epub` 25,455 |
-| `vision`: the models (ONNX Runtime) | layout (PP-DocLayoutV4), finding and reading lines of text (PP-OCRv6), formulas (PP-FormulaNet plus-M lite) with the repair of their LaTeX, the language of code (Magika), lines on seals done | `parity/stage.sh layout`: every region equal on sub10, docs (209 pages), hostile and olmocr. `read` (strips of many sizes, text and score): equal on sub10 and hostile, with at most four threads per model, which is also Python's default; from six on ONNX Runtime's last digits change. `parity/stage.sh stuck tokens` (when a formula that repeats itself is cut off): 40,000 of 40,000 made rows of tokens. `PAGES=4 parity/stage.sh mfr sub10` (pixels the model sees and LaTeX of every formula, and of pieces that are none): 10 of 10. `parity/stage.sh latex latex`: 80,000 of 80,000 made formulas repaired alike |
-| `tables`: cells of tables on pictures (`model/table`): the model for drawn lines (UNet), the one for tables without lines (LynxTSR), the choice between them | done | `parity/stage.sh cells`: equal on sub10, olmocr (210 files) and docs, on the first pages; `PAGES=4 parity/stage.sh cells sub10` (HTML from each model alone and from both together, with and without pictures and formulas in the cells): equal for all 4 tables |
+| `vision`: the models (ONNX Runtime) | layout (PP-DocLayoutV4), finding and reading lines of text (PP-OCRv6), formulas (PP-FormulaNet plus-M lite) with the repair of their LaTeX, the language of code (Magika), lines on seals done | `parity/stage.sh layout`: every region equal on sub10, docs (209 pages, with `PAGES=100`), hostile and olmocr. `read` (strips of many sizes, text and score): equal on sub10 and hostile, with at most four threads per model, which is also Python's default; from six on ONNX Runtime's last digits change. `parity/stage.sh stuck tokens` (when a formula that repeats itself is cut off): 40,000 of 40,000 made rows of tokens. `PAGES=4 parity/stage.sh mfr sub10` (pixels the model sees and LaTeX of every formula, and of pieces that are none): 10 of 10. `parity/stage.sh latex latex`: 80,000 of 80,000 made formulas repaired alike |
+| `tables`: cells of tables on pictures (`model/table`): the model for drawn lines (UNet), the one for tables without lines (LynxTSR), the choice between them | done | `parity/stage.sh cells`: equal on sub10, olmocr (210 files) and, with `PAGES=40`, docs, on the first pages; `PAGES=4 parity/stage.sh cells sub10` (HTML from each model alone and from both together, with and without pictures and formulas in the cells): equal for all 4 tables |
 | `mineru`: repair of lines that lack characters (`flash_unicode_repair.py`) | done | `parity/stage.sh repair`: the pages and Markdown of files with such lines equal on sub10, docs, olmocr and hostile, and on all of DocVortex's test PDFs but for the language of code |
 | `mineru`: doubtful pages laid out anew with the layout model (`flash_layout.py`, `flash_layout_fill.py`) | done | `parity/stage.sh fill` treats every page as doubtful and compares its blocks, their pictures, the characters that no region holds and the verdict on the exchange: equal on sub10, hostile and olmocr (225 pages) |
 | `paginate`: long pages of PDF files (`document/{pdf_pagination,_vector_pdf,_single_image_pdf}.py`, `parser/pagination.py`) | done | `parity/stage.sh long long long-mixed`: where each new page is from, the plan, and the size, text and every drawn pixel of each page: 543 of 543 and 454 of 454 lines equal for two sets of 137 files (`make_long.py`: joined pages, vector pages, single pictures, turned, cropped, with layers, forms, patterns, damaged), whole and without their first page. The same on sub10, docs-small, docs, hostile and olmocr, where nothing is long enough to divide |
@@ -138,7 +138,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `paginate`: pictures as input, long ones and leaflets divided into pages (`document/{image_pagination,_wide_folds,_streaming_png}.py`), files' kinds from their content (`document/detection.py`) | done but for the kinds of packages (office files, books) | `parity/stage.sh image images made-images`: kind, plan, size and every drawn pixel of each page equal for 117 and 107 files (`make_images.py`: long, wide, turned, with profiles, damaged, over 80 million pixels), with and without dividing: 699 of 699 and 860 of 860 lines |
 | `markup`, `mathml`, `media`: HTML as lxml reads it, its styles, main text and blocks; MathML; pictures in documents, SVG as PNG | HTML files, web archives (MHTML), EPUB books and MinerU's own HTML done | `parity/stage.sh flash made-wire` (5,445 pages that MinerU writes, by `make_wire.py`, two thirds of them with something changed): 10,886 of 10,886 lines equal; `parity/stage.sh dom`: all trees equal; `parity/stage.sh flash web html weasy made-html made-svg`: 14 of 14, 1558 of 1558, 3984 of 3984, 5868 of 5868 and 1236 of 1236 lines equal (6,396 files, 3,618 of them random); `parity/stage.sh flash epub packages mhtml made-mhtml`: 97 of 97, 2640 of 2640, 3 of 3 and 5049 of 5049 lines equal (5,051 files; the made archives include wrong ones) |
 | `equations`: formulas of Word (OMML) and MathType (MTEF 3 and 5, in objects, WMF and GIF pictures) as LaTeX | done | `parity/stage.sh equations equations`: 80,085 of 80,085 formulas equal (80,000 random ones, some damaged, by `make_equations.py`; 85 of real files). A formula with half of a surrogate pair stops Python when it writes the results; the port reads it as no formula |
-| Comparison scripts (`parity/stage.sh`, `compare.py`) | in use | `parity/selftest.sh`: each of 17 scripts (`page`, `flash`, `basic`, `archive`, `to_html`, `exits`, `hardware`, `config`, `vlm_server`, `options`, `remote`, `assist`, `file_parse`, `router`, `library`, `api`, `cost`) passes as it is, and fails with a program that crashes and with each small fault put into its output. `hardware` measures speed, so it only passes on a machine that does nothing else |
+| Comparison scripts (`parity/stage.sh`, `compare.py`) | in use | `parity/selftest.sh`: each of 19 scripts (`page`, `flash`, `basic`, `archive`, `to_html`, `exits`, `hardware`, `config`, `vlm_server`, `options`, `remote`, `assist`, `file_parse`, `router`, `library`, `api`, `cost`, `robust`, `planes`) passes as it is, and fails with a program that crashes and with each small fault put into its output. `hardware` measures speed, so it only passes on a machine that does nothing else |
 | `mineru::pdf`, `mineru-kit parse`: `flash` | done for text and scans (lines, tables' orientation, straightened pages), page ranges, zip output, long pages | `parity/stage.sh flash`: middle JSON and Markdown equal on olmocr (420 of 420 lines in 210 files), sub10 (20 of 20), docs (10 of 10 in five documents, 292 pages), docs-small (4 of 4), hostile (10 of 10), long and long-mixed (272 of 272 each). `parity/stage.sh archive`: every file in the zip archive, with the pictures byte by byte, for all pages and for `-p 1,3-4,r2`: equal on sub10 (98 of 98 files), hostile (30 of 30), docs-small (273 of 273), docs (494 of 494), long (4190 of 4190) and pictures (images 530 of 530, made-images 949 of 949) |
 | `mineru-kit parse`: `basic` | done but for what `flash` lacks too | `parity/stage.sh basic`: middle JSON and Markdown equal on sub10, hostile, docs-small (17 files) and on 8 made pages with seals (`make_seals.py`); olmocr 420 of 420 lines in 210 files; docs 10 of 10 lines in five documents (292 pages). `archive_basic`: sub10 106 of 106 files, hostile 30, docs-small 278, images 530, made-images 949, all equal |
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
@@ -161,7 +161,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | `metafile`: drawings in WMF, EMF and EMF+ as SVG with a picture inside, or as PNG (`metafile-render`) | done | `parity/stage.sh drawing drawings`: 8,178 of 8,180 lines equal in 2,045 files (177 out of office files, 1,200 made by `make_drawings.py` and 668 damaged ones), the SVG letter by letter and the pictures pixel by pixel. The other two are of one file, which is under "Deliberate differences" |
 | `glyphs`: texts in drawings, measured and drawn as Pillow does | done | `parity/stage.sh letters letters`: 19,952 of 20,000 random texts equal in size and every pixel; the others are under "Deliberate differences" |
 | `server`, `mineru-kit api-server`: the parse server with tasks, uploads, files from the web, results in all formats, keys and the pages at `/docs` and `/redoc` | done | `parity/api_server.py`, in a network of its own: status, headers that matter and content of the answers to 256 requests (tier `flash`), 273 (`basic`) and 15 with a key equal; results file by file, pictures by their pixels. `parity/api_times.py`: files that take too long 9 of 9, results that expire 11 of 11, models loaded in advance or missing 14 of 14 |
-| `client`, `mineru-kit parse --remote`: conversion on a parse server, with uploads, broken connections and moved results | done; never tried with the official service, as no document may go there | `parity/remote.py`, both programs with Python's server, the port's, and one that plays 39 kinds of faults: 96 of 96 results and lists of requests equal |
+| `client`, `mineru-kit parse --remote`: conversion on a parse server, with uploads, broken connections and moved results | done; not compared with the official service, as no document may go there | `parity/remote.py`, both programs with Python's server, the port's, and one that plays 39 kinds of faults: 96 of 96 results and lists of requests equal |
 | `server::file_parse`, `mineru-kit file-parse-server`: one request, with the result as the answer | done | `parity/file_parse.py`: status, headers and content of the answers, before Python's parse server and one that plays faults, with both programs killed in the middle and each going on with the folder of the other: 232 of 232 equal |
 | `server::router`, `mineru-kit router`: one address for several parse servers, with servers of its own that are started again if they end, and the interface that adds and removes servers | done; `--local-gpus auto` starts one server, as Python's does without PyTorch; `--reload` is left out | `parity/router.py`, in a network of its own: `usual` 256 of 256 answers equal, `own` 29 of 29 (with a server killed at work), `keys` 68 of 68, `faults` 86 of 86 and the outcome for 40 faults as in Python or as under "Deliberate differences" |
 | `library`, `server::library`: the document library with its database, queue, folders that are followed, search, and server on a socket or port | done; results of MinerU 3 and of the first 4.x are read again instead of converted | `parity/library.py`, in a network of its own, with a home for each program: `api` 1,802 of 1,802 answers equal (files of every kind, results by page and block, pictures, search, rules, settings, followed folders, cleaning up), `swap` 67 of 67 with each program in the home that the other left, `managed` 47 of 47 with the parse server that the library starts (`basic`) |
@@ -174,8 +174,11 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | How `mineru-kit` ends, `version` | done | `parity/exit_codes.py`: 56 of 56 calls, right and wrong ones, end with the same status, but for one that is named there |
 | Texts of `mineru-kit` in English and Chinese | done | `parity/texts.py`: 46 of 46 outputs and errors equal, but that the port has no version of Python to name |
 | Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal, and `basic damaged`: 726 of 729, in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
-| Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (86 suites), `tools/package.sh` with and without `--cpu` |
-| Independent review against the Python source | open | arranged by the owner |
+| Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (90 suites), `tools/package.sh` with and without `--cpu` |
+| Files that crash, hang or take all memory, and what else the port promises as a program | done | `unshare -rn python parity/robust.py <mineru-kit>`, in ten parts: 39 of 39 checks. With the build that was reviewed, eight parts failed and one did not end |
+| Entities in Word files, and where libxml2 refuses them | done | `parity/stage.sh flash entities` (200 made by `make_entities.py`): 296 of 296 lines equal, 104 files refused by both |
+| Odd pictures: TIFF in all packings, wide numbers, planes | equal but for one damaged JPEG, see below | `parity/stage.sh flash odd-images`: 532 of 533 lines in 309 files; `parity/planes.py`: 18 of 18 files |
+| Independent review against the Python source | done, for `58e2d96`; its 14 findings are settled | Its files and its fresh Python results were compared again after that: in `flash` 2,399 of 2,429 files equal, 18 of the others odd pictures and 2 damaged PDFs that are under "Deliberate differences", and 10 without a result from Python; in `basic` 40 of 40 |
 | Accuracy (olmOCR-Bench, the sample of 210 pages) | equal in all tiers | `parity/score.sh <side> <stage>`, Python and the port: `flash` 44.5 and 44.5, `basic` 73.3 and 73.3, `standard` 80.0 and 80.0, `advanced` 79.0 and 79.0, with the same count in every group of tests |
 
 ## Cost
@@ -183,21 +186,27 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 `parity/cost.py`, the port and Python in turns on the same files, on a Ryzen 7
 3700X (8 cores, 16 threads) with no graphics card visible. Each cell is wall
 time in seconds / CPU time in seconds / peak memory of all processes in MB,
-the median of three runs (`standard` and `advanced`: one run). `sub10` is ten
-PDFs of one page, `resnet` a paper of 12 pages with text, `naca` 12 scanned
-pages. Loading the models is included.
+the median of three runs. `sub10` is ten PDFs of one page, `resnet` a paper of
+12 pages with text, `naca` 12 scanned pages, `census` a report of 62 pages and
+`nist` one of 183 (one run each). Loading the models is included. `standard` and
+`advanced` were measured once, before files were read in a process of their own;
+nearly all of their time and memory is that of the large model.
 
 Four cores and at most 8 GB of memory without swap (`--limit 3 0-3`). No run
 of either program was stopped by the limit:
 
 | Tier | Files | Python | Port | Wall time |
 | --- | --- | --- | --- | --- |
-| `flash` | sub10 | 8.05 / 17.5 / 1,307 | 4.82 / 10.6 / 994 | 1.7 times as fast |
-| `flash` | resnet | 7.17 / 8.1 / 514 | 1.16 / 2.1 / 374 | 6.2 |
-| `flash` | naca | 25.40 / 86.4 / 2,310 | 19.06 / 68.6 / 1,478 | 1.3 |
-| `basic` | sub10 | 52.99 / 179.7 / 4,726 | 47.60 / 161.0 / 3,114 | 1.1 |
-| `basic` | resnet | 28.36 / 77.9 / 4,246 | 19.23 / 61.4 / 2,418 | 1.5 |
-| `basic` | naca | 111.19 / 403.8 / 4,234 | 99.61 / 343.7 / 2,789 | 1.1 |
+| `flash` | sub10 | 8.07 / 17.5 / 1,323 | 4.84 / 10.9 / 1,110 | 1.7 times as fast |
+| `flash` | resnet | 7.04 / 7.9 / 518 | 1.11 / 2.1 / 393 | 6.3 |
+| `flash` | naca | 25.51 / 86.6 / 2,314 | 20.04 / 70.4 / 1,706 | 1.3 |
+| `flash` | census | 110.89 / 144.6 / 1,824 | 21.62 / 54.8 / 1,168 | 5.1 |
+| `flash` | nist | 48.32 / 75.8 / 2,130 | 20.41 / 48.4 / 1,087 | 2.4 |
+| `basic` | sub10 | 52.97 / 180.0 / 4,617 | 47.86 / 161.4 / 3,225 | 1.1 |
+| `basic` | resnet | 28.14 / 77.8 / 4,335 | 20.06 / 62.9 / 2,826 | 1.4 |
+| `basic` | naca | 112.03 / 406.5 / 4,321 | 100.48 / 343.9 / 3,042 | 1.1 |
+| `basic` | census | 195.34 / 673.8 / 6,591 | 145.06 / 519.0 / 3,729 | 1.3 |
+| `basic` | nist | 214.17 / 598.8 / 5,698 | 142.99 / 505.8 / 3,225 | 1.5 |
 | `standard` | sub10 | 844.27 / 2,947.6 / 3,488 | 733.87 / 2,887.3 / 3,293 | 1.15 |
 | `advanced` | sub10 | 1,464.02 / 5,207.1 / 3,392 | 1,283.04 / 5,059.0 / 3,255 | 1.14 |
 
@@ -205,21 +214,29 @@ All cores, no limit (`3 0-15`):
 
 | Tier | Files | Python | Port | Wall time |
 | --- | --- | --- | --- | --- |
-| `flash` | sub10 | 7.67 / 18.9 / 1,295 | 4.24 / 11.6 / 961 | 1.8 times as fast |
-| `flash` | resnet | 7.05 / 9.7 / 508 | 1.12 / 2.3 / 553 | 6.3 |
-| `flash` | naca | 22.76 / 86.8 / 2,290 | 15.51 / 81.5 / 1,306 | 1.5 |
-| `basic` | sub10 | 51.12 / 179.3 / 4,584 | 35.37 / 170.9 / 3,229 | 1.4 |
-| `basic` | resnet | 27.94 / 80.3 / 4,293 | 14.77 / 68.4 / 2,943 | 1.9 |
-| `basic` | naca | 107.43 / 400.9 / 4,188 | 72.57 / 426.0 / 3,491 | 1.5 |
+| `flash` | sub10 | 7.94 / 19.1 / 1,308 | 4.47 / 12.2 / 1,096 | 1.8 times as fast |
+| `flash` | resnet | 7.33 / 10.0 / 519 | 1.11 / 2.4 / 511 | 6.6 |
+| `flash` | naca | 22.76 / 85.9 / 2,325 | 16.23 / 84.3 / 1,715 | 1.4 |
+| `basic` | sub10 | 51.16 / 178.9 / 4,509 | 36.87 / 172.9 / 3,325 | 1.4 |
+| `basic` | resnet | 28.10 / 79.8 / 4,334 | 15.50 / 71.6 / 3,405 | 1.8 |
+| `basic` | naca | 107.07 / 400.9 / 4,233 | 72.29 / 424.5 / 3,576 | 1.5 |
 
 Where the models do nearly all the work, both programs run the same models in
 the same ONNX Runtime and llama.cpp, so the gain is small. The port takes more
-than Python in two places, both with all cores: memory for `flash` on resnet,
-and CPU time for `basic` on naca.
+CPU time than Python for `basic` on naca with all cores.
+
+Reading each file in a process of its own costs little. `BEFORE=<folder with the
+earlier programs> parity/cost.py --limit … 0-3 flash`, before and after it:
+
+| Files | Before | After |
+| --- | --- | --- |
+| resnet (5 runs) | 1.17 / 2.1 / 402 | 1.13 / 2.1 / 393 |
+| sub10 (3 runs) | 4.84 / 10.7 / 943 | 4.99 / 11.0 / 1,106 |
+| nist (3 runs) | 19.52 / 46.4 / 1,394 | 20.48 / 48.3 / 1,104 |
 
 What the port writes does not depend on the number of cores:
 `parity/cores.py` gave equal results for 56 of 56 files in `flash` with 1, 2, 3,
-4 and 6 cores, and for 10 of 10 (sub10) in `basic` with 1, 2, 3, 4, 6 and 8.
+4, 6 and 8 cores, and for 10 of 10 (sub10) in `basic` with 1, 2, 3, 4, 6 and 8.
 
 ## Deliberate differences
 

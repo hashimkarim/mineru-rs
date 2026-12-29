@@ -8,7 +8,7 @@ Status: all parts are ported and compared with Python, tier by tier, and an
 independent review has been settled. [docs/PORT.md](docs/PORT.md) has the
 comparisons, the cost, and every known difference. On four cores without a
 graphics card it takes between a sixth and nine tenths of Python's time, and
-`basic` needs 2.4 to 3.5 GB of memory instead of 4.2 to 6.6.
+`basic` needs 2.8 to 3.7 GB of memory instead of 4.3 to 6.6.
 
 ```sh
 source env.sh
