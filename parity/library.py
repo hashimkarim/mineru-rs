@@ -84,7 +84,9 @@ class Side:
         except subprocess.TimeoutExpired:
             print(f"{self.name} does not end")
             os.killpg(self.process.pid, signal.SIGKILL)
-        # None of these files should end the process of the port that reads it.
+
+    def check_readers(self):
+        """None of these files should end the process of the port that reads it."""
         logs = [path for path in self.home.rglob("*") if path.suffix == ".log" and b"ended the process that read it" in path.read_bytes()]
         if logs:
             raise SystemExit(f"a file ended the process that read it: {logs}")
@@ -557,6 +559,7 @@ def main():
         finally:
             for side in sides:
                 side.stop()
+                side.check_readers()
         told("api", compare)
         for side in sides:
             left = [name for name in ("doclib.sock", "doclib.endpoint.json") if (side.home / name).exists()]
@@ -574,6 +577,7 @@ def main():
             finally:
                 for side in sides:
                     side.stop()
+                    side.check_readers()
             told("swap", compare)
     if "cli" in parts:
         folder = files(root / "commands")
@@ -592,6 +596,7 @@ def main():
         finally:
             for side in compare.sides:
                 side.stop()
+                side.check_readers()
         told("managed", compare)
     if KEEP or failed:
         print(f"kept {root}")

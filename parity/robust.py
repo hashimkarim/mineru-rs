@@ -65,14 +65,15 @@ class Place:
         return subprocess.run([str(word) for word in command], env=self.env | (env or {}), capture_output=True, text=True, timeout=limit)
 
 
-def readers():
-    """The processes that read a file."""
+def readers(place):
+    """The processes that read a file of this part. Others may run at the same time."""
     found = []
     for folder in Path("/proc").iterdir():
         if folder.name.isdigit():
             try:
                 words = (folder / "cmdline").read_bytes().split(b"\0")
-                if words[1:2] == [b"read-apart"]:
+                own = f"TMPDIR={place.temporary}".encode() in (folder / "environ").read_bytes().split(b"\0")
+                if words[1:2] == [b"read-apart"] and own:
                     found.append(int(folder.name))
             except OSError:
                 pass
@@ -178,14 +179,14 @@ def library(program):
 def parent(program):
     place = Place()
     env = place.env | {"MINERU_PDF_RENDER_TIMEOUT": "100"}
-    before = set(readers())
+    before = set(readers(place))
     process = subprocess.Popen([program, "parse", place.files / "c-slow.pdf", "--tier", "flash", "-o", place.path / "x.md"], env=env, stderr=subprocess.DEVNULL)
-    own = wait(lambda: set(readers()) - before)
+    own = wait(lambda: set(readers(place)) - before)
     check("parent: another process reads the file", own)
     time.sleep(1)
     process.kill()
     process.wait()
-    check("parent: it ends with the one that started it", own and wait(lambda: not own & set(readers()), 3), own)
+    check("parent: it ends with the one that started it", own and wait(lambda: not own & set(readers(place)), 3), own)
 
 
 def modes(folder):
@@ -327,10 +328,10 @@ def signals(program):
 
     def begin(port, path, more):
         server = Server([program], port, ["--tier", "flash"], env | more)
-        before, data = set(readers()), path.read_bytes()
+        before, data = set(readers(place)), path.read_bytes()
         made = json.loads(server.ask("POST", "/v1/tasks", {"files": [upload(data, path.name)], "tier": "flash"})[2])
         server.ask("PUT", f"/v1/tasks/{made['task_id']}/uploads/{made['files'][0]['file_id']}", data)
-        own = wait(lambda: set(readers()) - before)
+        own = wait(lambda: set(readers(place)) - before)
         time.sleep(1)
         return server, own
 
@@ -352,7 +353,7 @@ def signals(program):
     check("signals: a model that is loaded is waited for", own and status is None, (own, status))
     status = end(server, 2)
     check("signals: the second ends the server", status == 130, status)
-    check("signals: nothing is left", wait(lambda: not set(readers()) & (own or set()) and not modes(place.temporary), 3), modes(place.temporary))
+    check("signals: nothing is left", wait(lambda: not set(readers(place)) & (own or set()) and not modes(place.temporary), 3), modes(place.temporary))
 
 
 PARTS = (command, batch, servers, library, parent, folders, noexec, home, contacts, signals)
