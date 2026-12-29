@@ -10,9 +10,9 @@ use std::sync::OnceLock;
 use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, STILL_ACTIVE, SetHandleInformation};
 use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE};
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, QueryInformationJobObject,
-    SetInformationJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject,
 };
 use windows_sys::Win32::System::Memory::{
     CreateFileMappingW, FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, PAGE_READONLY, UnmapViewOfFile,
@@ -146,12 +146,13 @@ pub fn own_limit() -> Option<u64> {
 }
 
 /// Has a child end when this process does, however that is. The system closes
-/// the only handle of the job then.
+/// the only handle of the job then. Those that the child starts end too, unless
+/// it asks for the opposite, as for a server that stays.
 pub fn tie(child: &std::process::Child) -> Result<()> {
     static CHILDREN: OnceLock<Option<Job>> = OnceLock::new();
     let children = CHILDREN.get_or_init(|| {
         let job = Job::new().ok()?;
-        job.set(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, 0).ok()?;
+        job.set(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK, 0).ok()?;
         Some(job)
     });
     children.as_ref().ok_or_else(|| Error::other("there is no job for it"))?.add(child.as_raw_handle())

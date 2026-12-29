@@ -14,7 +14,7 @@ function Get-Events([string] $name, [scriptblock] $run) {
     $trace = Join-Path $env:TEMP "$name.etl"
     logman create trace $name -p "{$provider}" 0xffffffffffffffff 0xff -o $trace -ets | Out-Null
     if ($LASTEXITCODE) { throw 'no trace was started' }
-    try { & $run } finally { logman stop $name -ets | Out-Null }
+    try { & $run | Out-Host } finally { logman stop $name -ets | Out-Null }
     $found = @(Get-WinEvent -Path $trace -Oldest -ErrorAction SilentlyContinue | Where-Object { $_.ProviderId -eq $provider })
     Remove-Item $trace
     $found.Count

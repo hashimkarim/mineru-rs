@@ -95,7 +95,24 @@ def batch():
     check("batch: the end says what became of all", done.returncode == 1 and "succeeded=2, skipped=0, failed=4, unprocessed=0" in done.stdout, (done.returncode, done.stdout, done.stderr))
 
 
+def available():
+    """The free memory in bytes, but for macOS, whose machines have little."""
+    if WINDOWS:
+        import ctypes
+        state = (ctypes.c_uint64 * 8)(64)
+        assert ctypes.windll.kernel32.GlobalMemoryStatusEx(state)
+        return min(state[2], state[4])
+    if os.path.exists("/proc/meminfo"):
+        return int(re.search(r"MemAvailable: *(\d+)", Path("/proc/meminfo").read_text())[1]) << 10
+    return 0
+
+
 def memory():
+    """The file needs memory and stack. With much memory the stack is full first, so
+    all but 3 GB is taken before."""
+    taken, block = [], os.urandom(64 << 20)
+    while available() > 3 << 30:
+        taken.append(bytearray(block))
     begin = time.monotonic()
     done = run("parse", FILES / "d-loop.pdf", SAMPLE, "--tier", "flash", "-o", ROOT / "memory", limit=400, MINERU_PDF_RENDER_TIMEOUT="300")
     why = re.search(r"needs more memory than there is \(\d+ MB\)", done.stderr)

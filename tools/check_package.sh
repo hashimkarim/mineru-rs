@@ -84,7 +84,8 @@ value() { grep -oE "\"$1\": *\"[^\"]*\"" | head -1 | cut -d'"' -f4; }
 for _ in $(seq 100); do ! curl -sf $at/health > /dev/null || break; sleep 0.2; done
 ask $at/health
 for tier in "${tiers[@]}"; do
-  made=$(ask -H 'Content-Type: application/json' -d "{\"files\": [{\"file_name\": \"Ä 文.pdf\", \"bytes\": $(wc -c < "$tools/sample.pdf")}], \"tier\": \"$tier\", \"output_formats\": [\"default\"]}" $at/tasks)
+  # From its input, as Git Bash would change the letters of an argument.
+  made=$(ask -H 'Content-Type: application/json' -d @- $at/tasks <<< "{\"files\": [{\"file_name\": \"Ä 文.pdf\", \"bytes\": $(wc -c < "$tools/sample.pdf")}], \"tier\": \"$tier\", \"output_formats\": [\"default\"]}")
   task=$(value task_id <<< "$made") id=$(value file_id <<< "$made")
   ask -T "$tools/sample.pdf" "$at/tasks/$task/uploads/$id" > /dev/null
   for _ in $(seq 600); do
@@ -108,7 +109,12 @@ library parse "$file" --tier flash
 grep -q 'A page to try' log.txt || fail "the text is not there"
 library search "page to try"
 grep -q '文書' log.txt || fail "the search does not find the file"
-library parse "$file" --tier "$best" --wait 300
+if [[ $best != flash ]]; then
+  # with the parse server that the library starts
+  library config set parse_server.local.mode managed
+  library config set parse_server.local.managed_tier "$best"
+  library parse "$file" --tier "$best" --wait 300
+fi
 library server status
 library server stop
 left
