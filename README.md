@@ -84,8 +84,9 @@ that makes it, and every known difference.
 
 ## What differs on macOS and Windows
 
-The packages are tested on the machines of GitHub for each system, and convert
-the same public files as on Linux.
+The packages are tested on GitHub's machines with macOS 26 and Windows Server 2025.
+In the files compared there, all text is the same as on Linux. Figures can look
+slightly different if a PDF does not contain its fonts, as each system has others.
 
 - Only Linux uses a graphics card. On macOS and Windows everything runs on the
   processor, so `standard` and `advanced` are slow there.

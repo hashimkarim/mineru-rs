@@ -1,0 +1,42 @@
+# What may differ from the Linux package (parity/systems.py):
+# system, file, and how many of a kind at most; for `number`, by how much.
+#
+# resnet.pdf names Helvetica and Times-Roman on the pages 0, 4 and 7 and does not
+# contain them. PDFium then takes fonts of the system, which Windows and macOS
+# have and the machine with Linux does not. So the figures there look different,
+# and the edges of a few blocks are one step (0.001 of the page) away. On macOS,
+# 0.14 % of the pixels of a figure on page 3 differ too, by at most 26 of 255.
+macos-arm64 basic/zip/resnet.zip/images/page_0_chart_12.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_0_chart_13.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_3_image_0.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_4_chart_2.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_4_chart_3.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_7_chart_0.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_7_chart_2.webp picture=1
+macos-arm64 basic/zip/resnet.zip/images/page_7_chart_3.webp picture=1
+macos-arm64 basic/zip/resnet.zip/middle_json.json number=0.0011
+macos-arm64 basic/zip/resnet.zip/structured_content.json number=0.0011
+macos-arm64 flash/markdown/resnet.md picture=10
+macos-arm64 flash/zip/resnet.zip/images/page_0_image_14.webp picture=1
+macos-arm64 flash/zip/resnet.zip/images/page_3_image_0.webp picture=1
+macos-arm64 flash/zip/resnet.zip/images/page_4_image_2.webp picture=1
+macos-arm64 flash/zip/resnet.zip/images/page_7_image_0.webp picture=1
+macos-arm64 flash/zip/resnet.zip/images/page_7_image_2.webp picture=1
+macos-arm64 flash/zip/resnet.zip/middle_json.json number=0.0011
+macos-arm64 flash/zip/resnet.zip/structured_content.json number=0.0011
+windows-x64 basic/zip/resnet.zip/images/page_0_chart_12.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_0_chart_13.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_4_chart_2.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_4_chart_3.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_7_chart_0.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_7_chart_2.webp picture=1
+windows-x64 basic/zip/resnet.zip/images/page_7_chart_3.webp picture=1
+windows-x64 basic/zip/resnet.zip/middle_json.json number=0.0011
+windows-x64 basic/zip/resnet.zip/structured_content.json number=0.0011
+windows-x64 flash/markdown/resnet.md picture=8
+windows-x64 flash/zip/resnet.zip/images/page_0_image_14.webp picture=1
+windows-x64 flash/zip/resnet.zip/images/page_4_image_2.webp picture=1
+windows-x64 flash/zip/resnet.zip/images/page_7_image_0.webp picture=1
+windows-x64 flash/zip/resnet.zip/images/page_7_image_2.webp picture=1
+windows-x64 flash/zip/resnet.zip/middle_json.json number=0.0011
+windows-x64 flash/zip/resnet.zip/structured_content.json number=0.0011
