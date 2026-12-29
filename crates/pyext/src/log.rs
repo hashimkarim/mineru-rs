@@ -137,6 +137,9 @@ pub fn local_time(seconds: u64) -> String {
     let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
     // SAFETY: both pointers are valid, and a zeroed `tm` is a valid value.
     let tm = unsafe {
+        #[cfg(windows)]
+        libc::localtime_s(tm.as_mut_ptr(), &time);
+        #[cfg(not(windows))]
         libc::localtime_r(&time, tm.as_mut_ptr());
         tm.assume_init()
     };

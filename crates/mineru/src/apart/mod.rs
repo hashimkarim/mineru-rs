@@ -12,6 +12,7 @@ mod child;
 mod parent;
 pub mod pdf;
 mod places;
+mod system;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,14 +29,11 @@ use crate::selection::Selection;
 use crate::shots;
 
 pub use child::work;
-pub use parent::ask;
+pub use parent::{ask, finish};
 pub use places::expect;
 
 /// The first argument of a process that reads files.
 const COMMAND: &str = "read-apart";
-
-/// How a process ends that worked too long on something with PDFium.
-const TIMED_OUT: i32 = 75;
 
 /// What goes over the connection besides questions about models.
 mod kind {

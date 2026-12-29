@@ -24,7 +24,6 @@ http-body-util.workspace = true
 gpus.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
-libc.workspace = true
 library.workspace = true
 mineru.workspace = true
 pyext.workspace = true
@@ -37,6 +36,18 @@ unicode-width.workspace = true
 url.workspace = true
 vision.workspace = true
 vlm.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Wdk_System_SystemServices",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+] }
 
 [lints]
 workspace = true

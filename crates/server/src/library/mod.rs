@@ -773,6 +773,11 @@ pub fn run(config: &config::Config, tools: Tools) -> io::Result<()> {
     if !has_socket && !has_tcp {
         return Err(io::Error::other("At least one doclib local transport must be enabled."));
     }
+    if has_socket && !cfg!(unix) {
+        let message = "Unix domain socket is enabled but is not available on this system. \
+                       Enable doclib.tcp or disable doclib.uds.";
+        return Err(io::Error::other(message));
+    }
     let socket = config::expand(&settings.uds.path);
     let id = new_id()?;
     let _ = std::fs::remove_file(&sign);

@@ -362,11 +362,10 @@ pub fn of_large_model(card: &Card) -> vlm::Place {
     vlm::Place::Card { needs_pauses: gpus::intel::needs_pauses(card.vendor, card.device) }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn decisions() {
         let card = |kind, memory: Option<u64>| Card {

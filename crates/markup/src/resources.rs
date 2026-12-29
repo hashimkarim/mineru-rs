@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -53,9 +53,12 @@ fn real_path(path: &Path) -> PathBuf {
     let mut out = PathBuf::from("/");
     for part in path.components() {
         match part {
+            // A drive of Windows
+            Component::Prefix(_) => out = part.as_os_str().into(),
+            Component::RootDir => out.push(part),
             Component::Normal(name) => {
                 out.push(name);
-                if let Ok(real) = fs::canonicalize(&out) {
+                if let Ok(real) = pyext::path::real(&out) {
                     out = real;
                 }
             }

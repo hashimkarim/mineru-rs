@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -18,7 +17,7 @@ use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
 use mineru::settings;
 
-use crate::args::{Args, Opt, Word};
+use crate::args::{Args, Opt, Word, part};
 use crate::say::say;
 use crate::{End, misuse, usage};
 
@@ -127,8 +126,8 @@ fn expand(inputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
 /// The name without its extension, which need not be text.
 fn stem(path: &Path) -> &OsStr {
     let name = path.file_name().unwrap_or_default();
-    match name.as_bytes().iter().rposition(|byte| *byte == b'.') {
-        Some(at) if at > 0 && at + 1 < name.len() => OsStr::from_bytes(&name.as_bytes()[..at]),
+    match name.as_encoded_bytes().iter().rposition(|byte| *byte == b'.') {
+        Some(at) if at > 0 && at + 1 < name.len() => part(&name.as_encoded_bytes()[..at]),
         _ => name,
     }
 }
@@ -139,7 +138,7 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
         return Err(usage(say!("When input is multiple files or directories, --output must be a directory path.")));
     }
     let real = |path: &Path| {
-        let of = |path: &Path| fs::canonicalize(path).ok();
+        let of = |path: &Path| pyext::path::real(path).ok();
         let in_parent = || Some(of(path.parent()?)?.join(path.file_name()?));
         of(path).or_else(in_parent).unwrap_or_else(|| std::path::absolute(path).unwrap_or(path.into()))
     };

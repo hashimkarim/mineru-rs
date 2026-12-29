@@ -105,6 +105,19 @@ async fn asked_to_end() {
             return;
         }
     }
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows::{ctrl_break, ctrl_close, ctrl_shutdown};
+        if let (Ok(mut stop), Ok(mut close), Ok(mut shutdown)) = (ctrl_break(), ctrl_close(), ctrl_shutdown()) {
+            tokio::select! {
+                _ = stop.recv() => {}
+                _ = close.recv() => {}
+                _ = shutdown.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
     let _ = tokio::signal::ctrl_c().await;
 }
 
@@ -118,6 +131,7 @@ async fn end_when_asked_again() {
 
 /// Ends the program with work unfinished. What it started ends with it.
 fn end_now(status: i32) -> ! {
+    mineru::apart::finish();
     private::remove_all();
     std::process::exit(status)
 }

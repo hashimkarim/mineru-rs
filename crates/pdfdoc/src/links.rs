@@ -20,7 +20,7 @@ pub struct Link {
 const HIDDEN: c_int = 1 | 2 | 32;
 const WIDGET: c_int = 20;
 const SIGNATURE: c_int = 7;
-const URI: u64 = 3;
+const URI: std::ffi::c_ulong = 3;
 
 /// Which targets are kept besides the allowed schemes.
 #[derive(Clone, Copy, Debug, Default)]

@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// The language of the first variable that asks for one.
-fn is_chinese(variable: impl Fn(&str) -> Option<String>) -> bool {
+/// The language of the first variable that asks for one, or `None`.
+fn is_chinese(variable: impl Fn(&str) -> Option<String>) -> Option<bool> {
     for name in ["MINERU_LANG", "LC_ALL", "LC_MESSAGES", "LANG"] {
         let text = variable(name).unwrap_or_default();
         let text = text.trim().split('@').next().unwrap_or_default();
@@ -13,15 +13,57 @@ fn is_chinese(variable: impl Fn(&str) -> Option<String>) -> bool {
             "" => {}
             // `C.UTF-8` is set for the encoding alone.
             "c" | "posix" if !encoding.is_empty() => {}
-            language => return language.starts_with("zh"),
+            language => return Some(language.starts_with("zh")),
         }
     }
+    None
+}
+
+/// Whether the system itself is in Chinese, where a terminal does not say it.
+#[cfg(windows)]
+fn has_chinese_system() -> bool {
+    // SAFETY: has no conditions.
+    let language = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
+    // The lower bits are the language, the others where it is spoken.
+    language & 0x3ff == 4
+}
+
+#[cfg(target_os = "macos")]
+fn has_chinese_system() -> bool {
+    use std::ffi::{c_char, c_long, c_void};
+    /// `kCFStringEncodingUTF8`
+    const TEXT: u32 = 0x0800_0100;
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFLocaleCopyCurrent() -> *const c_void;
+        fn CFLocaleGetIdentifier(locale: *const c_void) -> *const c_void;
+        fn CFStringGetCString(text: *const c_void, to: *mut c_char, size: c_long, encoding: u32) -> u8;
+        fn CFRelease(object: *const c_void);
+    }
+    let mut name = [0u8; 256];
+    // SAFETY: the name belongs to the locale, which is released after its use,
+    // and the call gets the size of the buffer.
+    unsafe {
+        let locale = CFLocaleCopyCurrent();
+        if locale.is_null() {
+            return false;
+        }
+        let own = CFLocaleGetIdentifier(locale);
+        let is_told = !own.is_null() && CFStringGetCString(own, name.as_mut_ptr().cast(), 256, TEXT) != 0;
+        CFRelease(locale);
+        is_told && name.to_ascii_lowercase().starts_with(b"zh")
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn has_chinese_system() -> bool {
     false
 }
 
 /// The Chinese texts, if they are wanted.
 static CHINESE: LazyLock<Option<HashMap<String, String>>> = LazyLock::new(|| {
     is_chinese(|name| std::env::var(name).ok())
+        .unwrap_or_else(has_chinese_system)
         .then(|| serde_json::from_str(include_str!("../assets/zh.json")).expect("the table is right"))
 });
 
@@ -115,9 +157,12 @@ mod tests {
         let is_chinese = |values: &[(&str, &str)]| {
             super::is_chinese(|name| values.iter().find(|value| value.0 == name).map(|value| value.1.to_string()))
         };
-        assert!(is_chinese(&[("LANG", "zh_CN.UTF-8")]) && is_chinese(&[("MINERU_LANG", "zh"), ("LC_ALL", "en_US")]));
-        assert!(is_chinese(&[("LC_ALL", "C.UTF-8"), ("LANG", "zh_TW")]));
-        assert!(!is_chinese(&[("LC_ALL", "C"), ("LANG", "zh_TW")]) && !is_chinese(&[]));
+        let [yes, no] = [Some(true), Some(false)];
+        assert_eq!(is_chinese(&[("LANG", "zh_CN.UTF-8")]), yes);
+        assert_eq!(is_chinese(&[("MINERU_LANG", "zh"), ("LC_ALL", "en_US")]), yes);
+        assert_eq!(is_chinese(&[("LC_ALL", "C.UTF-8"), ("LANG", "zh_TW")]), yes);
+        assert_eq!(is_chinese(&[("LC_ALL", "C"), ("LANG", "zh_TW")]), no);
+        assert_eq!([is_chinese(&[]), is_chinese(&[("LC_ALL", "C.UTF-8")])], [None, None]);
     }
 
     #[test]

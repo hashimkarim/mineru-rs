@@ -40,8 +40,8 @@ pub struct Source {
 
 impl Source {
     pub fn file(path: &Path) -> std::io::Result<Self> {
-        let path = path.canonicalize()?;
-        let uri = format!("file://{}", pyext::quote(path.as_os_str().as_encoded_bytes()));
+        let path = pyext::path::real(path)?;
+        let uri = pyext::path::uri(&path);
         Ok(Self { uri: Some(uri), folder: path.parent().map(Path::to_path_buf), encoding: None })
     }
 }

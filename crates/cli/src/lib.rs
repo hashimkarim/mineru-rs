@@ -2,6 +2,8 @@
 
 mod api_server;
 mod args;
+#[cfg(any(windows, test))]
+mod expand;
 mod file_parse_server;
 mod hardware;
 mod library;
@@ -90,7 +92,8 @@ fn no_command(help: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-/// Some commands have programs of their own, which are links to this one.
+/// Some commands have programs of their own, which are links to this one, or
+/// start it on Windows.
 fn command_of(program: &str) -> &'static [&'static str] {
     match std::path::Path::new(program).file_stem().and_then(|name| name.to_str()) {
         Some("mineru-api") => &["api-server"],
@@ -108,13 +111,29 @@ fn is_library(program: &str) -> bool {
 
 /// `mineru-kit`, and `mineru`
 pub fn kit() -> ExitCode {
+    let status = run();
+    mineru::apart::finish();
+    status
+}
+
+fn run() -> ExitCode {
     // Before anything else, while there is one thread.
     vision::prepare();
     keep_memory();
     if let Some(status) = mineru::apart::work() {
         return status;
     }
+    cores::children::keep_output();
     let args: Vec<OsString> = std::env::args_os().collect();
+    #[cfg(windows)]
+    let args = {
+        let mut args = args;
+        // `crates/launcher` runs this for the other names.
+        if args.len() > 2 && args[1] == "run-as" {
+            args.drain(..2);
+        }
+        expand::words(args, &|name| std::env::var(name).ok())
+    };
     let (program, args) =
         args.split_first().map_or(("", &[][..]), |(own, rest)| (own.to_str().unwrap_or_default(), rest));
     let mut words = command_of(program).to_vec();

@@ -1,34 +1,58 @@
 name: ci
 on:
   push:
-    branches: [main]
-    paths: ["**.rs", "**.toml", "Cargo.lock", ".github/workflows/ci.yml"]
+    branches: [main, windows-macos]
+    paths: ["**.rs", "**.toml", "Cargo.lock", "tools/fetch_libs.sh", ".github/workflows/ci.yml"]
 concurrency:
-  group: ci
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, pdfium: libpdfium.so, onnxruntime: libonnxruntime.so }
+          - { os: windows-latest, pdfium: pdfium.dll, onnxruntime: onnxruntime.dll }
+          - { os: macos-latest, pdfium: libpdfium.dylib, onnxruntime: libonnxruntime.dylib }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # The files of the debugger are most of the cache.
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
             target
-          key: ci-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ci-
+          key: ci-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            ci-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}-
+            ci-${{ matrix.os }}-
       # not --all: that includes vendor, which stays as published
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # some tests load PDFium and ONNX Runtime
       - run: tools/fetch_libs.sh libs
-      - run: cargo test --workspace
+        if: "!cancelled()"
+      - run: cargo test --workspace --no-fail-fast
+        if: "!cancelled()"
         env:
-          PDFIUM_LIB: ${{ github.workspace }}/libs/libpdfium.so
-          ORT_DYLIB_PATH: ${{ github.workspace }}/libs/libonnxruntime.so
+          PDFIUM_LIB: ${{ github.workspace }}/libs/${{ matrix.pdfium }}
+          ORT_DYLIB_PATH: ${{ github.workspace }}/libs/${{ matrix.onnxruntime }}
           ORT_DISABLE_TELEMETRY: 1
+      - uses: actions/cache/save@v5
+        if: "!cancelled()"
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ci-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}

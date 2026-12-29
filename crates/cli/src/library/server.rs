@@ -170,6 +170,14 @@ fn start() -> Result<String> {
             });
         }
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // It gets a console of its own that nobody sees, for all that it starts.
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
     let [log, stdout, stderr] = [&app, &output, &errors].map(|path| path.display().to_string());
     let mut server = command.spawn().map_err(|error| {
         let text = "Server failed to start: {error}. See log: {log}; stdout: {stdout}; stderr: {stderr}";

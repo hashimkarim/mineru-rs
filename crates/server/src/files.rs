@@ -123,7 +123,7 @@ impl Files {
             || private::folder("mineru_"),
             |folder| {
                 fs::create_dir_all(folder)?;
-                folder.canonicalize()
+                pyext::path::real(folder)
             },
         )?;
         let lock = File::create(root.join(".mineru-service.lock"))?;

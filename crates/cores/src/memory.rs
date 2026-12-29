@@ -5,6 +5,8 @@
 //! only that file fails.
 
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 /// What a machine is taken to have free if it does not say.
@@ -31,18 +33,37 @@ fn own() -> u64 {
             return limit.rlim_cur.saturating_sub(used_by(std::process::id()).unwrap_or(0));
         }
     }
+    #[cfg(windows)]
+    if let Some(limit) = crate::windows::own_limit() {
+        return limit.saturating_sub(used_by(std::process::id()).unwrap_or(0));
+    }
+    #[cfg(target_os = "macos")]
+    if let limit @ 1.. = GIVEN.load(Ordering::Relaxed) {
+        return limit.saturating_sub(used_by(std::process::id()).unwrap_or(0));
+    }
     u64::MAX
 }
+
+/// What [`limit`] was told on macOS, which does not keep to it itself.
+#[cfg(target_os = "macos")]
+static GIVEN: AtomicU64 = AtomicU64::new(0);
 
 /// The memory that a process has asked for, as [`limit`] counts it. `None` where
 /// the system does not tell.
 pub fn used_by(process: u32) -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    return crate::macos::used_by(process);
+    #[cfg(windows)]
+    return crate::windows::used_by(process);
+    #[cfg(not(any(target_os = "macos", windows)))]
     field(&std::fs::read_to_string(format!("/proc/{process}/status")).ok()?, "VmData:")
 }
 
 /// Limits the memory of this process. When it is used up, a request for more
-/// fails, which ends a Rust program. False where there is no such limit: only
-/// Linux counts all memory of a process for it.
+/// fails, which ends a Rust program. False where there is no such limit: macOS
+/// does not count all memory of a process for one. There this process only
+/// refuses large buffers, and the one that started it has to look, see
+/// [`is_over`].
 pub fn limit(bytes: u64) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -56,34 +77,47 @@ pub fn limit(bytes: u64) -> bool {
             libc::setrlimit(libc::RLIMIT_DATA, &limit) == 0
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        crate::windows::limit(bytes)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        GIVEN.store(bytes, Ordering::Relaxed);
+        false
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = bytes;
         false
     }
 }
 
+/// Whether a process has more memory than `limit`, on a system that does not
+/// stop it there itself.
+pub fn is_over(process: u32, limit: u64) -> bool {
+    cfg!(target_os = "macos") && used_by(process).is_some_and(|used| used > limit)
+}
+
 /// A number of `/proc/meminfo` or a process's `status`, in bytes.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
 fn field(info: &str, name: &str) -> Option<u64> {
     let value = info.lines().find_map(|l| l.strip_prefix(name))?;
     value.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
 }
 
-#[cfg(target_os = "macos")]
 fn system() -> Option<u64> {
-    // macOS has no single number for what is free; half of all is a safe guess.
-    let output = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
-    String::from_utf8_lossy(&output.stdout).trim().parse::<u64>().ok().map(|total| total / 2)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn system() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    return crate::macos::available();
+    // The system may have promised all memory although much of it is not used.
+    #[cfg(windows)]
+    return crate::windows::free().map(|(memory, all)| memory.min(all));
+    #[cfg(not(any(target_os = "macos", windows)))]
     available_in(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 
 /// `MemAvailable` of `/proc/meminfo`. Kernels before 3.14 do not have it.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
 fn available_in(info: &str) -> Option<u64> {
     field(info, "MemAvailable:").or_else(|| Some(field(info, "MemFree:")? + field(info, "Cached:")?))
 }
@@ -164,6 +198,11 @@ mod tests {
         assert_eq!(available_in("MemTotal: 100 kB\nMemFree: 10 kB\nBuffers: 1 kB\nCached: 20 kB\n"), Some(30720));
         assert_eq!(available_in(""), None);
         assert!(available() > 0);
+        // Every system that the programs are made for says how much there is,
+        // and how much a process has.
+        assert!(system().is_some_and(|free| free > 1 << 20));
+        assert!(used_by(std::process::id()).is_some_and(|used| used > 1 << 16));
+        assert!(used_by(u32::MAX / 2).is_none());
     }
 
     fn files(name: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -205,6 +244,39 @@ mod tests {
         assert_eq!(group(&root), Some(500));
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(group(&files("none", &[("proc/self/cgroup", "0::/\n")])), None);
+    }
+
+    /// The test starts itself, as a limit is for the rest of a process's life.
+    #[test]
+    fn limits_a_process() {
+        const CHILD: &str = "CORES_TEST_CHILD";
+        const MOST: u64 = 1 << 30;
+        if std::env::var_os(CHILD).is_some() {
+            let own = std::process::id();
+            let is_kept = limit(used_by(own).unwrap() + MOST);
+            assert_eq!(is_kept, !cfg!(target_os = "macos"));
+            assert!(available() <= MOST);
+            assert!(buffer(MOST as usize, 2, 1, 0).is_err());
+            let mut memory = Vec::<u8>::new();
+            assert_eq!(memory.try_reserve_exact(2 * MOST as usize).is_err(), is_kept);
+            // A limit can be raised again.
+            limit(used_by(own).unwrap() + 4 * MOST);
+            let mut memory = Vec::<u8>::new();
+            memory.try_reserve_exact(MOST as usize * 3 / 2).unwrap();
+            // Memory that is only asked for does not count on macOS.
+            memory.resize(300 << 20, 1);
+            assert!(used_by(own).unwrap() > 300 << 20);
+            assert!(!is_over(own, 4 * MOST));
+            assert_eq!(is_over(own, 200 << 20), cfg!(target_os = "macos"));
+            println!("all is as it should be");
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "memory::tests::limits_a_process", "--nocapture"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&output.stdout).contains("all is as it should be"), "{output:?}");
     }
 
     #[test]

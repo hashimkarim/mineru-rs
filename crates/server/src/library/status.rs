@@ -63,8 +63,11 @@ fn monotonic() -> f64 {
         };
         time.tv_sec as f64 + time.tv_nsec as f64 * 1e-9
     }
-    #[cfg(not(unix))]
-    0.0
+    #[cfg(windows)]
+    // SAFETY: has no conditions.
+    unsafe {
+        windows_sys::Win32::System::SystemInformation::GetTickCount64() as f64 / 1000.0
+    }
 }
 
 fn port(url: &str) -> Option<u16> {

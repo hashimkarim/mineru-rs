@@ -175,6 +175,22 @@ struct About {
 }
 
 impl About {
+    #[cfg(windows)]
+    fn read() -> Self {
+        let (release, version) = system::windows::about();
+        let os_version = version.clone();
+        let distribution = String::new();
+        Self { name: "Windows".into(), release, version, os_version, distribution, architecture: "AMD64" }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn read() -> Self {
+        let [release, version, os_version] = system::macos::about();
+        let distribution = String::new();
+        Self { name: "Darwin".into(), release, version, os_version, distribution, architecture: "arm64" }
+    }
+
+    #[cfg(not(any(target_os = "macos", windows)))]
     fn read() -> Self {
         let kernel = |name: &str| {
             let text = std::fs::read_to_string(format!("/proc/sys/kernel/{name}")).unwrap_or_default();

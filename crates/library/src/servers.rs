@@ -175,6 +175,13 @@ fn seconds(count: i64) -> Duration {
     Duration::from_secs(count.max(0) as u64)
 }
 
+/// Whether another program has the port. Windows also keeps some for itself.
+fn is_taken(error: &io::Error) -> bool {
+    /// `WSAEACCES`
+    const KEPT: i32 = 10013;
+    error.kind() == io::ErrorKind::AddrInUse || cfg!(windows) && error.raw_os_error() == Some(KEPT)
+}
+
 impl Setup {
     pub fn new(program: PathBuf, own: &config::Doclib) -> Self {
         Self {
@@ -198,7 +205,7 @@ impl Setup {
         for port in (first..=u16::MAX).take(count as usize) {
             match TcpListener::bind((&*place.host, port)) {
                 Ok(listener) => return Ok(listener.local_addr()?.port()),
-                Err(e) if place.strict_port || e.kind() != io::ErrorKind::AddrInUse => return Err(e),
+                Err(e) if place.strict_port || !is_taken(&e) => return Err(e),
                 Err(e) => last = e,
             }
         }
@@ -221,6 +228,9 @@ impl Setup {
         command.env("MINERU_RS_ENDS_WITH_INPUT", "1").stdin(Stdio::piped());
         command.stdout(log(&self.output, "stdout")?).stderr(log(&self.errors, "stderr")?);
         let child = command.spawn()?;
+        // It may hang when its input ends.
+        #[cfg(windows)]
+        cores::children::tie(&child);
         LOG.info(&format!("started a parse server with tier {}, process {} ({why})", tier.name(), child.id()));
         Ok((Process { child, limit: self.stop_limit, is_ready: false }, format!("http://{host}:{port}")))
     }

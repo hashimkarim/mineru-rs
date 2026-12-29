@@ -37,7 +37,7 @@ pub fn below(path: &str, folder: &str) -> String {
 
 /// The real path, as far as it exists.
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+    pyext::path::real(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
         (Some(folder), Some(name)) => real(folder).join(name),
         _ => path.into(),
     })

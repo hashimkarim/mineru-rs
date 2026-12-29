@@ -1,10 +1,21 @@
 //! Temporary folders that only this user can look into, as those of Python's
 //! `tempfile` are. All documents and results on their way are in such folders.
 
-use std::fs::{self, DirBuilder};
+use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::protect;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows::create;
+#[cfg(windows)]
+pub use windows::protect;
 
 /// The folders of this process that may still be there.
 static MADE: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
@@ -32,15 +43,20 @@ pub fn folder(prefix: &str) -> io::Result<PathBuf> {
     folder_in(&std::env::temp_dir(), prefix)
 }
 
-fn folder_in(place: &Path, prefix: &str) -> io::Result<PathBuf> {
-    let mut builder = DirBuilder::new();
+#[cfg(not(windows))]
+fn create(path: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+fn folder_in(place: &Path, prefix: &str) -> io::Result<PathBuf> {
     loop {
         let mut name = [0; 8];
         getrandom::fill(&mut name).map_err(io::Error::other)?;
         let path = place.join(format!("{prefix}{:016x}", u64::from_le_bytes(name)));
-        match builder.create(&path) {
+        match create(&path) {
             Ok(()) => {
                 made().push(path.clone());
                 return Ok(path);

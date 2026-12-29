@@ -2,13 +2,11 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::os::fd::FromRawFd;
-use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use cores::Content;
 use pdfium::watch;
@@ -17,7 +15,8 @@ use vision::elsewhere;
 use wire::{Broken, Frame, Wire, bytes_of};
 
 use super::pdf::here;
-use super::{COMMAND, From, Held, IS_POSSIBLE, Means, TIMED_OUT, Task, kind};
+use super::system::{self, Line, TIMED_OUT, end};
+use super::{COMMAND, From, Held, IS_POSSIBLE, Means, Task, kind};
 use crate::error::{Error, Result};
 use crate::input::{self, Origin};
 use crate::models::Models;
@@ -29,13 +28,6 @@ fn held<T>(place: &Mutex<T>) -> MutexGuard<'_, T> {
     place.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Ends this process at once. The exit handlers of PDFium would wait for
-/// threads that are still at work.
-fn end(status: i32) -> ! {
-    // SAFETY: nothing here has to be written or removed at the end.
-    unsafe { libc::_exit(status) }
-}
-
 /// Does the work of a process that was started to read files, if this is one.
 /// Every program that converts calls this first, while there is one thread.
 pub fn work() -> Option<ExitCode> {
@@ -43,10 +35,7 @@ pub fn work() -> Option<ExitCode> {
         IS_POSSIBLE.store(true, Ordering::Relaxed);
         return None;
     }
-    // SAFETY: standard input belongs to nobody else yet. If it is no
-    // connection, reading from it fails.
-    let line = unsafe { UnixStream::from_raw_fd(libc::STDIN_FILENO) };
-    match begin(line) {
+    match system::line().and_then(begin) {
         Ok(never) => match never {},
         Err(e) => {
             eprintln!("{COMMAND} is not for use by hand: {e}");
@@ -61,11 +50,9 @@ static IS_AT_WORK: AtomicBool = AtomicBool::new(false);
 /// A question that waits for its answer.
 type Waiting = Arc<Mutex<HashMap<u32, mpsc::Sender<Frame>>>>;
 
-fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
+fn begin(line: Line) -> io::Result<std::convert::Infallible> {
     let mut from = line.try_clone()?;
-    // Fails if this is no connection.
-    line.peer_addr()?;
-    settle();
+    system::settle();
     let (to, waiting) = (Arc::new(Mutex::new(line)), Waiting::default());
     let answers = waiting.clone();
     let (give, tasks) = mpsc::channel();
@@ -131,6 +118,7 @@ fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
 fn give_back() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     {
+        use std::time::Instant;
         static LAST: Mutex<Option<Instant>> = Mutex::new(None);
         // It takes a moment, so not for each of many short questions.
         let mut last = held(&LAST);
@@ -139,25 +127,6 @@ fn give_back() {
             unsafe { libc::malloc_trim(0) };
             *last = Some(Instant::now());
         }
-    }
-}
-
-/// Has the system treat this process as one that may end at any time.
-fn settle() {
-    // Where memory ends all the same, Linux is to end this process and not the
-    // one that waits for it.
-    #[cfg(target_os = "linux")]
-    let _ = std::fs::write("/proc/self/oom_score_adj", "800");
-    // A crash is expected and not worth a copy of the memory on the disk. Who
-    // stops a server or presses Ctrl-C means the process that started this one,
-    // which may want to finish this file.
-    // SAFETY: this only changes how the system treats this process.
-    unsafe {
-        let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-        libc::setrlimit(libc::RLIMIT_CORE, &none);
-        libc::signal(libc::SIGINT, libc::SIG_IGN);
-        libc::signal(libc::SIGTERM, libc::SIG_IGN);
-        libc::signal(libc::SIGHUP, libc::SIG_IGN);
     }
 }
 

@@ -407,6 +407,7 @@ version = "4.5.6"
 dependencies = [
  "getrandom 0.4.4",
  "libc",
+ "private",
  "pyext",
  "serde",
  "serde_json",
@@ -439,6 +440,7 @@ name = "cores"
 version = "4.5.6"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1224,6 +1226,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "launcher"
+version = "4.5.6"
+dependencies = [
+ "cores",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lcms2"
 version = "6.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1509,6 +1519,7 @@ dependencies = [
  "unicode-normalization",
  "vision",
  "vlm",
+ "windows-sys 0.61.2",
  "wire",
  "xml",
 ]
@@ -1539,6 +1550,7 @@ dependencies = [
  "url",
  "vision",
  "vlm",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1932,6 +1944,7 @@ dependencies = [
  "libc",
  "libloading",
  "private",
+ "pyext",
 ]
 
 [[package]]
@@ -2087,6 +2100,8 @@ name = "private"
 version = "4.5.6"
 dependencies = [
  "getrandom 0.4.4",
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2425,6 +2440,7 @@ dependencies = [
  "blocks",
  "client",
  "config",
+ "cores",
  "fetch",
  "flate2",
  "getrandom 0.4.4",
@@ -2446,6 +2462,7 @@ dependencies = [
  "ureq",
  "url",
  "vlm",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

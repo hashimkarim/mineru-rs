@@ -102,7 +102,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     }
     let retention = retention(&args)?;
     let setup = WorkerSetup {
-        program: std::env::current_exe().and_then(|path| path.canonicalize()).map_err(Error::failed)?,
+        program: pyext::path::program().map_err(Error::failed)?,
         host: args.value("--worker-host").unwrap_or("127.0.0.1").into(),
         tier: tier.into(),
         concurrency: number(&args, "--worker-concurrency", 1, 1)?,

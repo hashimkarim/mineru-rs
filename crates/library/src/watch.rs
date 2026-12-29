@@ -69,7 +69,7 @@ impl Change {
 
 fn is_ignored(path: &str) -> bool {
     let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy();
-    path.split('/').any(|part| IGNORED.contains(&part))
+    path.split(std::path::MAIN_SEPARATOR).any(|part| IGNORED.contains(&part))
         || re!(r"\.py[cod]$|\.___jb_...___$|\.sw.$|~$|^\.#|^\.DS_Store$|^flycheck_").is_match(&name)
 }
 

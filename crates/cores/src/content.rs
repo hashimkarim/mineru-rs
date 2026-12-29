@@ -3,7 +3,6 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::ops::Deref;
-use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -32,7 +31,9 @@ unsafe impl Send for Mapped {}
 unsafe impl Sync for Mapped {}
 
 impl Mapped {
+    #[cfg(not(windows))]
     fn new(file: &File, length: usize) -> io::Result<Self> {
+        use std::os::fd::AsRawFd;
         // SAFETY: the system chooses a place that nothing else uses.
         let start = unsafe {
             libc::mmap(std::ptr::null_mut(), length, libc::PROT_READ, libc::MAP_PRIVATE, file.as_raw_fd(), 0)
@@ -42,12 +43,22 @@ impl Mapped {
         }
         Ok(Self { start: start.cast(), length })
     }
+
+    #[cfg(windows)]
+    fn new(file: &File, length: usize) -> io::Result<Self> {
+        Ok(Self { start: crate::windows::map(file, length)?, length })
+    }
 }
 
 impl Drop for Mapped {
     fn drop(&mut self) {
+        #[cfg(not(windows))]
         // SAFETY: it was mapped with this length, and nothing refers to it any more.
-        unsafe { libc::munmap(self.start.cast_mut().cast(), self.length) };
+        unsafe {
+            libc::munmap(self.start.cast_mut().cast(), self.length)
+        };
+        #[cfg(windows)]
+        crate::windows::unmap(self.start);
     }
 }
 

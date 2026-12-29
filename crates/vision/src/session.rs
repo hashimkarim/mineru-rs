@@ -387,12 +387,16 @@ pub fn prepare() {
         "windows" => "onnxruntime.dll",
         _ => "libonnxruntime.so",
     };
-    let program = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
+    let program = pyext::path::program().ok();
     let near = program.as_deref().and_then(Path::parent).into_iter();
     let library = near.flat_map(|dir| [dir.join(name), dir.join("lib").join(name)]).find(|p| p.is_file());
     // SAFETY: the caller has not started a thread yet.
     unsafe {
         std::env::set_var("ORT_DISABLE_TELEMETRY", "1");
+        // On Windows the library does not know that variable, and reports in
+        // another way, unless it is told that it is being tested.
+        #[cfg(windows)]
+        std::env::set_var("ORT_RUNNING_UNIT_TESTS", "1");
         if let Some(library) = library.filter(|_| std::env::var_os("ORT_DYLIB_PATH").is_none()) {
             std::env::set_var("ORT_DYLIB_PATH", library);
         }

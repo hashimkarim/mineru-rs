@@ -7,6 +7,7 @@ pub mod difflib;
 pub mod env;
 pub mod log;
 mod num;
+pub mod path;
 pub mod re;
 mod text;
 mod unicode_data;

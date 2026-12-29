@@ -1,11 +1,15 @@
 //! How many processor cores the port uses, and work on several of them.
 
+pub mod children;
 pub mod content;
+#[cfg(target_os = "macos")]
+mod macos;
 pub mod memory;
+#[cfg(windows)]
+mod windows;
 
 pub use content::Content;
 
-use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::available_parallelism;
@@ -17,12 +21,15 @@ const PAGE_MEMORY: u64 = 1_500_000_000;
 pub fn physical() -> Option<usize> {
     #[cfg(target_os = "macos")]
     {
-        let output = std::process::Command::new("sysctl").args(["-n", "hw.physicalcpu"]).output().ok()?;
-        String::from_utf8_lossy(&output.stdout).trim().parse().ok()
+        macos::number(c"hw.physicalcpu").map(|cores| cores as usize).filter(|n| *n > 0)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     {
-        let mut cores = HashSet::new();
+        windows::cores()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let mut cores = std::collections::HashSet::new();
         for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
             let topology = entry.path().join("topology");
             let list = std::fs::read(topology.join("core_cpus_list"));

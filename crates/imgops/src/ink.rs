@@ -59,7 +59,8 @@ fn local_mean(image: &Gray) -> Vec<f32> {
         // SAFETY: the features were just detected
         return unsafe { local_mean_fma(image) };
     }
-    weigh::<false>(image)
+    // These processors always have the instruction.
+    weigh::<{ cfg!(target_arch = "aarch64") }>(image)
 }
 
 #[cfg(target_arch = "x86_64")]

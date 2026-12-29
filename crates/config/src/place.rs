@@ -4,11 +4,9 @@ use std::path::{Path, PathBuf};
 
 /// A path that may begin with `~`.
 pub fn expand(path: &str) -> PathBuf {
-    match (path.strip_prefix('~'), std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))) {
-        (Some(""), Some(home)) => home.into(),
-        (Some(rest), Some(home)) if rest.starts_with(['/', std::path::MAIN_SEPARATOR]) => {
-            Path::new(&home).join(&rest[1..])
-        }
+    match (path.strip_prefix('~'), pyext::path::home()) {
+        (Some(""), Some(home)) => home,
+        (Some(rest), Some(home)) if rest.starts_with(['/', std::path::MAIN_SEPARATOR]) => home.join(&rest[1..]),
         _ => path.into(),
     }
 }

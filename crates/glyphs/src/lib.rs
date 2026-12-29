@@ -112,7 +112,9 @@ impl Face {
         let mut metrics = [0; 4];
         // SAFETY: four numbers are written.
         unsafe { glyphs_metrics(raw, metrics.as_mut_ptr()) };
-        let [ascender, descender, scale, units] = metrics;
+        // The numbers of C have another size on Windows.
+        #[allow(clippy::unnecessary_cast)]
+        let [ascender, descender, scale, units] = metrics.map(|metric: c_long| metric as i64);
         Some(Self { raw, data, ascender: ascender as i32, descender: descender as i32, scale, units, is_plain: false })
     }
 

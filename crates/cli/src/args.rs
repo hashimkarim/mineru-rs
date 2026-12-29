@@ -3,7 +3,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::ops::Deref;
-use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use crate::{End, misuse};
@@ -47,6 +46,12 @@ impl Deref for Word {
     }
 }
 
+/// A part of a name, from after or up to a piece of text.
+pub fn part(bytes: &[u8]) -> &OsStr {
+    // SAFETY: names may be cut where a piece of text begins or ends.
+    unsafe { OsStr::from_encoded_bytes_unchecked(bytes) }
+}
+
 /// Options that were given, by their last spelling, and what is no option.
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -68,14 +73,15 @@ impl Args {
             let word = &*given.to_string_lossy();
             let after = |name: usize| {
                 let own = given.as_encoded_bytes().get(name..).unwrap_or_default();
-                Word { shown: String::from_utf8_lossy(own).into_owned(), own: OsStr::from_bytes(own).into() }
+                Word { shown: String::from_utf8_lossy(own).into_owned(), own: part(own).into() }
             };
             if word == "--" {
                 out.rest.extend(words.by_ref().map(|word| Word::new(word.as_ref())));
             } else if word.starts_with("--") {
-                let (name, value) =
-                    word.split_once('=').map_or((word, None), |(name, _)| (name, Some(after(name.len() + 1))));
+                let (name, has_value) = word.split_once('=').map_or((word, false), |(name, _)| (name, true));
+                // From here on the name is text, and as long as it is shown.
                 let option = find(name)?;
+                let value = has_value.then(|| after(name.len() + 1));
                 let value = match (option.has_value, value) {
                     (true, Some(value)) => value,
                     (true, None) => {
@@ -163,10 +169,20 @@ mod tests {
             );
         }
         assert_eq!(&*Args::read(&["--", "-v"], KNOWN).unwrap().rest[0], "-v");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn names_that_are_no_text() {
+        use std::os::unix::ffi::OsStrExt;
         let odd = OsStr::from_bytes(b"b\xe9");
         let args = Args::read(&[odd, "-o".as_ref(), odd], KNOWN).unwrap();
         assert_eq!([args.rest[0].path(), args.word("--output").unwrap().path()], [odd, odd]);
         assert_eq!(Args::read(&[OsStr::from_bytes(b"-ob\xe9")], KNOWN).unwrap().word("--output").unwrap().path(), odd);
+    }
+
+    #[test]
+    fn mistakes() {
         for words in [&["-o"][..], &["--no"], &["--verbose=1"], &["-x"]] {
             assert!(Args::read(words, KNOWN).is_err(), "{words:?}");
         }

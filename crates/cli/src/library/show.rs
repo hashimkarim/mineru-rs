@@ -137,9 +137,20 @@ fn terminal_width() -> Option<usize> {
     })
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn terminal_width() -> Option<usize> {
-    None
+    use windows_sys::Win32::System::Console::{
+        CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].into_iter().find_map(|which| {
+        // SAFETY: the pointer is valid for what is written, and zeroes are valid.
+        // A handle that is no console is refused.
+        let window = unsafe {
+            let mut about: CONSOLE_SCREEN_BUFFER_INFO = std::mem::zeroed();
+            (GetConsoleScreenBufferInfo(GetStdHandle(which), &mut about) != 0).then_some(about.srWindow)
+        }?;
+        usize::try_from(window.Right - window.Left + 1).ok()
+    })
 }
 
 /// Divides a word that is wider than a line.

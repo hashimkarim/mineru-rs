@@ -109,7 +109,7 @@ static FILES: LazyLock<Vec<PathBuf>> = LazyLock::new(|| {
 
 /// The file that Pillow takes for a name.
 fn by_name(name: &str) -> Option<&'static Path> {
-    let name = name.rsplit('/').next().unwrap_or_default();
+    let name = name.rsplit(|c| c == '/' || cfg!(windows) && matches!(c, '\\' | ':')).next().unwrap_or_default();
     if name.is_empty() {
         return None;
     }

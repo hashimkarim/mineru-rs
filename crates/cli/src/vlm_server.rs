@@ -333,8 +333,12 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     #[cfg(unix)]
     let failure = std::os::unix::process::CommandExt::exec(&mut command);
     #[cfg(not(unix))]
-    let failure = match command.status() {
-        Ok(status) => return Ok(if status.success() { ExitCode::SUCCESS } else { ExitCode::FAILURE }),
+    let failure = match command.spawn() {
+        Ok(mut server) => {
+            let _tie = cores::children::tie(&server);
+            let status = server.wait().map_err(Error::failed)?;
+            return Ok(if status.success() { ExitCode::SUCCESS } else { ExitCode::FAILURE });
+        }
         Err(e) => e,
     };
     Err(Error::failed(format!("{}: {failure}", program.display())).into())

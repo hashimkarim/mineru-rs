@@ -11,13 +11,15 @@ base64.workspace = true
 blocks.workspace = true
 cores.workspace = true
 imgops.workspace = true
-libc.workspace = true
 png.workspace = true
 pyext.workspace = true
 serde_json.workspace = true
 ttf-parser.workspace = true
 ureq.workspace = true
 wire.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
 
 [lints]
 workspace = true

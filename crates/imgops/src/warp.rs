@@ -40,7 +40,7 @@ pub fn warp_affine(image: &Image<u8>, m: &Matrix, border: Border) -> Image<u8> {
             warp_rows_fma(image, &inverse, border, &mut out)
         };
     } else {
-        warp_rows::<false>(image, &inverse, border, &mut out);
+        warp_rows::<{ cfg!(target_arch = "aarch64") }>(image, &inverse, border, &mut out);
     }
     out
 }

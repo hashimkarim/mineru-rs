@@ -14,5 +14,8 @@ serde.workspace = true
 serde_json.workspace = true
 yaml-rust2.workspace = true
 
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+private.workspace = true
+
 [lints]
 workspace = true

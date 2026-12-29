@@ -75,6 +75,9 @@ impl Process {
         // The server ends when this program does, as its input then ends.
         command.env(ENDS_WITH_INPUT, "1").stdin(Stdio::piped());
         let child = command.spawn()?;
+        // It may hang when its input ends.
+        #[cfg(windows)]
+        cores::children::tie(&child);
         LOG.info(&format!("started a worker, process {}", child.id()));
         Ok(Self { child, _folder: folder, url: format!("http://{}:{port}", reachable(&setup.host)) })
     }

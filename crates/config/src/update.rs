@@ -7,16 +7,21 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
+#[cfg(unix)]
 use pyext::log::Logger;
 
 use crate::{Device, Loaded, Result, yaml};
 
+#[cfg(unix)]
 const LOG: Logger = Logger("mineru");
 
 /// Takes from others what they may do with a file.
 #[cfg(unix)]
 pub(crate) fn make_private(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
+    // Rights that a folder of macOS gives to new files go beyond the mode.
+    #[cfg(target_os = "macos")]
+    private::protect(path)?;
     let mode = fs::metadata(path)?.permissions().mode();
     if mode & 0o077 != 0 {
         fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o700))?;
@@ -58,7 +63,13 @@ pub(crate) fn protect_home(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(unix))]
+/// Leaves a file to this user and the system, as Python does.
+#[cfg(windows)]
+pub(crate) fn make_private(path: &Path) -> io::Result<()> {
+    private::protect(path)
+}
+
+#[cfg(not(any(unix, windows)))]
 pub(crate) fn make_private(_: &Path) -> io::Result<()> {
     Ok(())
 }
@@ -73,8 +84,7 @@ pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let done = options
         .open(&part)
-        .and_then(|mut file| file.write_all(text.as_bytes()))
-        .and_then(|()| make_private(&part))
+        .and_then(|mut file| make_private(&part).and_then(|()| file.write_all(text.as_bytes())))
         .and_then(|()| fs::rename(&part, path));
     if done.is_err() {
         let _ = fs::remove_file(part);

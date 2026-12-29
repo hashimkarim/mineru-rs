@@ -14,7 +14,6 @@
 use std::cell::Cell;
 use std::ffi::{CString, c_int, c_ulong, c_void};
 use std::fmt;
-use std::fs::File;
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
@@ -22,7 +21,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-mod copy;
+pub mod copy;
 mod marks;
 pub mod sys;
 pub mod watch;
@@ -65,14 +64,20 @@ pub const PAGEOBJ_IMAGE: i32 = 3;
 pub const PAGEOBJ_FORM: i32 = 5;
 
 struct LibInner {
-    /// The file it was loaded from, if that has to stay open.
-    file: Option<File>,
     /// Only taken when this is dropped.
     fns: ManuallyDrop<Fns>,
+    /// The copy it was loaded from, if that has to stay. It goes after the
+    /// library.
+    copy: Option<Copy>,
 }
 
 impl Drop for LibInner {
     fn drop(&mut self) {
+        // On Windows the values of the main thread go after the exit handlers,
+        // the first of which keeps the lock.
+        if cfg!(windows) && EXITS.load(Ordering::SeqCst) {
+            return;
+        }
         let _loader = loader();
         // SAFETY: nothing uses the library after this.
         unsafe {
@@ -94,9 +99,11 @@ fn loader() -> MutexGuard<'static, ()> {
     LOADER.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether the process ends.
+static EXITS: AtomicBool = AtomicBool::new(false);
+
 /// The first of the exit handlers: from here on no instance comes or goes.
 extern "C" fn keep_instances() {
-    static EXITS: AtomicBool = AtomicBool::new(false);
     if !EXITS.swap(true, Ordering::SeqCst) {
         std::mem::forget(loader());
     }
@@ -123,7 +130,7 @@ pub fn library_path() -> PathBuf {
         return path.into();
     }
     let name = library_name();
-    if let Ok(exe) = std::env::current_exe().and_then(|p| p.canonicalize())
+    if let Ok(exe) = pyext::path::program()
         && let Some(dir) = exe.parent()
     {
         for candidate in [dir.join(name), dir.join("lib").join(name), dir.join("../lib").join(name)] {
@@ -161,7 +168,7 @@ impl Lib {
             // PDFium registered just now.
             libc::atexit(keep_instances);
         }
-        Ok(Self(Rc::new(LibInner { file: None, fns: ManuallyDrop::new(fns) })))
+        Ok(Self(Rc::new(LibInner { fns: ManuallyDrop::new(fns), copy: None })))
     }
 
     /// The instance shared by this thread. The first thread to ask gets the
@@ -191,7 +198,7 @@ impl Lib {
     fn load_copy(copy: Copy) -> Result<Self> {
         let mut lib = Self::load(copy.path())?;
         if let Some(inner) = Rc::get_mut(&mut lib.0) {
-            inner.file = copy.into_file();
+            inner.copy = copy.once_loaded();
         }
         Ok(lib)
     }
@@ -220,7 +227,9 @@ impl Lib {
         let fns = &self.0.fns;
         // SAFETY: PDFium takes a null handle for a document without pages.
         if unsafe { (fns.FPDF_GetPageCount)(raw) } < 1 {
-            // SAFETY: the call has no conditions.
+            // SAFETY: the call has no conditions. The number's size differs from
+            // system to system.
+            #[allow(clippy::unnecessary_cast)]
             let code = unsafe { (fns.FPDF_GetLastError)() } as u32;
             let reason = match code {
                 0 => "Success",
@@ -764,6 +773,9 @@ mod tests {
     #[test]
     fn copies_are_instances_of_their_own() {
         let path = library_path();
+        #[cfg(windows)]
+        let copies = [Copy::of; 4];
+        #[cfg(not(windows))]
         let copies = [Copy::of, Copy::of, Copy::in_folder, Copy::in_folder];
         let all = copies.map(|copy| Lib::load_copy(copy(&path).unwrap()).unwrap());
         let place = |lib: &Lib| lib.fns().FPDF_LoadPage as usize;

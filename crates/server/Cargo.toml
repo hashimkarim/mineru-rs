@@ -12,12 +12,12 @@ axum.workspace = true
 blocks.workspace = true
 client.workspace = true
 config.workspace = true
+cores.workspace = true
 fetch.workspace = true
 flate2.workspace = true
 getrandom.workspace = true
 http-body.workspace = true
 http-body-util.workspace = true
-libc.workspace = true
 library.workspace = true
 markup.workspace = true
 mineru.workspace = true
@@ -32,6 +32,12 @@ tokio.workspace = true
 ureq.workspace = true
 url.workspace = true
 vlm.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_SystemInformation"] }
 
 [lints]
 workspace = true

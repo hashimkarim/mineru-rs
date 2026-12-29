@@ -1,13 +1,10 @@
 //! Gives a file to a process, answers its questions, and finds out why it
 //! ended if it gave no result.
 
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixStream;
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
-use std::{fmt, io, thread};
+use std::{io, thread};
 
 use blocks::document::Tier;
 use cores::memory;
@@ -15,7 +12,8 @@ use pyext::log::{self, Logger};
 use wire::{Frame, Wire, bytes_of, value_of};
 
 use super::places::Place;
-use super::{COMMAND, Held, Means, TIMED_OUT, Task, answers, child, kind};
+use super::system::{self, How, Line, Process};
+use super::{COMMAND, Held, Means, Task, answers, child, kind};
 use crate::error::{Code, Error, Result};
 use crate::models::Models;
 use crate::pdf::Stop;
@@ -31,36 +29,14 @@ enum End {
     Silent,
     /// What it gave is larger than the memory that is left.
     TooMuch,
+    /// It took more memory than it may, on a system that does not see to that.
+    Outgrown,
     /// By a signal or an exit status, with the most memory that it had, in
     /// bytes.
     Broken {
         how: How,
         memory: u64,
     },
-}
-
-/// The status of a process that ended.
-#[derive(Clone, Copy)]
-struct How(i32);
-
-impl How {
-    /// Whether it used memory that is not its own, which more would not help.
-    fn is_fault(self) -> bool {
-        libc::WIFSIGNALED(self.0) && matches!(libc::WTERMSIG(self.0), libc::SIGSEGV | libc::SIGBUS)
-    }
-
-    fn is_late(self) -> bool {
-        libc::WIFEXITED(self.0) && libc::WEXITSTATUS(self.0) == TIMED_OUT
-    }
-}
-
-impl fmt::Display for How {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match libc::WIFSIGNALED(self.0) {
-            true => write!(f, "signal {}", libc::WTERMSIG(self.0)),
-            false => write!(f, "status {}", libc::WEXITSTATUS(self.0)),
-        }
-    }
 }
 
 /// Has a new process do something with a file. The models are only for a task
@@ -75,7 +51,7 @@ pub fn ask<T: Wire>(task: &Task, file: Held, models: Option<&Models>, stop: &Sto
     let mut end = attempt(worker, task, file, models, stop, &place)?;
     let is_fault = match &end {
         Err(End::Broken { how, .. }) => Some(how.is_fault()),
-        Err(End::TooMuch) => Some(false),
+        Err(End::TooMuch | End::Outgrown) => Some(false),
         _ => None,
     };
     if let Some(is_fault) = is_fault
@@ -89,6 +65,10 @@ pub fn ask<T: Wire>(task: &Task, file: Held, models: Option<&Models>, stop: &Sto
         end = attempt(None, task, file, models, stop, &place)?;
     }
     let large = |need: &str| Error::new(Code::ResourceLimit, format!("{need} more memory than there is"));
+    let full = || {
+        let why = large("the file needs");
+        Error { message: format!("{} ({} MB)", why.message, place.limit >> 20), ..why }
+    };
     let why = match end {
         Ok(result) => return value_of::<Result<T>>(&result).map_err(Error::failed)?,
         Err(End::Stopped) => return Err(Error::failed("the conversion was stopped")),
@@ -98,10 +78,9 @@ pub fn ask<T: Wire>(task: &Task, file: Held, models: Option<&Models>, stop: &Sto
         }
         Err(End::Silent) => Error::failed("the file cannot be read: the process that read it does not answer"),
         Err(End::TooMuch) => large("the result needs"),
+        Err(End::Outgrown) => full(),
         // Not all that was allowed is ever used when a request for more fails.
-        Err(End::Broken { memory, how }) if memory > place.limit / 2 && !how.is_fault() => {
-            Error::new(large("the file needs").code, format!("{} ({} MB)", large("the file needs"), place.limit >> 20))
-        }
+        Err(End::Broken { memory, how }) if memory > place.limit / 2 && !how.is_fault() => full(),
         Err(End::Broken { how, .. }) => {
             Error::failed(format!("the file cannot be read: it ended the process that read it ({how})"))
         }
@@ -114,8 +93,8 @@ const MOST_KEPT: u64 = 1 << 30;
 
 /// A process that reads files. It ends when its connection does.
 struct Worker {
-    process: u32,
-    line: UnixStream,
+    process: Process,
+    line: Line,
 }
 
 /// Those that wait for a file.
@@ -128,7 +107,7 @@ fn idle() -> MutexGuard<'static, Vec<Worker>> {
 /// One of them that uses little of what a file may take.
 fn kept_for(place: &Place) -> Option<Worker> {
     let mut idle = idle();
-    let fits = |worker: &Worker| memory::used_by(worker.process).is_some_and(|used| used <= place.limit / 4);
+    let fits = |worker: &Worker| memory::used_by(worker.process.id()).is_some_and(|used| used <= place.limit / 4);
     let at = idle.iter().rposition(fits)?;
     Some(idle.remove(at))
 }
@@ -136,14 +115,14 @@ fn kept_for(place: &Place) -> Option<Worker> {
 impl Worker {
     /// Ends it, if it has not ended: how it ended and the most memory that it
     /// had, in bytes.
-    fn end(&self) -> (i32, u64) {
-        kill(self.process);
-        wait(self.process)
+    fn end(&self) -> (How, u64) {
+        self.process.kill();
+        self.process.wait()
     }
 
     /// Keeps it for the next file.
     fn keep(self) {
-        if memory::used_by(self.process).is_some_and(|used| used <= MOST_KEPT) {
+        if memory::used_by(self.process.id()).is_some_and(|used| used <= MOST_KEPT) {
             idle().push(self);
         } else {
             self.end();
@@ -152,36 +131,16 @@ impl Worker {
 }
 
 fn start() -> io::Result<Worker> {
-    let (own, other) = UnixStream::pair()?;
-    let program = std::env::current_exe()?;
-    // This also works after the program was replaced by a newer one.
-    let same = if cfg!(target_os = "linux") { "/proc/self/exe".into() } else { program.clone() };
-    let mut command = Command::new(same);
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::arg0(&mut command, program);
-    let process = command.arg(COMMAND).stdin(OwnedFd::from(other)).stdout(Stdio::null()).spawn()?;
-    Ok(Worker { process: process.id(), line: own })
+    let (process, line) = system::start(COMMAND)?;
+    Ok(Worker { process, line })
 }
 
-/// Waits for the end of a process that this one started: its status and the
-/// most memory that it had, in bytes.
-fn wait(process: u32) -> (i32, u64) {
-    let mut status = 0;
-    // SAFETY: fills the two values. The process is a child that nobody else
-    // waits for.
-    unsafe {
-        let mut usage: libc::rusage = std::mem::zeroed();
-        while libc::wait4(process as libc::pid_t, &mut status, 0, &mut usage) < 0
-            && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
-        {}
-        let unit = if cfg!(target_os = "macos") { 1 } else { 1024 };
-        (status, usage.ru_maxrss as u64 * unit)
-    }
-}
-
-fn kill(process: u32) {
-    // SAFETY: the process is a child that nobody has waited for yet.
-    unsafe { libc::kill(process as libc::pid_t, libc::SIGKILL) };
+/// Ends the processes that wait for a file. They would also end after this one,
+/// but on Windows nobody would remove what they leave behind.
+pub fn finish() {
+    let all = std::mem::take(&mut *idle());
+    all.iter().for_each(|worker| worker.process.kill());
+    all.iter().for_each(|worker| _ = worker.process.wait());
 }
 
 fn attempt(
@@ -194,11 +153,11 @@ fn attempt(
 ) -> Result<std::result::Result<Vec<u8>, End>> {
     let failed = |e| Error::failed(format!("no process can be started: {e}"));
     let worker = worker.map_or_else(start, Ok).map_err(failed)?;
-    place.give(worker.process);
+    place.give(worker.process.id());
     let means = Means { cores: place.cores, most: place.limit, level: log::rank() };
     let mut question = bytes_of(&means);
     task.put(&mut question);
-    let result = talk(&worker, &question, file, models, stop);
+    let result = talk(&worker, &question, file, models, stop, place.limit);
     if let Ok(result) = result {
         // Who stopped it may just have killed the process.
         if stop.is_asked() {
@@ -208,8 +167,7 @@ fn attempt(
         }
         return Ok(Ok(result));
     }
-    let (status, memory) = worker.end();
-    let how = How(status);
+    let (how, memory) = worker.end();
     Ok(Err(match result {
         _ if stop.is_asked() => End::Stopped,
         Err(Some(end)) => end,
@@ -238,21 +196,23 @@ fn talk(
     file: Held,
     models: Option<&Models>,
     stop: &Stop,
+    limit: u64,
 ) -> std::result::Result<Vec<u8>, Option<End>> {
     let to = Mutex::new(line);
     let (done, is_done) = mpsc::channel::<()>();
     // Counted and not timed, so that a computer that sleeps, or a program that
     // is halted, does not make a process silent.
-    let (silence, is_silent) = (AtomicU64::new(0), AtomicBool::new(false));
+    let (silence, is_silent, is_over) = (AtomicU64::new(0), AtomicBool::new(false), AtomicBool::new(false));
     let (questions, mut notes) = (AtomicUsize::new(0), 0);
     let result = thread::scope(|scope| {
-        let (silence, is_silent, questions) = (&silence, &is_silent, &questions);
+        let (silence, is_silent, is_over, questions) = (&silence, &is_silent, &is_over, &questions);
         scope.spawn(move || {
             while let Err(mpsc::RecvTimeoutError::Timeout) = is_done.recv_timeout(LOOK) {
                 let looks = silence.fetch_add(1, Ordering::Relaxed);
                 is_silent.store(looks as u128 * LOOK.as_millis() > SILENCE.as_millis(), Ordering::Relaxed);
-                if stop.is_asked() || is_silent.load(Ordering::Relaxed) {
-                    kill(*process);
+                is_over.store(memory::is_over(process.id(), limit), Ordering::Relaxed);
+                if stop.is_asked() || is_silent.load(Ordering::Relaxed) || is_over.load(Ordering::Relaxed) {
+                    process.kill();
                     return;
                 }
             }
@@ -301,10 +261,14 @@ fn talk(
             }
         };
         // It may not take the answers that are still on the way to it.
-        listen().inspect_err(|_| kill(*process))
+        listen().inspect_err(|_| process.kill())
     });
-    let is_silent = is_silent.into_inner();
-    result.map_err(|end| if is_silent { Some(End::Silent) } else { end })
+    let (is_silent, is_over) = (is_silent.into_inner(), is_over.into_inner());
+    result.map_err(|end| match end {
+        _ if is_silent => Some(End::Silent),
+        _ if is_over => Some(End::Outgrown),
+        end => end,
+    })
 }
 
 /// The kind of an answer and the answer.

@@ -33,7 +33,8 @@ pub struct Forgotten {
 
 /// With a separator at its end.
 fn as_folder(path: &str) -> String {
-    if path.ends_with('/') { path.into() } else { format!("{path}/") }
+    let separator = std::path::MAIN_SEPARATOR;
+    if path.ends_with(separator) { path.into() } else { format!("{path}{separator}") }
 }
 
 impl Store {

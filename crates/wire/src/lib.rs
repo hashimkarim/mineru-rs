@@ -8,7 +8,6 @@ pub use frame::{Frame, receive, send};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -221,15 +220,34 @@ impl Wire for Content {
 }
 
 /// Names of files are bytes, and not always text.
+#[cfg(unix)]
 impl Wire for PathBuf {
     fn put(&self, out: &mut Vec<u8>) {
-        let name = self.as_os_str().as_bytes();
+        let name = std::os::unix::ffi::OsStrExt::as_bytes(self.as_os_str());
         name.len().put(out);
         out.extend_from_slice(name);
     }
 
     fn get(from: &mut Bytes) -> Result<Self> {
-        Ok(OsString::from_vec(from.get()?).into())
+        let name: OsString = std::os::unix::ffi::OsStringExt::from_vec(from.get()?);
+        Ok(name.into())
+    }
+}
+
+/// On Windows they are pairs of bytes, which are not always text either.
+#[cfg(windows)]
+impl Wire for PathBuf {
+    fn put(&self, out: &mut Vec<u8>) {
+        let name = std::os::windows::ffi::OsStrExt::encode_wide(self.as_os_str());
+        name.flat_map(u16::to_le_bytes).collect::<Vec<u8>>().put(out);
+    }
+
+    fn get(from: &mut Bytes) -> Result<Self> {
+        let name: Vec<u8> = from.get()?;
+        let (pairs, rest) = name.as_chunks();
+        let name: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+        let name: OsString = std::os::windows::ffi::OsStringExt::from_wide(&name);
+        if rest.is_empty() { Ok(name.into()) } else { Err(Broken) }
     }
 }
 
@@ -388,6 +406,18 @@ mod tests {
         assert_eq!(value_of::<Thing>(&bytes[..bytes.len() - 1]), Err(Broken));
         let image = Image::from_vec(2, 1, vec![[1, 2, 3], [4, 5, 6]]);
         assert_eq!(value_of::<Image<[u8; 3]>>(&bytes_of(&image)).unwrap().data, image.data);
+    }
+
+    #[test]
+    fn names_of_files_come_back() {
+        let mut names = vec![PathBuf::from("a b/ä𝒳")];
+        #[cfg(unix)]
+        names.push(<OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![b'/', 0xff, b'a']).into());
+        #[cfg(windows)]
+        names.push(<OsString as std::os::windows::ffi::OsStringExt>::from_wide(&[0x43, 0x3a, 0xd800, 0x61]).into());
+        for name in names {
+            assert_eq!(value_of::<PathBuf>(&bytes_of(&name)).unwrap(), name);
+        }
     }
 
     #[test]

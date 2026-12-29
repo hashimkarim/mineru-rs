@@ -97,6 +97,7 @@ unicode-width = "0.2"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 url = "2"
 vlm = { path = "crates/vlm" }
+windows-sys = "0.61"
 wire = { path = "crates/wire" }
 typeset = { path = "crates/typeset" }
 vision = { path = "crates/vision" }

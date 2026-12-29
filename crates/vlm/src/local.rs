@@ -75,7 +75,7 @@ pub fn program() -> Result<PathBuf> {
         return Ok(path.into());
     }
     let name = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
-    let own = std::env::current_exe().and_then(|p| p.canonicalize())?;
+    let own = pyext::path::program()?;
     let path = own.parent().unwrap_or(Path::new(".")).join("llama/bin").join(name);
     if path.is_file() { Ok(path) } else { Err(Unavailable(format!("{} is missing", path.display())).into()) }
 }
@@ -83,6 +83,8 @@ pub fn program() -> Result<PathBuf> {
 /// The server while it runs.
 struct Server {
     child: Mutex<Child>,
+    /// Taken at the end.
+    tie: Option<cores::children::Tie>,
     /// The end of what it wrote.
     said: Arc<Mutex<VecDeque<String>>>,
     client: Client,
@@ -159,6 +161,13 @@ impl Setup {
                     })
                 };
             }
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                /// Ctrl-C is for this program, which then ends the server.
+                const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+                command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+            }
             let mut child = command.spawn();
             let output = child.as_mut().ok().and_then(|child| child.stderr.take());
             if give.send(child).is_err() {
@@ -176,7 +185,8 @@ impl Setup {
         let child = take.recv()??;
         let base = format!("http://127.0.0.1:{port}");
         let client = Client::local(format!("{base}/v1"), key, END.into(), SLOTS as usize + 1);
-        let server = Server { child: Mutex::new(child), said, client };
+        let tie = Some(cores::children::tie(&child));
+        let server = Server { child: Mutex::new(child), tie, said, client };
         let quick = agent(Duration::from_secs(1), Duration::from_secs(1));
         while !quick.get(format!("{base}/health")).call().is_ok_and(|answer| answer.status() == 200) {
             server.check()?;
@@ -199,6 +209,7 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        self.tie = None;
         let mut child = held(&self.child);
         // it holds nothing that has to be kept
         let _ = child.kill();
