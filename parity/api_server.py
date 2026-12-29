@@ -308,12 +308,12 @@ def compare_servers(servers, run, meant, known=lambda what, status, kept, value:
                     # only what differs
                     one, two = ((one[0], [item for item in a[3] if item not in b[3]]) for a, b in ((one, two), (two, one)))
                 print("DIFFERS", one[0], *(f"\n   {side}: {str(answer[1:])[:900]}" for side, answer in (("Python", one), ("port  ", two))))
-    differ += abs(len(sides[0]) - len(sides[1])) + broken + meant.finish()
+    differ += abs(len(sides[0]) - len(sides[1])) + broken
     if any(server.has_read_twice() for server in servers):
         print("DIFFERS a file ended the process that read it")
         differ += 1
     print(f"{len(sides[0]) - differ} of {len(sides[0])} answers equal; the servers ended with {ends}")
-    return differ
+    return differ + meant.finish()
 
 
 def open_web():

@@ -1,11 +1,15 @@
 archive/images	"file_type_unsupported"	8
+archive/images	"page_range_invalid"	113
 archive/long	"file_corrupted"	2
 archive/long	"parse_failed"	2
 archive/made-images	"file_type_unsupported"	4
+archive/made-images	"page_range_invalid"	91
 archive/made-images	"parse_failed"	16
 archive/made-images	"resource_limit"	12
 archive_basic/images	"file_type_unsupported"	8
+archive_basic/images	"page_range_invalid"	113
 archive_basic/made-images	"file_type_unsupported"	4
+archive_basic/made-images	"page_range_invalid"	91
 archive_basic/made-images	"parse_failed"	16
 archive_basic/made-images	"resource_limit"	12
 basic/changing	"file_type_unsupported"	1
@@ -53,7 +57,7 @@ flash/made-xls	"parse_failed"	182
 flash/made-xlsx	"parse_failed"	25
 flash/mhtml	"parse_failed"	1
 flash/odd-images	"file_type_unsupported"	54
-flash/odd-images	"parse_failed"	44
+flash/odd-images	"parse_failed"	31
 flash/ods	"file_type_unsupported"	1
 flash/ods	"parse_failed"	2
 flash/odt	"file_type_unsupported"	1
@@ -78,8 +82,8 @@ flash/xlsx	"resource_limit"	1
 formulas/upstream-pdfs	true	5
 high/images	"file_type_unsupported"	4
 image/images	"invalid"	4
-image/made-images	"invalid"	11
-image/made-images	"limit"	3
+image/made-images	"invalid"	17
+image/made-images	"limit"	6
 lines/upstream-pdfs	true	5
 long/long	"invalid"	1
 long/long	"open"	1

@@ -1,0 +1,7 @@
+503 model_preload_files_missing	/v1/health: GET /v1/health
+503 model_preload_files_missing	/v1/tiers: GET /v1/tiers
+503 model_preload_files_missing	/v1/models: GET /v1/models
+404 task_not_found	/v1/tasks/x: GET /v1/tasks/x
+404 file_not_found	/v1/files/x: GET /v1/files/x
+503 model_preload_files_missing	a page: POST /v1/tasks
+503 model_preload_files_missing	flash: POST /v1/tasks
