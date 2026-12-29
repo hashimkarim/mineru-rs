@@ -178,7 +178,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Files that crash, hang or take all memory, and what else the port promises as a program | done | `unshare -rn python parity/robust.py <mineru-kit>`, in ten parts: 39 of 39 checks. With the build that was reviewed, eight parts failed and one did not end |
 | Entities in Word files, and where libxml2 refuses them | done | `parity/stage.sh flash entities` (200 made by `make_entities.py`): 296 of 296 lines equal, 104 files refused by both |
 | Odd pictures: TIFF in all packings, wide numbers, planes | equal but for one damaged JPEG, see below | `parity/stage.sh flash odd-images`: 532 of 533 lines in 309 files; `parity/planes.py`: 18 of 18 files |
-| Independent review against the Python source | done, for `58e2d96`; its 14 findings are settled | Its files and its fresh Python results were compared again after that: in `flash` 2,399 of 2,429 files equal, 18 of the others odd pictures and 2 damaged PDFs that are under "Deliberate differences", and 10 without a result from Python; in `basic` 40 of 40 |
+| Independent reviews against the Python source | done, for `58e2d96` with 14 findings and for `42019d2` with 10; all are settled | Its files and its fresh Python results were compared again after that: in `flash` 2,399 of 2,429 files equal, 18 of the others odd pictures and 2 damaged PDFs that are under "Deliberate differences", and 10 without a result from Python; in `basic` 40 of 40 |
 | Accuracy (olmOCR-Bench, the sample of 210 pages) | equal in all tiers | `parity/score.sh <side> <stage>`, Python and the port: `flash` 44.5 and 44.5, `basic` 73.3 and 73.3, `standard` 80.0 and 80.0, `advanced` 79.0 and 79.0, with the same count in every group of tests |
 
 ## Cost
@@ -260,14 +260,32 @@ What the port writes does not depend on the number of cores:
   can be removed when its last file is done. It tries again what failed for a
   moment, where Python's gives up, and fails files whose result is damaged.
   Of what the caller sends, it passes on the login only.
-- Every file is read in another process (`mineru::apart`): what is in it, PDFium
-  and all that follows. The models stay in the process that was started, which
+- Every file is read in another process (`mineru::apart`), from its path, and that
+  process also writes the result: what is in the file, PDFium and all that
+  follows. The models stay in the process that was started, which
   runs them for the others, so each is in memory once. Python only draws pages
   in processes of their own, and stops itself where opening or loading a page
   takes all memory. A file at which such a process crashes, takes longer than
   `MINERU_PDF_RENDER_TIMEOUT` seconds (300) for one step of PDFium, or needs more
   memory than there is, for the machine or the control group, fails alone, with
   `parse_failed` or `resource_limit`. The next file gets a new process.
+  The time limit is for every step of PDFium, also for opening a file and for the
+  text of a page. In Python it is for drawing only, and a page whose text takes
+  longer than that is waited for.
+- What the reading process sends is limited, so that a fault in it does not take
+  the other one down: it fails if nothing comes from it for 120 seconds (it says
+  every 5 that it is at work), if a message would take more than half of the free
+  memory, or if it asks more than 1,024 questions at once.
+- In the process that was started stay: the parsed documents of the library, which
+  it stores, searches and writes as Markdown in parts; archives with results of
+  other servers, whose files are only unpacked if memory allows; and joining the
+  parts of a PDF that was divided for another server. None of it reads the
+  file itself.
+- A request to a server that is not a file (JSON, settings) may have 64 MB. The
+  answer to a longer one is 413; Python takes any size into memory.
+- A scan of the library counts files whose names are not UTF-8 as errors and goes
+  on, as its database holds text. Python's scan fails there and leaves out all
+  that comes after. `mineru-kit parse` takes any name, as Python's.
 - A batch of `mineru-kit parse` goes on after such a file. Python's ends there,
   as after every `parse_failed`.
 - A server that is told to end (SIGTERM, Ctrl-C) stops the files that it reads

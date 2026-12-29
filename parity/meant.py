@@ -4,7 +4,8 @@ Two servers that refuse the same request are equal, also when the request was me
 work and only the script is wrong. So each script names what has to end with an error, in
 `parity/errors/<script>.txt`: a line has the error, a tab, and the request. An error on
 Python's side that is not listed is a failure, and so is one that is listed and did not
-come. MEANT=write writes the lists; look at every line of `git diff parity/errors` then."""
+come. MEANT=write writes the lists; look at every line of `git diff parity/errors` then. With MEANT=none
+no error is meant, for `parity/selftest.sh`."""
 import collections, os
 from pathlib import Path
 
@@ -41,7 +42,8 @@ class Meant:
         if os.environ.get("MEANT") == "write":
             self.path.parent.mkdir(exist_ok=True)
             self.path.write_text("".join(f"{line}\n" for line in self.found))
-        listed = self.path.read_text().splitlines() if self.path.exists() else []
+        is_used = os.environ.get("MEANT") != "none" and self.path.exists()
+        listed = self.path.read_text().splitlines() if is_used else []
         wrong = [f"an error on both sides that is not meant: {line}" for line in self.found if line not in set(listed)]
         wrong += [f"no such error, though it is meant: {line}" for line in listed if line not in set(self.found)]
         for line in wrong[:40]:

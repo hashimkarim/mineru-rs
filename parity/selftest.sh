@@ -2,7 +2,8 @@
 # parity/selftest.sh [script ...]: does every comparison notice when the port
 # is wrong? Runs each script with the real programs, which must pass, and then
 # with programs that crash, do nothing, or make one small fault, which must
-# fail. The sets of files are small.
+# fail. The sets of files are small. With `unmeant`, both programs are right but no answer
+# may be an error: that has to fail too, as those that both sides refuse are not simply equal.
 source "$(dirname "$0")/common.sh"
 export REAL=$PROGRAMS JOBS=${JOBS:-2}
 work=$D/tmp/selftest
@@ -27,8 +28,8 @@ declare -A commands=(
   [vlm_server]="$PY $here/vlm_server.py $kit"
   [assist]="$PY $here/assist.py $kit titles"
   [api]="$alone $PY $here/api_server.py $kit flash"
-  [remote]="$PY $here/remote.py $kit"
-  [file_parse]="$PY $here/file_parse.py $kit"
+  [remote]="$alone $PY $here/remote.py $kit"
+  [file_parse]="$alone $PY $here/file_parse.py $kit"
   [router]="$alone $PY $here/router.py $kit keys"
   [library]="$alone $PY $here/library.py $kit cli"
   [robust]="$alone $PY $here/robust.py $kit batch signals"
@@ -45,13 +46,13 @@ declare -A faults=(
   [options]="crash silent text extra missing"
   [exits]="crash silent"
   [hardware]="crash silent text"
-  [vlm_server]="crash silent text"
+  [vlm_server]="crash silent text unmeant"
   [assist]="crash silent text missing"
-  [api]="crash silent text"
-  [remote]="crash silent text extra missing"
-  [file_parse]="crash silent text"
-  [router]="crash silent text"
-  [library]="crash silent text"
+  [api]="crash silent text unmeant"
+  [remote]="crash silent text extra missing unmeant"
+  [file_parse]="crash silent text unmeant"
+  [router]="crash silent text unmeant"
+  [library]="crash silent text unmeant"
   [robust]="crash silent"
   [planes]="crash silent late number extra missing"
   [cost]="crash silent late missing"
@@ -61,6 +62,8 @@ one() { # script
   for fault in none ${faults[$1]}; do
     export FAULT=$fault APPLIED=$work/applied-$1-$fault
     rm -f "$APPLIED"
+    unset MEANT
+    [[ $fault != unmeant ]] || { export MEANT=none FAULT=none; touch "$APPLIED"; }
     PARITY_PROGRAMS=$work/bin nice ${commands[$1]} > "$work/$1-$fault.txt" 2>&1 && got=pass || got=fail
     [[ $fault == none ]] && expected=pass || expected=fail
     [[ $fault == none || -e $APPLIED ]] || got="nothing: the fault was not applied"
