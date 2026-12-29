@@ -3,6 +3,7 @@
 Collects the licence texts that THIRD_PARTY.md refers to in licenses/: those of
 the Python packages that the port follows, and those of the Rust crates in
 Cargo.lock, whatever system they are for. Without arguments only the latter.
+jieba's package has no licence text; that file is from its repository.
 """
 
 import json
@@ -14,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 OUT = ROOT / "licenses"
 PACKAGES = """beautifulsoup4 docvortex fonttools mammoth metafile_render mineru mineru_magika numpy openpyxl pillow
-onnxruntime_ep_webgpu pyclipper pypdf pypdfium2 reportlab ziafont ziamath python_docx rich starlette fastapi_offline watchfiles jieba json_repair""".split()
+onnxruntime_ep_webgpu pyclipper pypdf pypdfium2 reportlab ziafont ziamath python_docx rich starlette fastapi_offline watchfiles json_repair""".split()
 FILE = re.compile(r"(licen[cs]e|copying|notice|copyright|unlicense|patents)", re.I)
 
 
