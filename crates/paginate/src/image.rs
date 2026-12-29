@@ -281,7 +281,7 @@ pub(crate) fn prepare(
     if picture.frames != 1 {
         return Ok(as_jpeg(data, &picture));
     }
-    let mode = picture.pixels.mode();
+    let mode = pictures::mode_of(data, &picture.pixels);
     let from_tiff = pictures::tiff_orientation(data);
     let turn = pictures::exif_orientation(data).unwrap_or(1);
     let mut original_size = if divisor == 1 { [w, h] } else { jpeg_size(data).unwrap_or([w, h]) };

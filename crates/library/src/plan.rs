@@ -1,7 +1,7 @@
 //! How long pages were divided: the port of `PaginationPlan` in
 //! `parser/pagination.py`, which reads a plan that was kept.
 
-use pdfdoc::Document;
+use mineru::apart::pdf;
 use pyext::re;
 use serde_json::Value;
 
@@ -99,8 +99,8 @@ impl Plan {
         if !data.starts_with(b"%PDF-") {
             return Err("the divided file is no PDF".into());
         }
-        let document = Document::open(data.into()).map_err(|e| e.to_string())?;
-        let is_same = document.page_count() as i64 == self.output_count;
+        let count = pdf::count(data).map_err(|e| e.message)?;
+        let is_same = count as i64 == self.output_count;
         if is_same { Ok(()) } else { Err("the divided file has other pages than its plan says".into()) }
     }
 }

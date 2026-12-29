@@ -521,10 +521,10 @@ impl Servers {
                 state.local.note(&url, probe);
             }
         }
-        let url = store.value(REMOTE_URL)?;
-        let probe = ask(&url, store.remote_key()?, self.setup.probe_limit);
+        if store.has_remote()? {
+            self.ask_remote(store)?;
+        }
         let mut state = self.state();
-        state.remote.note(&url, probe);
         if state.generation != generation {
             return Ok(None);
         }
@@ -542,6 +542,25 @@ impl Servers {
             }
         }
         Ok(Some(is_vain))
+    }
+
+    fn ask_remote(&self, store: &Store) -> Result<()> {
+        let url = store.value(REMOTE_URL)?;
+        let probe = ask(&url, store.remote_key()?, self.setup.probe_limit);
+        self.state().remote.note(&url, probe);
+        Ok(())
+    }
+
+    /// Has the remote server looked at for something that it is to convert.
+    /// Nothing else leads there unless it was set up: who only works on this
+    /// computer does not tell anyone.
+    pub fn need_remote(&self, store: &Store) -> Result<()> {
+        let url = store.value(REMOTE_URL)?;
+        let state = self.state();
+        let known = state.remote.last_probe_at.filter(|_| state.remote.url.as_ref() == Some(&url));
+        drop(state);
+        let limit = self.setup.interval.as_millis() as i64;
+        if known.is_none_or(|time| now() - time >= limit) { self.ask_remote(store) } else { Ok(()) }
     }
 
     /// Looks at the servers again and again until `is_over`.

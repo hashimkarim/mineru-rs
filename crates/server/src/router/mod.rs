@@ -22,7 +22,7 @@ pub use self::process::Setup as WorkerSetup;
 use self::work::Router;
 use crate::api::{answer_files, answer_tasks};
 use crate::files::Files;
-use crate::http::{Call, Service, json_response, not_found, ok, text, whole_body};
+use crate::http::{Call, Service, is_same, json_response, not_found, ok, text, whole_body};
 use crate::problem::{Problem, Result};
 use crate::request::MAX_FILES;
 use crate::tasks::Tasks;
@@ -133,7 +133,7 @@ impl Server {
             return Err(Problem::unknown(405, "Method Not Allowed"));
         }
         let login = text(&call.headers, header::AUTHORIZATION).and_then(|said| said.split_once(' '));
-        if !login.is_some_and(|(kind, key)| kind.eq_ignore_ascii_case("bearer") && key.trim() == self.key) {
+        if !login.is_some_and(|(kind, key)| kind.eq_ignore_ascii_case("bearer") && is_same(key.trim(), &self.key)) {
             return Err(Problem::new(401, "invalid_api_key", "Invalid Router management API key"));
         }
         let pool = &self.router.pool;
@@ -206,9 +206,15 @@ pub fn run(setup: Setup) -> io::Result<()> {
     let own = pool.clone();
     crate::clear_away(tasks.clone(), move || own.clear_away());
     let server = Server { tasks: tasks.clone(), router: router.clone(), key: setup.key, started: time::stamp() };
-    let result = crate::answer_all(&setup.host, setup.port, Arc::new(server), move || tasks.close());
-    router.finish(FAREWELL);
-    pool.close();
-    files.close();
-    result
+    crate::answer_all(
+        &setup.host,
+        setup.port,
+        Arc::new(server),
+        move || tasks.close(),
+        || {
+            router.finish(FAREWELL);
+            pool.close();
+            files.close();
+        },
+    )
 }

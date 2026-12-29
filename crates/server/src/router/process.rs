@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 use pyext::log::Logger;
 
 use crate::ENDS_WITH_INPUT;
-use crate::time::token;
 
 const LOG: Logger = Logger("mineru.router");
 /// How long a server may take to end.
@@ -46,7 +45,7 @@ fn reachable(host: &str) -> String {
 /// A running server. It ends when this is dropped.
 pub struct Process {
     child: Child,
-    folder: PathBuf,
+    _folder: private::Folder,
     pub url: String,
 }
 
@@ -55,12 +54,12 @@ impl Process {
         let host = setup.host.trim().trim_start_matches('[').trim_end_matches(']');
         let host = if host.is_empty() { "127.0.0.1" } else { host };
         let port = TcpListener::bind((host, 0))?.local_addr()?.port();
-        let folder = std::env::temp_dir().join(format!("mineru-worker-{}", token(8)));
-        let own = folder.join("tmp");
+        let folder = private::Folder::new("mineru-worker-")?;
+        let own = folder.path().join("tmp");
         fs::create_dir_all(&own)?;
         let mut command = Command::new(&setup.program);
         command.args(["api-server", "--host", host, "--port", &port.to_string(), "--upload-dir"]);
-        command.arg(folder.join("uploads"));
+        command.arg(folder.path().join("uploads"));
         command.args(["--tier", &setup.tier, "--concurrency", &setup.concurrency.to_string()]);
         command.args(["--task-timeout", &setup.task_timeout.to_string()]);
         command.args(["--retention-seconds", &setup.retention.to_string(), "--log-level", "warning"]);
@@ -75,15 +74,9 @@ impl Process {
         }
         // The server ends when this program does, as its input then ends.
         command.env(ENDS_WITH_INPUT, "1").stdin(Stdio::piped());
-        let child = match command.spawn() {
-            Ok(child) => child,
-            Err(e) => {
-                let _ = fs::remove_dir_all(&folder);
-                return Err(e);
-            }
-        };
+        let child = command.spawn()?;
         LOG.info(&format!("started a worker, process {}", child.id()));
-        Ok(Self { child, folder, url: format!("http://{}:{port}", reachable(&setup.host)) })
+        Ok(Self { child, _folder: folder, url: format!("http://{}:{port}", reachable(&setup.host)) })
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -100,9 +93,6 @@ impl Drop for Process {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Err(e) = fs::remove_dir_all(&self.folder) {
-            LOG.warning(&format!("{} cannot be deleted: {e}", self.folder.display()));
-        }
     }
 }
 

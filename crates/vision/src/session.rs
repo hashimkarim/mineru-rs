@@ -15,9 +15,11 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::session::{IoBinding, OutputSelector, RunOptions, Session as OrtSession};
 use ort::value::{DynValue, Tensor as OrtTensor, TensorRef};
 
+use wire::{Broken, Bytes, Wire, choice, record};
+
 use crate::card::{self, Card};
 use crate::proto::field;
-use crate::{LOG, Result, weights};
+use crate::{LOG, Result, elsewhere, weights};
 
 fn tensor<T: Copy + Default>(shape: &[i64], data: &[T]) -> Tensor<T> {
     Tensor { shape: shape.iter().map(|&d| d as usize).collect(), data: data.to_vec() }
@@ -58,6 +60,19 @@ impl<T: Copy + Default> Tensor<T> {
     }
 }
 
+impl<T: Wire> Wire for Tensor<T> {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.shape.put(out);
+        self.data.put(out);
+    }
+
+    fn get(from: &mut Bytes) -> wire::Result<Self> {
+        let (shape, data): (Vec<usize>, Vec<T>) = from.get()?;
+        let size = shape.iter().try_fold(1usize, |size, side| size.checked_mul(*side));
+        if size == Some(data.len()) { Ok(Self { shape, data }) } else { Err(Broken) }
+    }
+}
+
 pub enum Input<'a> {
     F16(&'a Tensor<f16>),
     F32(&'a Tensor<f32>),
@@ -72,6 +87,44 @@ enum Output {
     F16(Tensor<f16>),
     F32(Tensor<f32>),
     I64(Tensor<i64>),
+}
+
+impl Wire for Output {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::F16(t) => {
+                out.push(0);
+                t.put(out);
+            }
+            Self::F32(t) => {
+                out.push(1);
+                t.put(out);
+            }
+            Self::I64(t) => {
+                out.push(2);
+                t.put(out);
+            }
+        }
+    }
+
+    fn get(from: &mut Bytes) -> wire::Result<Self> {
+        Ok(match from.get::<u8>()? {
+            0 => Self::F16(from.get()?),
+            1 => Self::F32(from.get()?),
+            2 => Self::I64(from.get()?),
+            _ => return Err(Broken),
+        })
+    }
+}
+
+impl Wire for Outputs {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+    }
+
+    fn get(from: &mut Bytes) -> wire::Result<Self> {
+        Ok(Self(from.get()?))
+    }
 }
 
 impl Output {
@@ -121,12 +174,51 @@ impl Outputs {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Source {
     File(PathBuf),
     /// A file in an archive whose weights are next to the archive.
     Packed(PathBuf, &'static str),
-    /// Part of the program.
-    Built(&'static [u8]),
+    /// Part of the program, by its number in [`BUILT`].
+    Built(usize),
+}
+
+/// The models that are part of the program.
+const BUILT: [&[u8]; 1] = [include_bytes!("../data/magika_v3_3.onnx")];
+
+/// What a session is made of, by which another process asks for it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Key {
+    model: Source,
+    reduced: Option<Reduced>,
+    place: Place,
+}
+
+record! {
+    Key { model, reduced, place }
+    Reduced { output, axis }
+}
+choice! { Place { Processor, AnyCard, Card } }
+
+impl Wire for Source {
+    fn put(&self, out: &mut Vec<u8>) {
+        let (kind, path, name) = match self {
+            Self::File(path) => (0u8, path.to_string_lossy().into_owned(), ""),
+            Self::Packed(path, name) => (1, path.to_string_lossy().into_owned(), *name),
+            Self::Built(at) => (2, at.to_string(), ""),
+        };
+        (kind, path, name).put(out);
+    }
+
+    fn get(from: &mut Bytes) -> wire::Result<Self> {
+        let (kind, path, name): (u8, String, &'static str) = from.get()?;
+        Ok(match kind {
+            0 => Self::File(path.into()),
+            1 => Self::Packed(path.into(), name),
+            2 => Self::Built(path.parse().ok().filter(|at| *at < BUILT.len()).ok_or(Broken)?),
+            _ => return Err(Broken),
+        })
+    }
 }
 
 impl std::fmt::Display for Source {
@@ -142,14 +234,12 @@ impl std::fmt::Display for Source {
 /// A model, which is loaded when it runs for the first time. All threads use
 /// the same one.
 pub struct Session {
-    model: Source,
-    reduced: Option<Reduced>,
-    place: Place,
+    key: Key,
     loaded: Mutex<Loaded>,
 }
 
 /// Where a model may run.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Place {
     Processor,
     /// On the graphics card, if there is one that is [used](card::used).
@@ -175,7 +265,7 @@ struct Unpacked {
 
 /// Instead of its output, a model gives where this is greatest along an
 /// axis, and how great.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Reduced {
     pub output: &'static str,
     pub axis: u8,
@@ -244,6 +334,11 @@ pub fn with_threads<T>(threads: usize, f: impl FnOnce() -> T) -> T {
     let out = f();
     MOST_THREADS.set(before);
     out
+}
+
+/// What [`with_threads`] says to this thread.
+pub(crate) fn most_threads() -> usize {
+    MOST_THREADS.get()
 }
 
 /// The most threads of [`spread`].
@@ -368,7 +463,7 @@ impl Instance {
                     }
                     builder.commit_from_memory(&unpacked.model)?
                 }
-                (Source::Built(model), _) => builder.commit_from_memory(model)?,
+                (Source::Built(at), _) => builder.commit_from_memory(BUILT[*at])?,
                 (Source::File(path), None) => builder.commit_from_file(path)?,
                 (Source::File(path), Some(reduced)) => {
                     let mut model = std::fs::read(path)?;
@@ -401,9 +496,9 @@ impl Session {
         Self::new(Source::Packed(archive.into(), name), None)
     }
 
-    /// A model that is part of the program.
-    pub fn built(model: &'static [u8]) -> Result<Session> {
-        Self::new(Source::Built(model), None)
+    /// The model for the language of code, which is part of the program.
+    pub fn built() -> Result<Session> {
+        Self::new(Source::Built(0), None)
     }
 
     /// A model that gives two outputs in place of a large one.
@@ -414,20 +509,24 @@ impl Session {
     /// Only looks whether the file is there, so that a missing model is known
     /// early.
     fn new(model: Source, reduced: Option<Reduced>) -> Result<Session> {
-        if let Source::File(path) | Source::Packed(path, _) = &model {
+        Self::of(Key { model, reduced, place: Place::Processor })
+    }
+
+    pub(crate) fn of(key: Key) -> Result<Session> {
+        if let Source::File(path) | Source::Packed(path, _) = &key.model {
             std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        Ok(Session { model, reduced, place: Place::Processor, loaded: Mutex::default() })
+        Ok(Session { key, loaded: Mutex::default() })
     }
 
     /// The same model, on the graphics card if one is used and can run it.
     pub fn on_any_card(self) -> Self {
-        Self { place: Place::AnyCard, ..self }
+        Self { key: Key { place: Place::AnyCard, ..self.key }, ..self }
     }
 
     /// The same model, which fails if it cannot run on the graphics card.
     pub fn on_card(self) -> Self {
-        Self { place: Place::Card, ..self }
+        Self { key: Key { place: Place::Card, ..self.key }, ..self }
     }
 
     /// Loads the model now, so that a failure is known early.
@@ -444,18 +543,18 @@ impl Session {
 
     /// The model on the card if it may and can be there.
     fn on_a_card(&self) -> Result<Option<Instance>> {
-        let Some(card) = card::used().filter(|_| self.place != Place::Processor) else {
-            return if self.place == Place::Card { Err("no graphics card is used".into()) } else { Ok(None) };
+        let Some(card) = card::used().filter(|_| self.key.place != Place::Processor) else {
+            return if self.key.place == Place::Card { Err("no graphics card is used".into()) } else { Ok(None) };
         };
-        let instance = cores::timed(&format!("loading {} on the graphics card", self.model), || {
-            Instance::load(&self.model, self.reduced, THREADS.min(cores::allowed()), &mut None, Some(card))
+        let instance = cores::timed(&format!("loading {} on the graphics card", self.key.model), || {
+            Instance::load(&self.key.model, self.key.reduced, THREADS.min(cores::allowed()), &mut None, Some(card))
         });
         match instance {
             Ok(instance) => {
                 card::works();
                 Ok(Some(instance))
             }
-            Err(why) if self.place == Place::Card => Err(why),
+            Err(why) if self.key.place == Place::Card => Err(why),
             Err(why) => {
                 LOG.warning(&format!("the graphics card cannot be used: {why}"));
                 Ok(None)
@@ -479,14 +578,17 @@ impl Session {
             return Ok(wide.insert(Arc::new(instance)).clone());
         }
         let threads = if is_wide { cores::allowed().min(THREADS) } else { 1 };
-        let instance = cores::timed(&format!("loading {}", self.model), || {
-            Instance::load(&self.model, self.reduced, threads, unpacked, None)
+        let instance = cores::timed(&format!("loading {}", self.key.model), || {
+            Instance::load(&self.key.model, self.key.reduced, threads, unpacked, None)
         })?;
         let place = if is_wide { wide } else { narrow };
         Ok(place.insert(Arc::new(instance)).clone())
     }
 
     pub fn run(&self, inputs: &[(&str, Input)]) -> Result<Outputs> {
+        if let Some(outputs) = elsewhere::run(&self.key, inputs) {
+            return outputs;
+        }
         let mut feed: Vec<(&str, ort::session::SessionInputValue)> = Vec::with_capacity(inputs.len());
         for (name, value) in inputs {
             let value = match value {
@@ -503,7 +605,7 @@ impl Session {
         let _turn = instance.card.map(|_| card::turn());
         let [first, second] = GREATEST;
         let reduced = RunOptions::new()?.with_outputs(OutputSelector::no_default().with(first).with(second));
-        let outputs = match self.reduced {
+        let outputs = match self.key.reduced {
             None => session.run(feed)?,
             Some(_) => session.run_with_options(feed, &reduced)?,
         };

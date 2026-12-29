@@ -45,6 +45,9 @@ use sha2::{Digest, Sha256};
 
 fn main() {
     vision::prepare();
+    if mineru::apart::work().is_some() {
+        return;
+    }
     let mut args = std::env::args().skip(1);
     let stage = args.next().expect("a stage");
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());

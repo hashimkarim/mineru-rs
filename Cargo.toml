@@ -66,6 +66,7 @@ pictures = { path = "crates/pictures" }
 notify = "8"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24", "half"] }
 png = "0.18"
+private = { path = "crates/private" }
 pyext = { path = "crates/pyext" }
 resvg = { version = "=0.48.1", default-features = false, features = ["raster-images"] }
 sha1 = "0.10"
@@ -89,6 +90,7 @@ unicode-width = "0.2"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 url = "2"
 vlm = { path = "crates/vlm" }
+wire = { path = "crates/wire" }
 typeset = { path = "crates/typeset" }
 vision = { path = "crates/vision" }
 zip = { version = "2", default-features = false, features = ["deflate"] }

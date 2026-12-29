@@ -36,7 +36,7 @@ use tokio::sync::Notify;
 
 use self::form::{Query, Refusal, Result, needed_body, number, optional_body, unknown_word};
 use self::status::Logs;
-use crate::http::{self, Call, Service, json_response, not_found};
+use crate::http::{self, Call, Service, is_same, json_response, not_found};
 use crate::{asked_to_end, docs};
 
 const LOG: Logger = Logger("mineru.doclib.app");
@@ -613,10 +613,7 @@ impl Front {
         let mut said = call.headers.get_all(header::AUTHORIZATION).iter();
         let (Some(only), None) = (said.next(), said.next()) else { return false };
         let Some((scheme, token)) = only.to_str().ok().and_then(|said| said.split_once(' ')) else { return false };
-        // The same time for all wrong ones of the right length.
-        let is_same = token.len() == self.token.len()
-            && token.bytes().zip(self.token.bytes()).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
-        scheme.eq_ignore_ascii_case("bearer") && is_same
+        scheme.eq_ignore_ascii_case("bearer") && is_same(token, &self.token)
     }
 }
 
@@ -853,6 +850,7 @@ pub fn run(config: &config::Config, tools: Tools) -> io::Result<()> {
             () = end.notified() => {}
         }
         LOG.info("the server ends");
+        tokio::spawn(crate::end_when_asked_again());
         for _ in 0..servers.len() {
             is_over.notify_one();
         }

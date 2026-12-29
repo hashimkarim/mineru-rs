@@ -1,9 +1,10 @@
 //! The models of a run. They are loaded when something needs them and stay
 //! for all files.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use crate::apart::answers;
 use crate::device;
 use fetch::{LARGE, LARGE_FILES, SMALL, Store};
 use vision::card::Card;
@@ -47,6 +48,11 @@ impl Models {
         }
     }
 
+    /// The models of the process that started this one.
+    pub fn elsewhere() -> Self {
+        Self::new(Store { folder: PathBuf::new(), source: fetch::Source::Local })
+    }
+
     /// The same with a server that runs the large model.
     pub fn with_server(self, server: Option<vlm::Remote>) -> Self {
         Self { server, ..self }
@@ -62,13 +68,26 @@ impl Models {
         if self.uses_card { device::selection(&self.store).card.as_ref() } else { None }
     }
 
+    /// Whether the models run on a graphics card.
+    pub fn has_card(&self) -> bool {
+        answers::has_card().unwrap_or_else(|| self.card().is_some())
+    }
+
+    /// Where a file or folder of the small models is.
+    pub fn place(&self, path: &str) -> Result<PathBuf> {
+        if let Some(place) = answers::file(path) {
+            return place;
+        }
+        self.card();
+        self.store.need(&SMALL, path)
+    }
+
     fn get<'m, T>(&self, place: &'m OnceLock<T>, path: &str, open: impl Fn(&Path) -> Result<T>) -> Result<&'m T> {
         if let Some(model) = place.get() {
             return Ok(model);
         }
-        self.card();
         // two threads may both get here, but opening does not load anything
-        let model = open(&self.store.need(&SMALL, path)?)?;
+        let model = open(&self.place(path)?)?;
         Ok(place.get_or_init(|| model))
     }
 
@@ -79,7 +98,7 @@ impl Models {
     /// Finds lines on pages.
     pub fn lines(&self) -> Result<&detect::Model> {
         // a graphics card has time for the larger one
-        let size = if self.card().is_some() { "small" } else { "tiny" };
+        let size = if self.has_card() { "small" } else { "tiny" };
         self.get(&self.lines, &format!("OCR/paddleocr/ch_PP-OCRv6_{size}_det_infer.onnx"), detect::Model::open)
     }
 
@@ -116,6 +135,10 @@ impl Models {
     pub fn reader(&self) -> Result<&vlm::Reader> {
         if let Some(reader) = self.reader.get() {
             return Ok(reader);
+        }
+        if let Some(reader) = answers::reader() {
+            let reader = reader?;
+            return Ok(self.reader.get_or_init(|| reader));
         }
         let engine: Box<dyn vlm::Engine> = match &self.server {
             Some(server) => Box::new(vlm::Client::connect(server)?),

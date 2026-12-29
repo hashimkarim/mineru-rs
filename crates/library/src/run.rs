@@ -9,6 +9,7 @@ use blocks::block::{Block, Content, Kind};
 use blocks::document::{Divided, Document, Properties, Tier};
 use blocks::post::Page;
 use blocks::span::Span;
+use mineru::apart::pdf;
 use mineru::input;
 use pyext::log::Logger;
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -50,25 +51,6 @@ struct Input {
     plan: Option<String>,
     /// Whether it was found out that no page is to be divided.
     is_undividable: bool,
-}
-
-/// A folder that is deleted at the end.
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new() -> Result<Self> {
-        let mut name = [0; 8];
-        getrandom::fill(&mut name).map_err(Fault::internal)?;
-        let path = std::env::temp_dir().join(format!("mineru-library-{:016x}", u64::from_le_bytes(name)));
-        fs::create_dir(&path)?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 /// What a batch is about.
@@ -255,7 +237,7 @@ impl Library {
             }
             let data = input.data.to_vec();
             let document = input::convert(data, &input.path, &self.models, &options);
-            (document.map_err(|e| Fault::new("parse_failed", e.message))?, "local")
+            (document.map_err(failed)?, "local")
         } else {
             self.read_elsewhere(task, &input, &pages)?
         };
@@ -266,9 +248,7 @@ impl Library {
             document.divided = Some(Divided { pdf: input.data.clone(), plan: plan.clone() });
             document.properties = Properties::default();
             if !task.is_picture() {
-                let source =
-                    pdfdoc::Document::open(data.clone()).map_err(|e| Fault::new("parse_failed", e.to_string()))?;
-                document.properties = mineru::properties::read(&source);
+                document.properties = pdf::properties(&data).map_err(failed)?;
             }
         }
         let plan = check(task, &input, &document, &data)?;
@@ -330,8 +310,7 @@ impl Library {
         if is_picture {
             return stale("Multi-page image requires the missing frozen PDF");
         }
-        let source = || pdfdoc::Document::open(out.data.clone()).map_err(|e| Fault::new("parse_failed", e.to_string()));
-        if !earlier.is_empty() && (source()?.page_count() as i64) < count {
+        if !earlier.is_empty() && (pdf::count(&out.data).map_err(failed)? as i64) < count {
             return stale("Derived page range requires the missing frozen PDF");
         }
         if out.pages.is_empty() {
@@ -339,17 +318,16 @@ impl Library {
         }
         let Some(long) = input::long_pages()?.filter(|_| out.pages != Pages::range(1, count)) else { return Ok(out) };
         // Pages are divided in the same way whichever of them are read.
-        let division = paginate::divide_long_pages(&source()?, None, &long).map_err(mineru::error::Error::from)?;
-        let Some(division) = division else {
+        let Some((divided, plan)) = pdf::divide(&out.data, &long)? else {
             out.is_undividable = true;
             return Ok(out);
         };
-        let plan = Plan::read(&division.plan.to_string()).map_err(|e| Fault::new("parse_failed", e))?;
+        let plan = Plan::read(&plan).map_err(|e| Fault::new("parse_failed", e))?;
         out.pages = plan.translate(&out.pages);
         if out.pages.is_empty() {
             return fault("page_range_invalid", format!("No source pages matched {}", task.pages));
         }
-        out.data = division.pdf.into();
+        out.data = divided.into();
         out.path.set_extension("pdf");
         out.is_own_file = false;
         out.plan = Some(plan.json);
@@ -362,6 +340,9 @@ impl Library {
         let mode = self.store.mode()?;
         let own_key = Some(self.store.value(OWN_KEY)?).filter(|key| !key.is_empty());
         let (url, remote_key) = (self.store.value(REMOTE_URL)?, self.store.remote_key()?);
+        if batch.privacy == "remote" {
+            self.servers.need_remote(&self.store)?;
+        }
         let state = self.servers.state();
         let local_url = match mode {
             Local::Disabled => None,
@@ -421,8 +402,8 @@ impl Library {
         let path = if input.is_own_file {
             input.path.clone()
         } else {
-            folder = Folder::new()?;
-            let path = folder.0.join(input.path.file_name().unwrap_or_default());
+            folder = private::Folder::new("mineru-library-").map_err(Fault::internal)?;
+            let path = folder.path().join(input.path.file_name().unwrap_or_default());
             fs::write(&path, &input.data)?;
             path
         };
@@ -584,6 +565,11 @@ impl Library {
     }
 }
 
+/// A file that could not be read.
+fn failed(e: mineru::error::Error) -> Fault {
+    Fault::new("parse_failed", e.message)
+}
+
 /// Checks that a result has the pages that it should have, and that a plan
 /// is for the file.
 fn check(task: &Task, input: &Input, document: &Document, data: &Arc<[u8]>) -> Result<Option<Plan>> {
@@ -601,8 +587,7 @@ fn check(task: &Task, input: &Input, document: &Document, data: &Arc<[u8]>) -> R
             if !task.pages.is_empty() && task.pages != Pages::range(1, own.source_count) {
                 return Err(wrong("the plan is only for some pages".into()));
             }
-            let source = pdfdoc::Document::open(data.clone()).map_err(|e| wrong(e.to_string()))?;
-            if source.page_count() as i64 != own.source_count {
+            if pdf::count(data).map_err(|e| wrong(e.message))? as i64 != own.source_count {
                 return Err(wrong("the plan is for another number of pages".into()));
             }
         }

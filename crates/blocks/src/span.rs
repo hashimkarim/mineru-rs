@@ -28,6 +28,15 @@ impl Styles {
         (Self::SUBSCRIPT, "subscript"),
     ];
 
+    /// The set as a number, and back.
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub const fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
+
     pub const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }

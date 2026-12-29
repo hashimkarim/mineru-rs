@@ -59,6 +59,11 @@ impl Selection {
         Ok(out)
     }
 
+    /// As it was given.
+    pub fn given(&self) -> &str {
+        &self.given
+    }
+
     /// Whether nothing was asked for, not even `all`.
     pub fn is_empty(&self) -> bool {
         pyext::strip(&self.given).is_empty()

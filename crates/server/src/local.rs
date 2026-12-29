@@ -100,6 +100,7 @@ impl Local {
     pub fn start(settings: Settings, files: Arc<Files>, models: Models) -> Arc<Self> {
         let downloads = Downloads::new(settings.url_timeout, settings.max_url_bytes);
         let count = settings.concurrency.max(1);
+        mineru::apart::expect(count);
         let state = Mutex::default();
         let out = Arc::new(Self {
             settings,

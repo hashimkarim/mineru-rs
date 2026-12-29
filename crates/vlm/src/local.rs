@@ -24,7 +24,7 @@ const END: &str = "<|im_end|>";
 
 /// The model on this computer does not run (any more).
 #[derive(Debug)]
-pub struct Unavailable(String);
+pub struct Unavailable(pub String);
 
 impl std::fmt::Display for Unavailable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

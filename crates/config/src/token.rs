@@ -1,6 +1,6 @@
 //! The secret of the document library, which is made at its first start.
 
-use crate::update::{make_private, place, write_private};
+use crate::update::{make_folder, make_private, place, protect_home, write_private};
 use crate::{Loaded, Result, yaml};
 
 /// Whether a text can be a secret: long enough, and nothing that a header
@@ -20,6 +20,12 @@ fn new_token() -> Result<String> {
 pub fn load_for_library() -> Result<Loaded> {
     let loaded = Loaded::load()?;
     let failed = |e: std::io::Error| format!("{}: {e}", loaded.file.display());
+    if let Some(folder) = loaded.file.parent() {
+        make_folder(folder).map_err(failed)?;
+        if loaded.has_file || loaded.config.doclib.auth.token.is_none() {
+            protect_home(folder).map_err(failed)?;
+        }
+    }
     let _lock = loaded.hold().map_err(failed)?;
     // Another program may have written it meanwhile.
     let loaded = Loaded::load()?;

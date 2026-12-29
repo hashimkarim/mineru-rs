@@ -179,8 +179,27 @@ fn check(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Why a file was not converted.
+struct Miss {
+    why: Failure,
+    /// It ended the process that read it. The next file gets a new one.
+    is_fatal: bool,
+}
+
+impl From<Error> for Miss {
+    fn from(e: Error) -> Self {
+        Self { is_fatal: e.is_fatal, why: e.into() }
+    }
+}
+
+impl From<Failure> for Miss {
+    fn from(why: Failure) -> Self {
+        Self { why, is_fatal: false }
+    }
+}
+
 impl Converter {
-    fn convert(&self, path: &Path) -> std::result::Result<Document, Failure> {
+    fn convert(&self, path: &Path) -> std::result::Result<Document, Miss> {
         check(path)?;
         match self {
             Self::Here { models, options } => {
@@ -222,11 +241,16 @@ fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) 
     fs::write(to, content).map_err(|e| Error::failed(format!("{}: {e}", to.display())))
 }
 
-/// Whether the other files are still worth a try after this error.
-fn is_about_file(code: &str) -> bool {
-    use Code::*;
-    [FileCorrupted, FileEncrypted, ResourceLimit, FileNotFound, FilePermissionDenied].iter().any(|c| c.name() == code)
-}
+/// The errors after which the other files are still worth a try.
+const ABOUT_FILE: [&str; 6] = [
+    "file_corrupted",
+    "file_encrypted",
+    // Only servers say that.
+    "file_too_large",
+    "resource_limit",
+    "file_not_found",
+    "file_permission_denied",
+];
 
 pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
@@ -280,7 +304,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
         };
         let document = match converter.convert(path) {
             Ok(document) => document,
-            Err(e) if !is_batch => {
+            Err(Miss { why: e, .. }) if !is_batch => {
                 return Err(Error::failed(say!(
                     "Failed to parse {path}: {error}",
                     path = path.display(),
@@ -288,7 +312,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
                 ))
                 .into());
             }
-            Err(e) if e.code == Code::FileTypeUnsupported.name() => {
+            Err(Miss { why: e, .. }) if e.code == Code::FileTypeUnsupported.name() => {
                 skipped += 1;
                 println!(
                     "{}",
@@ -296,7 +320,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
                 );
                 continue;
             }
-            Err(e) => {
+            Err(Miss { why: e, is_fatal }) => {
                 failed += 1;
                 eprintln!(
                     "{} {}",
@@ -307,7 +331,7 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
                         error = format!("[{}] {}", e.code, why(&e))
                     )
                 );
-                is_stopped = !is_about_file(&e.code);
+                is_stopped = !is_fatal && !ABOUT_FILE.contains(&e.code.as_str());
                 if is_stopped {
                     break;
                 }

@@ -9,3 +9,4 @@ pub mod read;
 pub mod span;
 pub mod table;
 pub mod text;
+mod wire;

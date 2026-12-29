@@ -229,6 +229,7 @@ pub struct Model {
     encoder: Session,
     decoder: Session,
     vocabulary: Vocabulary,
+    folder: PathBuf,
     archive: PathBuf,
     /// What is used instead with a graphics card.
     on_card: OnceLock<Option<card::Model>>,
@@ -242,6 +243,7 @@ impl Model {
             encoder: Session::packed(&archive, "encoder.onnx")?,
             decoder: Session::packed(&archive, "decoder.draft.onnx")?,
             vocabulary: Vocabulary::read(&archive)?,
+            folder: folder.into(),
             archive,
             on_card: OnceLock::new(),
         })
@@ -257,6 +259,9 @@ impl Model {
 
     /// The LaTeX of each formula; empty if there is none.
     pub fn read(&self, crops: &[Rgb]) -> Result<Vec<String>> {
+        if let Some(read) = crate::elsewhere::formulas(&self.folder, crops) {
+            return read;
+        }
         let mut order: Vec<usize> = (0..crops.len()).collect();
         order.sort_by_key(|i| crops[*i].w * crops[*i].h);
         order.retain(|i| !crops[*i].data.is_empty());

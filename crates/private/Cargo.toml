@@ -1,0 +1,10 @@
+[package]
+name = "private"
+description = "Temporary folders that only this user can look into"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true

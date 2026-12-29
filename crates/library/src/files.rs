@@ -430,6 +430,9 @@ impl Library {
         let Some(rule) = self.store.rule_for(path)? else { return Ok((Tier::Flash, false, usual)) };
         let mut tier = Tier::Flash;
         if kinds::has_tiers(extension) {
+            if rule.remote && rule.tier.is_none() {
+                self.servers.need_remote(&self.store)?;
+            }
             tier = rule.tier.unwrap_or_else(|| rule_tier(&self.servers.tiers(rule.remote)));
         }
         let pages = match rule.page_range.filter(|pages| has_pages && !pages.is_empty()) {

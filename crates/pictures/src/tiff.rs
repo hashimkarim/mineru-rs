@@ -372,14 +372,12 @@ impl<'a> Page<'a> {
                 out.truncate(written);
                 out
             }
-            8 | 32946 => {
-                let mut out = Vec::new();
-                let read = flate2::read::ZlibDecoder::new(&raw[..]).take(stored as u64).read_to_end(&mut out);
-                if read.is_err() && out.len() < stored {
-                    return broken("decoder error -2");
-                }
-                out
-            }
+            8 | 32946 => unpacked(flate2::read::ZlibDecoder::new(&raw[..]), stored),
+            34925 => unpacked(lzma_rust2::XzReader::new(&raw[..], false), stored),
+            50000 => match ruzstd::decoding::StreamingDecoder::new(&raw[..]) {
+                Ok(decoder) => unpacked(decoder, stored),
+                Err(_) => Vec::new(),
+            },
             32773 => pack_bits(&raw, stored),
             other => return broken(format!("TIFF compression {other} is not supported")),
         };
@@ -573,6 +571,14 @@ impl<'a> Page<'a> {
             _ => Pixels::Lab(map(&image(w, h, pixel), |[l, a, b]| [l, a ^ 128, b ^ 128])),
         })
     }
+}
+
+/// The first bytes of what was packed, fewer if it is damaged.
+fn unpacked(packed: impl Read, most: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    // What came before an error counts.
+    let _ = packed.take(most as u64).read_to_end(&mut out);
+    out
 }
 
 /// The bytes in a row of blocks of colour differences.

@@ -37,7 +37,8 @@ pub fn render(pages: &[Page], files: Option<&Files>) -> std::result::Result<Vec<
             continue;
         }
         writer.block(planned).map_err(|(Error::Refused(why) | Error::Broken(why))| {
-            format!("page {}, block {:?}, {}: {why}", planned.page, planned.block.index, planned.block.kind.name())
+            let index = planned.block.index.map(|index| format!(" {index}")).unwrap_or_default();
+            format!("page {}, block{index}, {}: {why}", planned.page, planned.block.kind.name())
         })?;
     }
     Ok(writer.package.finish(&writer.body))

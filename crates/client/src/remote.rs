@@ -100,25 +100,6 @@ pub fn check_archive(path: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// A folder that is deleted at the end.
-struct Folder(std::path::PathBuf);
-
-impl Folder {
-    fn new() -> std::io::Result<Self> {
-        let mut name = [0; 8];
-        let _ = getrandom::fill(&mut name);
-        let path = std::env::temp_dir().join(format!("mineru-client-{:016x}", u64::from_le_bytes(name)));
-        fs::create_dir(&path)?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 impl Remote {
     /// `url` and `key` may also come from the environment.
     pub fn new(url: Option<&str>, key: Option<&str>) -> Result<Self, Failure> {
@@ -195,8 +176,8 @@ impl Remote {
             return Err(Failure::new(task.status.name(), format!("Task {} ended without a result", task.task_id)));
         }
         let local = |e: std::io::Error| Failure::new("parse_failed", e.to_string());
-        let folder = Folder::new().map_err(local)?;
-        let place = folder.0.join("result.zip");
+        let folder = private::Folder::new("mineru-client-").map_err(local)?;
+        let place = folder.path().join("result.zip");
         let task = self.api.download(&task, &place, |path| check_archive(path).map(drop))?;
         let document = read_archive(&fs::read(&place).map_err(local)?, self.with_pictures)?;
         Ok(Outcome { document, milliseconds: task.file().parse.as_ref().and_then(|parsed| parsed.duration_ms) })

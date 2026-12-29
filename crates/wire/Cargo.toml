@@ -1,0 +1,11 @@
+[package]
+name = "wire"
+description = "Values as bytes, for the way between the processes of one program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+half.workspace = true
+imgops.workspace = true

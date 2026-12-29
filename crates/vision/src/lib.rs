@@ -5,6 +5,7 @@
 pub mod bent;
 pub mod card;
 pub mod detect;
+pub mod elsewhere;
 pub mod formula;
 pub mod language;
 pub mod layout;

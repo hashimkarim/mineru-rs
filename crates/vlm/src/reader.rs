@@ -22,6 +22,9 @@ pub enum Task {
     Figure,
 }
 
+wire::choice! { Task { Layout, Text, Table, Formula, Figure } }
+wire::record! { Request { task, image } }
+
 impl Task {
     fn of(kind: Kind) -> Self {
         match kind {
@@ -81,7 +84,7 @@ pub struct Ask {
 }
 
 pub struct Reader {
-    engine: Box<dyn Engine>,
+    pub engine: Box<dyn Engine>,
     /// Whether codes are written over pictures in tables. Without them,
     /// pictures can be compared with those of the reference.
     pub writes_codes: bool,

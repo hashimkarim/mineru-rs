@@ -1,5 +1,5 @@
-//! Minimal PDFium bindings: the calls pypdfium2 makes on behalf of Marker,
-//! pdftext and Indra, in the same order and with the same arguments.
+//! Minimal PDFium bindings: the calls pypdfium2 makes, in the same order and
+//! with the same arguments.
 //!
 //! PDFium is not thread safe. A [`Lib`] is a single loaded instance and every
 //! handle derived from it is confined to the thread that created it.
@@ -14,8 +14,10 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+mod copy;
 mod marks;
 pub mod sys;
+pub mod watch;
 pub use marks::Mark;
 use sys::Fns;
 pub use sys::RectF;
@@ -165,18 +167,8 @@ impl Lib {
     /// Load an instance with its own global state, by loading a copy of the
     /// file: the dynamic loader shares instances only for the same inode.
     fn load_copy(path: &Path) -> Result<Self> {
-        use std::sync::atomic::AtomicU32;
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        let copy = std::env::temp_dir().join(format!(
-            "pdfium-{}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed),
-            library_name()
-        ));
-        std::fs::copy(path, &copy).map_err(|e| Error::new(format!("cannot copy PDFium: {e}")))?;
-        let lib = Self::load(&copy);
-        let _ = std::fs::remove_file(&copy);
-        lib
+        let copy = copy::Copy::of(path).map_err(|e| Error::new(format!("cannot copy PDFium: {e}")))?;
+        Self::load(copy.path())
     }
 
     /// The entry points, for calls this crate does not wrap.
@@ -198,6 +190,7 @@ impl Lib {
 
     pub fn open_bytes(&self, data: Vec<u8>, password: Option<&str>) -> Result<Document> {
         let c_password = password.map(CString::new).transpose().map_err(|_| Error::new("password contains NUL"))?;
+        let _working = watch::begin();
         let raw = unsafe {
             (self.0.fns.FPDF_LoadMemDocument64)(
                 data.as_ptr().cast(),
@@ -300,6 +293,7 @@ impl Document {
         if !self.0.form.get().is_null() || unsafe { (fns.FPDF_GetFormType)(self.0.raw) } == 0 {
             return Ok(());
         }
+        let _working = watch::begin();
         let info: *const sys::FormFillInfo = &*self.0._form_info;
         let form = unsafe { (fns.FPDFDOC_InitFormFillEnvironment)(self.0.raw, info.cast_mut()) };
         if form.is_null() {
@@ -317,6 +311,7 @@ impl Document {
             unsafe { (*this).data.extend_from_slice(std::slice::from_raw_parts(data.cast(), size as usize)) };
             1
         }
+        let _working = watch::begin();
         let fns = self.fns();
         let indices: Vec<c_int> = indices.iter().map(|i| *i as c_int).collect();
         let mut file = sys::FileWrite { version: 1, write, data: Vec::new() };
@@ -356,6 +351,7 @@ impl Document {
     }
 
     pub fn page(&self, index: usize) -> Result<Page> {
+        let working = watch::begin();
         let fns = self.fns();
         let raw = unsafe { (fns.FPDF_LoadPage)(self.0.raw, index as c_int) };
         if raw.is_null() {
@@ -365,7 +361,7 @@ impl Document {
         if !form.is_null() {
             unsafe { (fns.FORM_OnAfterLoadPage)(raw, form) };
         }
-        Ok(Page(Rc::new(PageInner { doc: self.clone(), raw, form })))
+        Ok(Page(Rc::new(PageInner { doc: self.clone(), raw, form, _working: working })))
     }
 
     fn dest(&self, dest: *mut c_void) -> Dest {
@@ -404,6 +400,7 @@ struct PageInner {
     doc: Document,
     raw: *mut c_void,
     form: *mut c_void,
+    _working: watch::Working,
 }
 
 impl Drop for PageInner {

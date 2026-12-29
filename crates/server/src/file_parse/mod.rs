@@ -383,5 +383,5 @@ pub fn run(setup: &Setup) -> io::Result<()> {
     let (store, records) = Store::open(&setup.folder, &api.base, &setup.key)?;
     let gate = Gate::start(store, records, api, setup.retention)?;
     let end = gate.clone();
-    crate::answer_all(&setup.host, setup.port, Arc::new(Server { gate }), move || end.close())
+    crate::answer_all(&setup.host, setup.port, Arc::new(Server { gate }), move || end.close(), || {})
 }

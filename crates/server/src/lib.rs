@@ -108,6 +108,20 @@ async fn asked_to_end() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
+/// Waits for one more signal. What runs may take long, and who asks again does
+/// not want to wait for it.
+async fn end_when_asked_again() {
+    asked_to_end().await;
+    LOG.warning("the server ends without finishing its work");
+    end_now(130)
+}
+
+/// Ends the program with work unfinished. What it started ends with it.
+fn end_now(status: i32) -> ! {
+    private::remove_all();
+    std::process::exit(status)
+}
+
 /// Deletes from time to time what expired.
 fn clear_away(tasks: Arc<Tasks>, more: impl Fn() + Send + 'static) {
     thread::spawn(move || {
@@ -124,30 +138,39 @@ fn clear_away(tasks: Arc<Tasks>, more: impl Fn() + Send + 'static) {
     });
 }
 
-/// Answers requests until the program is ended, which `close` is told.
+/// Answers requests until the program is ended, which `close` is told. Then
+/// `finish` does what is left.
 fn answer_all<S: Service>(
     host: &str,
     port: u16,
     service: Arc<S>,
     close: impl FnOnce() + Send + 'static,
+    finish: impl FnOnce(),
 ) -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let result = runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind((host, port)).await?;
         // Port 0 stands for any that is free.
         eprintln!("MinerU listens on http://{}", listener.local_addr()?);
+        let (tell, told) = tokio::sync::oneshot::channel();
         let end = async move {
             ended().await;
             LOG.info("the server ends");
+            tokio::spawn(end_when_asked_again());
             close();
-            // Whoever still reads or sends has some seconds for it.
-            tokio::spawn(async {
-                tokio::time::sleep(END).await;
-                std::process::exit(1);
-            });
+            let _ = tell.send(());
         };
-        http::serve(listener, service, end).await
+        // Whoever still reads or sends has some seconds for it.
+        let too_long = async {
+            let _ = told.await;
+            tokio::time::sleep(END).await;
+        };
+        tokio::select! {
+            result = http::serve(listener, service, end) => result,
+            () = too_long => end_now(1),
+        }
     });
+    finish();
     runtime.shutdown_background();
     result
 }
@@ -170,8 +193,14 @@ pub fn run_api(place: &Place, settings: Settings, models: Models, loads_models: 
         started: time::stamp(),
         has_docs: has_docs(),
     };
-    let result = answer_all(&place.host, place.port, Arc::new(server), move || tasks.close());
-    local.close(END);
-    files.close();
-    result
+    answer_all(
+        &place.host,
+        place.port,
+        Arc::new(server),
+        move || tasks.close(),
+        || {
+            local.close(END);
+            files.close();
+        },
+    )
 }

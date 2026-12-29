@@ -100,6 +100,16 @@ impl Store {
         Ok(Some(self.effective(REMOTE_KEY)?.value).filter(|key| !key.is_empty()))
     }
 
+    /// Whether a remote server was set up: another than the usual one, a key
+    /// for it, or a rule that has documents converted there.
+    pub fn has_remote(&self) -> Result<bool> {
+        if self.setting(REMOTE_URL)?.source == Source::Override || self.remote_key()?.is_some() {
+            return Ok(true);
+        }
+        let sql = "SELECT EXISTS(SELECT 1 FROM parsing_rules WHERE remote)";
+        Ok(self.row(sql, [], |row| row.get(0))?.unwrap_or(false))
+    }
+
     pub fn mode(&self) -> Result<Local> {
         Ok(Local::named(&self.value(MODE)?).unwrap_or(Local::Disabled))
     }

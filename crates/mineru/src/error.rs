@@ -16,6 +16,13 @@ pub enum Code {
     ParseFailed,
 }
 
+wire::choice! {
+    Code {
+        InvalidRequest, PageRangeInvalid, FileNotFound, FilePermissionDenied, FileTypeUnsupported, FileCorrupted,
+        FileEncrypted, ResourceLimit, ParseFailed,
+    }
+}
+
 impl Code {
     pub fn name(self) -> &'static str {
         match self {
@@ -36,11 +43,13 @@ impl Code {
 pub struct Error {
     pub code: Code,
     pub message: String,
+    /// The file ended the process that read it. Others may still be fine.
+    pub is_fatal: bool,
 }
 
 impl Error {
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self { code, message: message.into(), is_fatal: false }
     }
 
     pub fn failed(cause: impl fmt::Display) -> Self {

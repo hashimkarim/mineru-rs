@@ -53,22 +53,24 @@ pub fn usable() -> usize {
     }
 }
 
-/// The share of this process where several work at a time; 0 for all cores.
-static SHARE: AtomicUsize = AtomicUsize::new(0);
+/// The cores that this process was given by the one that started it; 0 if it
+/// finds out itself.
+static GIVEN: AtomicUsize = AtomicUsize::new(0);
 
-/// Limits this process to a share of the cores.
-pub fn limit(cores: usize) {
-    SHARE.store(cores, Ordering::Relaxed);
+/// Has this process use so many cores, whatever memory there is.
+pub fn give(cores: usize) {
+    GIVEN.store(cores, Ordering::Relaxed);
 }
 
 /// The cores that reading pages may use: those the process may run on, fewer
 /// where memory was short when it began.
 pub fn allowed() -> usize {
     let usable = available_parallelism().map_or(1, usize::from);
-    let cores = match SHARE.load(Ordering::Relaxed) {
-        0 => physical().map_or(usable, |p| p.min(usable)),
-        share => share.min(usable),
-    };
+    let given = GIVEN.load(Ordering::Relaxed);
+    if given > 0 {
+        return given;
+    }
+    let cores = physical().map_or(usable, |p| p.min(usable));
     static MEMORY: OnceLock<u64> = OnceLock::new();
     cores.min((MEMORY.get_or_init(memory::available) / PAGE_MEMORY) as usize).max(1)
 }

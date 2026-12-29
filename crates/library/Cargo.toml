@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+private.workspace = true
 blake2.workspace = true
 blocks.workspace = true
 cores.workspace = true

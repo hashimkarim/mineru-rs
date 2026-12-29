@@ -13,8 +13,10 @@ flate2.workspace = true
 imgops.workspace = true
 lcms2 = { version = "6", features = ["static"] }
 libwebp-sys.workspace = true
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz"] }
 mozjpeg-sys = { version = "2.2.3", default-features = false, features = ["unwinding"] }
 openjpeg-sys = "1"
 png.workspace = true
 rav1d = { version = "1.1", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+ruzstd = "0.9.1"
 weezl = "0.2"

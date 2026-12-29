@@ -103,7 +103,8 @@ pub enum Pixels {
     YCbCr(Rgb),
     /// `LAB`, with 128 for no colour.
     Lab(Rgb),
-    /// `I;16`
+    /// `I;16`, or `I;16B` where the file has the higher byte first, see
+    /// [`mode_of`].
     Gray16(Image<u16>),
     /// `I`
     Int(Image<i32>),
@@ -127,6 +128,15 @@ impl Picture {
 
 pub(crate) fn map<A: Copy, B>(image: &Image<A>, f: impl Fn(A) -> B) -> Image<B> {
     Image { w: image.w, h: image.h, data: image.data.iter().map(|&p| f(p)).collect() }
+}
+
+/// `image.mode` of a file's picture, which for 16 bits tells the order of the
+/// bytes in a TIFF.
+pub fn mode_of(data: &[u8], pixels: &Pixels) -> &'static str {
+    match pixels {
+        Pixels::Gray16(_) if data.starts_with(b"MM") => "I;16B",
+        pixels => pixels.mode(),
+    }
 }
 
 /// Pillow's `MULDIV255`: `a * b / 255`, rounded.

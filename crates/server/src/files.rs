@@ -117,19 +117,15 @@ impl Incoming {
     }
 }
 
-/// A new folder of this server in the system's one for temporary files.
-fn temporary_folder() -> io::Result<PathBuf> {
-    let path = std::env::temp_dir().join(format!("mineru_{}", token(8)));
-    fs::create_dir(&path)?;
-    Ok(path)
-}
-
 impl Files {
     pub fn open(folder: Option<&Path>, retention: u64) -> io::Result<Arc<Self>> {
-        let root = folder.map_or_else(temporary_folder, |folder| {
-            fs::create_dir_all(folder)?;
-            folder.canonicalize()
-        })?;
+        let root = folder.map_or_else(
+            || private::folder("mineru_"),
+            |folder| {
+                fs::create_dir_all(folder)?;
+                folder.canonicalize()
+            },
+        )?;
         let lock = File::create(root.join(".mineru-service.lock"))?;
         let used = || io::Error::other("the upload directory is already in use by another server");
         lock.try_lock().map_err(|_| used())?;

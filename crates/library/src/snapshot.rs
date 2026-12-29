@@ -7,12 +7,10 @@ use std::path::Path;
 use blocks::block::{BBox, Block, Content};
 use blocks::document::Transform;
 use blocks::post::Page;
-use imgops::{Rgb, encode_webp, encode_webp_alpha};
+use imgops::{encode_webp, encode_webp_alpha};
 
-use mineru::visuals;
+use mineru::apart::pdf;
 use paginate::image::{Prepared, single_page};
-use pdfdoc::Document;
-use pdfdoc::render::Options;
 use pictures::{Picture, Pixels};
 use serde::Serialize;
 use serde_json::Value;
@@ -176,17 +174,9 @@ impl Library {
 
     /// Draws a page or a place on it.
     pub fn draw(&self, source: &Source, page: i64, place: Option<BBox>, format: PictureFormat) -> Result<Encoded> {
-        let document = Document::open(self.pages_file(source)?.into()).map_err(Fault::internal)?;
-        if page > document.page_count() as i64 {
-            return Err(stale("Cached page is missing from the screenshot source. Reparse the document."));
-        }
-        let (mut image, _): (Rgb, f64) =
-            document.draw(page as usize - 1, Options::default()).map_err(Fault::internal)?;
-        if let Some([x0, y0, x1, y1]) = place {
-            let (w, h) = (image.w as f64, image.h as f64);
-            image = visuals::cut(&image, [x0 * w, y0 * h, x1 * w, y1 * h])
-                .ok_or_else(|| Fault::internal("bbox does not intersect the rendered page"))?;
-        }
+        let drawn = pdf::draw(&self.pages_file(source)?, page as usize - 1, place).map_err(Fault::internal)?;
+        let image =
+            drawn.ok_or_else(|| stale("Cached page is missing from the screenshot source. Reparse the document."))?;
         encoded(Picture { pixels: Pixels::Rgb(image), frames: 1 }, format)
     }
 }

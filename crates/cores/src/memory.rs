@@ -17,7 +17,57 @@ const LARGE: usize = 64 << 20;
 /// what the system has available, or what is left of its control group's limit
 /// (as in a container) if that is less.
 pub fn available() -> u64 {
-    system().unwrap_or(UNKNOWN).min(group(Path::new("/")).unwrap_or(u64::MAX))
+    system().unwrap_or(UNKNOWN).min(group(Path::new("/")).unwrap_or(u64::MAX)).min(own())
+}
+
+/// What is left of this process's own limit, see [`limit`].
+fn own() -> u64 {
+    #[cfg(target_os = "linux")]
+    {
+        let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: fills the structure.
+        let is_known = unsafe { libc::getrlimit(libc::RLIMIT_DATA, &mut limit) } == 0;
+        if is_known && limit.rlim_cur != libc::RLIM_INFINITY {
+            return limit.rlim_cur.saturating_sub(used_by(std::process::id()).unwrap_or(0));
+        }
+    }
+    u64::MAX
+}
+
+/// The memory that a process has asked for, as [`limit`] counts it. `None` where
+/// the system does not tell.
+pub fn used_by(process: u32) -> Option<u64> {
+    field(&std::fs::read_to_string(format!("/proc/{process}/status")).ok()?, "VmData:")
+}
+
+/// Limits the memory of this process. When it is used up, a request for more
+/// fails, which ends a Rust program. False where there is no such limit: only
+/// Linux counts all memory of a process for it.
+pub fn limit(bytes: u64) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: fills the structure, and then reads it.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_DATA, &mut limit) != 0 {
+                return false;
+            }
+            limit.rlim_cur = bytes.min(limit.rlim_max);
+            libc::setrlimit(libc::RLIMIT_DATA, &limit) == 0
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = bytes;
+        false
+    }
+}
+
+/// A number of `/proc/meminfo` or a process's `status`, in bytes.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn field(info: &str, name: &str) -> Option<u64> {
+    let value = info.lines().find_map(|l| l.strip_prefix(name))?;
+    value.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
 }
 
 #[cfg(target_os = "macos")]
@@ -35,11 +85,7 @@ fn system() -> Option<u64> {
 /// `MemAvailable` of `/proc/meminfo`. Kernels before 3.14 do not have it.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn available_in(info: &str) -> Option<u64> {
-    let line = |name: &str| {
-        let value = info.lines().find_map(|l| l.strip_prefix(name))?;
-        value.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
-    };
-    line("MemAvailable:").or_else(|| Some(line("MemFree:")? + line("Cached:")?))
+    field(info, "MemAvailable:").or_else(|| Some(field(info, "MemFree:")? + field(info, "Cached:")?))
 }
 
 fn number(path: PathBuf) -> Option<u64> {

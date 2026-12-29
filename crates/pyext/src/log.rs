@@ -69,6 +69,25 @@ pub fn write_to(messages: &Path, requests: &Path) -> io::Result<()> {
     FILES.set(files).map_err(|_| io::Error::other("messages already go to files"))
 }
 
+/// Gets the source, the level and the text of each message.
+pub type Taker = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
+
+static TAKER: OnceLock<Taker> = OnceLock::new();
+
+/// Hands all messages to `taker` from now on, instead of writing them.
+pub fn hand_to(taker: Taker) {
+    let _ = TAKER.set(taker);
+}
+
+/// The rank from which messages are written, for [`set_rank`].
+pub fn rank() -> u8 {
+    LEAST.load(Ordering::Relaxed)
+}
+
+pub fn set_rank(rank: u8) {
+    LEAST.store(rank, Ordering::Relaxed);
+}
+
 /// Who writes about requests.
 pub const REQUESTS: Logger = Logger("uvicorn.access");
 
@@ -76,9 +95,12 @@ pub const REQUESTS: Logger = Logger("uvicorn.access");
 pub struct Logger(pub &'static str);
 
 impl Logger {
-    fn write(&self, level: &str, message: &str) {
+    pub fn write(&self, level: &str, message: &str) {
         let rank = |name: &str| LEVELS.iter().find(|l| l.0 == name).map(|l| l.1);
         if rank(level).is_some_and(|r| r >= LEAST.load(Ordering::Relaxed)) {
+            if let Some(taker) = TAKER.get() {
+                return taker(self.0, level, message);
+            }
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
             let (time, ms) = (local_time(now.as_secs()), now.subsec_millis());
             let line = format!("{time},{ms:03} [{level}] {}: {message}\n", self.0);

@@ -7,7 +7,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
+use pyext::log::Logger;
+
 use crate::{Device, Loaded, Result, yaml};
+
+const LOG: Logger = Logger("mineru");
 
 /// Takes from others what they may do with a file.
 #[cfg(unix)]
@@ -17,6 +21,40 @@ pub(crate) fn make_private(path: &Path) -> io::Result<()> {
     if mode & 0o077 != 0 {
         fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o700))?;
     }
+    Ok(())
+}
+
+/// Takes from others the right to change what is in the folder with MinerU's
+/// files, if it is the usual one: with it, they could put another file with
+/// settings there. A folder that somebody chose stays as it is.
+#[cfg(unix)]
+pub(crate) fn protect_home(folder: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+    let is_chosen = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let is_plain = folder.is_absolute() && folder.components().collect::<PathBuf>().as_os_str() == folder.as_os_str();
+    let is_plain = is_plain && !folder.components().any(|part| part == std::path::Component::ParentDir);
+    if is_chosen("MINERU_HOME") || is_chosen("MINERU_CONFIG") || !is_plain {
+        return Ok(());
+    }
+    let known = fs::symlink_metadata(folder)?;
+    if !known.is_dir() || known.mode() & 0o022 == 0 {
+        return Ok(());
+    }
+    // The same folder is looked at and changed, whatever its path leads to by now.
+    let opened = OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(folder)?;
+    let known = opened.metadata()?;
+    // SAFETY: has no conditions.
+    let is_own = known.uid() == unsafe { libc::getuid() };
+    if is_own && known.mode() & 0o022 != 0 {
+        let mode = known.mode() & 0o7777 & !0o022;
+        opened.set_permissions(fs::Permissions::from_mode(mode))?;
+        LOG.warning(&format!("others may not change {} any more (it has the mode {mode:o} now)", folder.display()));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn protect_home(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
@@ -49,6 +87,14 @@ fn beside(file: &Path, end: &str) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(end);
     name.into()
+}
+
+/// Makes the folder with the settings' file, for this user only.
+pub(crate) fn make_folder(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(folder)
 }
 
 /// Holds others off until it is dropped; waits for them at most so long.

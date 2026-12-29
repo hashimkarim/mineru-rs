@@ -184,7 +184,12 @@ impl Library {
         let tier = match order.tier {
             _ if !has_tiers => Tier::Flash,
             Some(tier) => tier,
-            None => self.servers.choose_tier(order.remote)?,
+            None => {
+                if order.remote {
+                    self.servers.need_remote(&self.store)?;
+                }
+                self.servers.choose_tier(order.remote)?
+            }
         };
         let mut count = doc.page_count;
         let mut plan = None;

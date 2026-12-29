@@ -26,7 +26,7 @@ pub struct Model {
 
 impl Model {
     pub fn open() -> Result<Self> {
-        Ok(Self { session: Session::built(include_bytes!("../data/magika_v3_3.onnx"))? })
+        Ok(Self { session: Session::built()? })
     }
 
     /// The name of the language, or [`UNKNOWN`].

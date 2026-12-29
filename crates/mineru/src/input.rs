@@ -11,10 +11,11 @@ use pack::Zip;
 use pack::ole::Ole;
 use paginate::image::{Prepared, single_page};
 
+use crate::apart::{self, Task};
 use crate::detect;
 use crate::error::{Code, Error, Result};
 use crate::models::Models;
-use crate::pdf::{self, Options};
+use crate::pdf::{self, Options, Stop};
 
 impl From<paginate::Error> for Error {
     fn from(e: paginate::Error) -> Self {
@@ -86,12 +87,11 @@ const PLAIN: &[&str] = &[
     "xlsx",
 ];
 
-/// What a file says about itself. Damage there does not keep it from being
-/// read.
 fn open_document(kind: &str) -> std::result::Result<office::odf::Suffix, pack::Error> {
     office::odf::Suffix::named(kind).ok_or_else(|| pack::Error::Unusable(format!("{kind} is no OpenDocument file")))
 }
 
+/// What a file says about itself.
 fn read_properties(data: &[u8], kind: &str) -> std::result::Result<Properties, pack::Error> {
     match kind {
         "docx" | "pptx" | "xlsx" => office::properties::of_package(&Zip::open(data)?, kind),
@@ -103,6 +103,7 @@ fn read_properties(data: &[u8], kind: &str) -> std::result::Result<Properties, p
     }
 }
 
+/// The same. Damage there does not keep a file from being read.
 fn properties(data: &[u8], kind: &str) -> Result<Properties> {
     match read_properties(data, kind) {
         Err(e @ pack::Error::Limit(_)) => Err(e.into()),
@@ -119,6 +120,13 @@ const MOST_DESCRIBED: usize = 512 << 20;
 
 /// The kind of a file, and what it says about itself.
 pub fn describe(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+    if apart::is_possible() {
+        return apart::ask(&Task::Describe { path: path.into() }, &data, Some(models), &Stop::default());
+    }
+    describe_here(data, path, models)
+}
+
+pub(crate) fn describe_here(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
     let run = std::panic::AssertUnwindSafe(|| describe_known(data, path, models));
     std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
 }
@@ -248,6 +256,19 @@ pub fn convert(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -
 }
 
 pub fn convert_from(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
+    if apart::is_possible() {
+        let from = match origin {
+            Origin::Path(path) => apart::From::Path(path.into()),
+            Origin::Sent { extension, page } => apart::From::Sent { extension: extension.into(), page: page.clone() },
+        };
+        let task = Task::Convert { from, options: options.clone().into() };
+        return apart::ask(&task, &data, Some(models), &options.stop);
+    }
+    convert_here(data, origin, models, options)
+}
+
+/// The same in this process.
+pub(crate) fn convert_here(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
     // A fault in the port ends with this file. Nothing that the closure uses
     // is changed half-way: the models are only read.
     let run = std::panic::AssertUnwindSafe(|| convert_known(data, origin, models, options));

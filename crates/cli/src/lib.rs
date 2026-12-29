@@ -110,6 +110,9 @@ pub fn kit() -> ExitCode {
     // Before anything else, while there is one thread.
     vision::prepare();
     keep_memory();
+    if let Some(status) = mineru::apart::work() {
+        return status;
+    }
     let args: Vec<String> = std::env::args().collect();
     let mut args = args.iter().map(String::as_str);
     let program = args.next().unwrap_or_default();

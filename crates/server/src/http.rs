@@ -73,9 +73,16 @@ impl Call {
     }
 
     pub fn is_authorized(&self, key: &str) -> bool {
-        key.is_empty()
-            || text(&self.headers, header::AUTHORIZATION).and_then(|said| said.strip_prefix("Bearer ")) == Some(key)
+        let said = text(&self.headers, header::AUTHORIZATION).and_then(|said| said.strip_prefix("Bearer "));
+        key.is_empty() || said.is_some_and(|said| is_same(said, key))
     }
+}
+
+/// Whether a key is the right one. It takes the same time for all wrong ones of
+/// the right length, so that nobody can find out how much of one is right.
+pub fn is_same(said: &str, key: &str) -> bool {
+    let differs = said.bytes().zip(key.bytes()).fold(0, |all, (a, b)| std::hint::black_box(all | (a ^ b)));
+    said.len() == key.len() && differs == 0
 }
 
 pub fn not_found() -> Problem {
@@ -389,6 +396,12 @@ mod tests {
         for asked in ["bytes=10-", "bytes=4-2", "bytes=", "lines=1-2", "bytes"] {
             assert_eq!(parts(asked), None, "{asked}");
         }
+    }
+
+    #[test]
+    fn keys() {
+        assert!(is_same("abc", "abc") && is_same("", ""));
+        assert!(!is_same("abd", "abc") && !is_same("ab", "abc") && !is_same("abcd", "abc") && !is_same("", "abc"));
     }
 
     #[test]

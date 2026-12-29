@@ -1,5 +1,6 @@
 //! MinerU: which steps run for which file and tier.
 
+pub mod apart;
 pub mod basic;
 pub mod detect;
 pub mod device;
