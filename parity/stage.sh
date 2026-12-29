@@ -27,11 +27,12 @@ for name in "$@"; do
   [[ ${REF:-0} == 1 ]] && rm -rf "${STAGES:?}/ref/$stage/$name"
   rm -rf "${STAGES:?}/rs/$stage/$name"
   mkdir -p "$ref" "$rs"
-  # Some stages look at the first $PAGES pages only; both sides have to.
-  if [[ -n $(ls "$ref") && $(cat "$ref/pages" 2>/dev/null) != "${PAGES:-}" ]]; then
-    echo "== $stage $name: Python's lines are for PAGES=$(cat "$ref/pages" 2>/dev/null); set that, or REF=1"; status=1; continue
+  # Some stages look at the first $PAGES pages or $REGIONS regions only; both sides have to.
+  part="${PAGES:+PAGES=$PAGES }${REGIONS:+REGIONS=$REGIONS }"
+  if [[ -n $(ls "$ref") && $(cat "$ref/part" 2>/dev/null) != "$part" ]]; then
+    echo "== $stage $name: Python's lines need \"$(cat "$ref/part" 2>/dev/null)\"; set that, or REF=1"; status=1; continue
   fi
-  [[ -z ${PAGES:-} ]] || echo "$PAGES" > "$ref/pages"
+  [[ -z $part ]] || echo "$part" > "$ref/part"
   corpus "$name" | run python "$ref"
   corpus "$name" | run port "$rs"
   echo "== $stage $name"
