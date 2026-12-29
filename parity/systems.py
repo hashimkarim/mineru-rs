@@ -4,9 +4,9 @@
 Compares the outputs that tools/check_package.sh made on two systems, also inside
 of zip files, and prints a table for people. Text, structure, numbers and pictures
 have to be the same. The names of links in a web page are made from its address,
-which differs, so they are numbered in the order they come. What may differ is in parity/systems.known, by system and
-file, with the largest difference of numbers that is allowed there. Exit code 1 if
-anything else differs."""
+which differs, so they are numbered in the order they come. What may differ is in parity/systems.known, by system
+and file: how many texts, pictures and so on at most, and by how much a number.
+Exit code 1 if anything else differs."""
 import difflib
 import hashlib
 import json
@@ -19,13 +19,13 @@ KNOWN = Path(__file__).parent / "systems.known"
 
 
 def known(system):
-    """`system file kinds number`, where `number` is the most that one may differ."""
+    """`system file kind=most …`"""
     out = {}
     for line in KNOWN.read_text().splitlines() if KNOWN.exists() else []:
         if line and not line.startswith("#"):
-            name, file, kinds, number = line.split()
+            name, file, *kinds = line.split()
             if name == system:
-                out[file] = set(kinds.split(",")), float(number)
+                out[file] = {kind: float(most) for kind, most in (item.split("=") for item in kinds)}
     return out
 
 
@@ -77,7 +77,8 @@ def compare(name, a, b):
     if name.endswith(".md"):
         lines = (data.decode().splitlines(keepends=True) for data in (a, b))
         changed = [d for d in difflib.unified_diff(*lines, n=0) if d[:3] not in ("---", "+++") and d[0] in "+-"]
-        return [("text", "", "".join(changed)[:2000], 0)]
+        kind = lambda line: "picture" if line[1:].startswith("![](data:") else "text"
+        return [(kind(line), "", line.rstrip()[:200], 0) for line in changed] or [("bytes", "", "other line ends", 0)]
     return [("picture", "", " / ".join(hashlib.sha256(data).hexdigest()[:12] for data in (a, b)), 0)]
 
 
@@ -97,8 +98,9 @@ def main(reference, other, system):
             continue
         kinds = {kind for kind, *_ in found}
         largest = max(size for *_, size in found)
-        may, most = allowed.get(name, (set(), 0))
-        is_known = kinds <= may and largest <= most
+        found_of = {kind: largest if kind == "number" else sum(f[0] == kind for f in found) for kind in kinds}
+        may = allowed.get(name, {})
+        is_known = all(most <= may.get(kind, 0) for kind, most in found_of.items())
         if not is_known:
             bad.append(name)
         counts = ", ".join(f"{sum(f[0] == kind for f in found)} {kind}" for kind in sorted(kinds))
