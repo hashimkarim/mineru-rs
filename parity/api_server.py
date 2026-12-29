@@ -65,6 +65,11 @@ class Server:
                 time.sleep(0.1)
         raise SystemExit(f"the server does not start: {self.said()}")
 
+    def has_read_twice(self):
+        """Whether a file ended the process of the port that read it. None that is sent here should."""
+        self.log.seek(0)
+        return b"ended the process that read it" in self.log.read()
+
     def said(self):
         self.log.seek(0)
         return self.log.read().decode(errors="replace")[-3000:]
@@ -291,6 +296,9 @@ def compare_servers(servers, run, known=lambda what, status, kept, value: (what,
                     one, two = ((one[0], [item for item in a[3] if item not in b[3]]) for a, b in ((one, two), (two, one)))
                 print("DIFFERS", one[0], *(f"\n   {side}: {str(answer[1:])[:900]}" for side, answer in (("Python", one), ("port  ", two))))
     differ += abs(len(sides[0]) - len(sides[1]))
+    if any(server.has_read_twice() for server in servers):
+        print("DIFFERS a file ended the process that read it")
+        differ += 1
     print(f"{len(sides[0]) - differ} of {len(sides[0])} answers equal; the servers ended with {ends}")
     return differ
 

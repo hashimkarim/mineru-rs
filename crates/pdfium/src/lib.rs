@@ -14,6 +14,7 @@
 use std::cell::Cell;
 use std::ffi::{CString, c_int, c_ulong, c_void};
 use std::fmt;
+use std::fs::File;
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
@@ -25,6 +26,7 @@ mod copy;
 mod marks;
 pub mod sys;
 pub mod watch;
+use copy::Copy;
 pub use marks::Mark;
 use sys::Fns;
 pub use sys::RectF;
@@ -62,6 +64,8 @@ pub const PAGEOBJ_IMAGE: i32 = 3;
 pub const PAGEOBJ_FORM: i32 = 5;
 
 struct LibInner {
+    /// The file it was loaded from, if that has to stay open.
+    file: Option<File>,
     /// Only taken when this is dropped.
     fns: ManuallyDrop<Fns>,
 }
@@ -156,7 +160,7 @@ impl Lib {
             // PDFium registered just now.
             libc::atexit(keep_instances);
         }
-        Ok(Self(Rc::new(LibInner { fns: ManuallyDrop::new(fns) })))
+        Ok(Self(Rc::new(LibInner { file: None, fns: ManuallyDrop::new(fns) })))
     }
 
     /// The instance shared by this thread. The first thread to ask gets the
@@ -170,17 +174,25 @@ impl Lib {
                 return Ok(lib.clone());
             }
             let path = library_path();
-            let lib = if CLAIMED.swap(true, Ordering::SeqCst) { Self::load_copy(&path)? } else { Self::load(&path)? };
+            let lib = if CLAIMED.swap(true, Ordering::SeqCst) {
+                Self::load_copy(Copy::of(&path).map_err(|e| Error::new(format!("cannot copy PDFium: {e}")))?)?
+            } else {
+                Self::load(&path)?
+            };
             *slot.borrow_mut() = Some(lib.clone());
             Ok(lib)
         })
     }
 
     /// Load an instance with its own global state, by loading a copy of the
-    /// file: the dynamic loader shares instances only for the same inode.
-    fn load_copy(path: &Path) -> Result<Self> {
-        let copy = copy::Copy::of(path).map_err(|e| Error::new(format!("cannot copy PDFium: {e}")))?;
-        Self::load(copy.path())
+    /// file: the dynamic loader shares instances for the same inode, and also for
+    /// the same path, whatever is there by now.
+    fn load_copy(copy: Copy) -> Result<Self> {
+        let mut lib = Self::load(copy.path())?;
+        if let Some(inner) = Rc::get_mut(&mut lib.0) {
+            inner.file = copy.into_file();
+        }
+        Ok(lib)
     }
 
     /// The entry points, for calls this crate does not wrap.
@@ -737,5 +749,22 @@ impl TextPage {
         }
         let end = buffer.iter().position(|&b| b == 0).unwrap_or(buffer.len());
         (&buffer[..end], flags)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    /// Two threads in one instance would crash now and then.
+    #[test]
+    fn copies_are_instances_of_their_own() {
+        let path = library_path();
+        let copies = [Copy::of, Copy::of, Copy::in_folder, Copy::in_folder];
+        let all = copies.map(|copy| Lib::load_copy(copy(&path).unwrap()).unwrap());
+        let place = |lib: &Lib| lib.fns().FPDF_LoadPage as usize;
+        assert_eq!(all.iter().map(place).collect::<HashSet<_>>().len(), all.len());
     }
 }

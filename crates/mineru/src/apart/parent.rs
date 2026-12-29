@@ -46,7 +46,7 @@ pub fn ask<T: Wire>(task: &Task, data: &[u8], models: Option<&Models>, stop: &St
     if matches!(end, Err(End::Broken { .. })) && !(is_clean && place.is_all) {
         let is_alone = !place.is_all;
         drop(place);
-        LOG.info("a file ended the process that read it, and is read again in a new one");
+        LOG.warning("a file ended the process that read it, and is read again in a new one");
         place = Place::take(tier, is_alone);
         end = attempt(None, task, data, models, stop, &place)?;
     }

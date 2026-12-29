@@ -84,6 +84,10 @@ class Side:
         except subprocess.TimeoutExpired:
             print(f"{self.name} does not end")
             os.killpg(self.process.pid, signal.SIGKILL)
+        # None of these files should end the process of the port that reads it.
+        logs = [path for path in self.home.rglob("*") if path.suffix == ".log" and b"ended the process that read it" in path.read_bytes()]
+        if logs:
+            raise SystemExit(f"a file ended the process that read it: {logs}")
 
     def masked(self, value, key=""):
         if isinstance(value, dict):

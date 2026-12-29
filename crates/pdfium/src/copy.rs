@@ -6,11 +6,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub enum Copy {
-    /// A file in memory only, which has no name.
+    /// A file in memory only. Its path is that of the open file, and goes to
+    /// the next one that is opened once it is closed.
     #[cfg(target_os = "linux")]
-    Memory { path: PathBuf, _file: File },
-    /// A file in a folder of its own, which is removed with this.
-    Folder { path: PathBuf, _folder: private::Folder },
+    Memory { path: PathBuf, file: File },
+    /// A file in a folder of its own, which is removed with this. No other gets
+    /// its name.
+    Folder { path: PathBuf, folder: private::Folder },
 }
 
 impl Copy {
@@ -37,14 +39,26 @@ impl Copy {
         };
         io::copy(&mut File::open(library)?, &mut file)?;
         let path = format!("/proc/self/fd/{}", file.as_raw_fd()).into();
-        Ok(Self::Memory { path, _file: file })
+        Ok(Self::Memory { path, file })
     }
 
-    fn in_folder(library: &Path) -> io::Result<Self> {
+    pub fn in_folder(library: &Path) -> io::Result<Self> {
         let folder = private::Folder::new("pdfium-")?;
         let path = folder.path().join("library");
         fs::copy(library, &path)?;
-        Ok(Self::Folder { path, _folder: folder })
+        Ok(Self::Folder { path, folder })
+    }
+
+    /// What has to stay open as long as the library is in use.
+    pub fn into_file(self) -> Option<File> {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Memory { file, .. } => Some(file),
+            Self::Folder { folder, .. } => {
+                drop(folder);
+                None
+            }
+        }
     }
 
     pub fn path(&self) -> &Path {
