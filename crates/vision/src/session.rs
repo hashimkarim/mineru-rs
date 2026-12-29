@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use half::f16;
 use ort::ep::CPU;
 use ort::memory::{AllocationDevice, Allocator, AllocatorType, MemoryInfo, MemoryType};
-use ort::session::builder::GraphOptimizationLevel;
+use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel};
 use ort::session::{IoBinding, OutputSelector, RunOptions, Session as OrtSession};
 use ort::value::{DynValue, Tensor as OrtTensor, TensorRef};
 
@@ -432,6 +432,10 @@ impl Instance {
         // builder errors hold the builder itself, which cannot change threads
         let session = (|| {
             let mut builder = OrtSession::builder(environment)?
+                // Without this, ONNX Runtime prefers an NPU, on macOS through
+                // CoreML, which gives other results. A card is named below.
+                .with_auto_device(AutoDevicePolicy::PreferCPU)
+                .map_err(ort::Error::<()>::from)?
                 .with_execution_providers([CPU::default().with_arena_allocator(false).build()])
                 .map_err(ort::Error::<()>::from)?
                 .with_intra_threads(threads)
