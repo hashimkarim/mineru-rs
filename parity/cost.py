@@ -8,6 +8,7 @@ needs more is reported as killed. BEFORE=<folder> takes the port's programs from
 instead of Python's.
 """
 
+import ctypes
 import os
 import shutil
 import statistics
@@ -66,6 +67,13 @@ def run(side: str, tier: str, path: Path, cores: str) -> tuple[float, float, flo
     watcher.start()
     _, status, usage = os.wait4(process.pid, 0)
     wall = time.monotonic() - begin
+    cpu = usage.ru_utime + usage.ru_stime
+    while True:  # those that end by themselves, after the one that started them
+        try:
+            _, _, usage = os.wait4(-1, 0)
+        except ChildProcessError:
+            break
+        cpu += usage.ru_utime + usage.ru_stime
     process.returncode = status
     done.set()
     watcher.join()
@@ -76,10 +84,13 @@ def run(side: str, tier: str, path: Path, cores: str) -> tuple[float, float, flo
             sys.exit(f"{side} {tier} {path}: status {status}, {written} of {wanted} files converted")
         print(f"{tier:6} {path.name:28} {side:6} stopped with status {status} after {wall:.0f} s at {peak / 1e6:.0f} MB")
         return None
-    return wall, usage.ru_utime + usage.ru_stime, peak / 1e6
+    return wall, cpu, peak / 1e6
 
 
 def main() -> None:
+    # Processes without a parent become children of this one (PR_SET_CHILD_SUBREAPER).
+    if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0):
+        sys.exit("cannot take over processes, so their CPU time would be lost")
     split = sys.argv.index("--")
     rounds, cores, tiers = int(sys.argv[1]), sys.argv[2], sys.argv[3:split]
     print(f"cores {cores}, {rounds} rounds: median wall s / CPU s / peak MB, and the range of the wall time")

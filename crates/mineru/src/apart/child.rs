@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pdfium::watch;
 use pyext::log::{self, Logger};
@@ -89,6 +89,7 @@ fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
         held(&waiting).insert(number, give);
         wire::send(&mut *held(&asking), number, kind, &question)?;
         drop(question);
+        give_back();
         let answer = take.recv()?;
         let why = || String::from_utf8_lossy(&answer.value).into_owned();
         match answer.kind {
@@ -108,15 +109,32 @@ fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
     end(0)
 }
 
+/// Gives memory that is free back to the system, for the models that are at work
+/// now. The allocator would keep it.
+fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+        // It takes a moment, so not for each of many short questions.
+        let mut last = held(&LAST);
+        if last.is_none_or(|last| last.elapsed() > Duration::from_secs(1)) {
+            // SAFETY: only takes what the allocator holds and nobody uses.
+            unsafe { libc::malloc_trim(0) };
+            *last = Some(Instant::now());
+        }
+    }
+}
+
 /// Has the system treat this process as one that may end at any time.
 fn settle() {
     // Where memory ends all the same, Linux is to end this process and not the
     // one that waits for it.
     #[cfg(target_os = "linux")]
     let _ = std::fs::write("/proc/self/oom_score_adj", "800");
-    // SAFETY: this only changes how the system treats this process. A crash is expected and not worth a copy of the memory
-    // on the disk. Who stops a server or presses Ctrl-C means the process that
-    // started this one, which may want to finish this file.
+    // A crash is expected and not worth a copy of the memory on the disk. Who
+    // stops a server or presses Ctrl-C means the process that started this one,
+    // which may want to finish this file.
+    // SAFETY: this only changes how the system treats this process.
     unsafe {
         let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
         libc::setrlimit(libc::RLIMIT_CORE, &none);
