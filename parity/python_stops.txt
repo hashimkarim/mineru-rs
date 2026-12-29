@@ -1,0 +1,9 @@
+# Where Python stops with an error in an inner stage, so that nothing can be compared: the stage
+# and corpus, the file, and its lines, from 0. `compare.py` fails at any other such line.
+recover/docs census-p60-279.pdf 1125
+recover/docs nist-sp-800-37r2.pdf 19 337 343 346 1906 2059 2398
+recover/docs resnet-1512.03385v1.pdf 45
+recover/olmocr 2503.08808_pg5.pdf 22
+recover/olmocr 081875a1035e34dee439b9a2a3a55e319405_page_13_pg1.pdf 1
+recover/olmocr 0904c7071324813f138e96ed004bbc613748_page_5_pg1.pdf 16
+recover/olmocr 529eeb84602e4fba7df7a4b127af6c830f97_pg12.pdf 19 22

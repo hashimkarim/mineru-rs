@@ -109,7 +109,8 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
   120 MB without them (`--cpu`); models are downloaded separately.
 - **Robustness:** one bad or hostile file never takes down the process, a batch
   or the server. Sizes read from a file are checked before allocating, and
-  unpacked bytes are limited as they are unpacked.
+  unpacked bytes are limited as they are unpacked. `parity/robust.py` checks it
+  with files that crash PDFium, keep it busy for ever and take all memory.
 - **The harness is itself tested:** every parity script deletes old output,
   fails on a crash and on missing or extra files, compares exactly, and is run
   against a crashing program and a small deliberate fault.
@@ -242,8 +243,31 @@ What the port writes does not depend on the number of cores:
   can be removed when its last file is done. It tries again what failed for a
   moment, where Python's gives up, and fails files whose result is damaged.
   Of what the caller sends, it passes on the login only.
-- A server that is told to end (SIGTERM) finishes its work and ends with status 0.
-  Python's then ends by that signal, or, if a file took too long, goes on with it.
+- Every file is read in another process (`mineru::apart`): what is in it, PDFium
+  and all that follows. The models stay in the process that was started, which
+  runs them for the others, so each is in memory once. Python only draws pages
+  in processes of their own, and stops itself where opening or loading a page
+  takes all memory. A file at which such a process crashes, takes longer than
+  `MINERU_PDF_RENDER_TIMEOUT` seconds (300) for one step of PDFium, or needs more
+  memory than there is, for the machine or the control group, fails alone, with
+  `parse_failed` or `resource_limit`. The next file gets a new process.
+- A batch of `mineru-kit parse` goes on after such a file. Python's ends there,
+  as after every `parse_failed`.
+- A server that is told to end (SIGTERM, Ctrl-C) stops the files that it reads
+  and ends with status 0. A second signal ends it at once, whatever it waits
+  for, with status 130, and still removes its temporary folder. Python's ends by
+  the signal, or, if a file took too long, goes on with it.
+- The library only asks the remote server (`https://mineru.net/api` if no other
+  is set) what it can do if the user has set one up, by an address, a key or a
+  rule with `remote`, or when something is to be converted there (`--remote`).
+  Python's asks it at the start and then every 30 seconds, whoever uses it. So
+  the hint that `--remote` could be used is only given if it was set up.
+- TIFF files with a plane for each colour, and those with packed 32 bit numbers
+  whose higher byte comes first, get the pixels that are in them. Pillow stops
+  at most of the former ("unknown raw mode"), reads those of 16 bits wrongly,
+  and turns the bytes of the latter twice. `parity/planes.py` writes such files
+  in the usual order, where the port draws from the old what Python draws from
+  the new: 18 of 18 files.
 - A parse server that the router started ends when its input does, which the
   system also closes if the router is killed.
 - A web archive (MHTML) that only holds a page gets names of links that depend
@@ -258,8 +282,8 @@ What the port writes does not depend on the number of cores:
 - If the model for formulas cannot be loaded on the graphics card, the port says
   so and reads them on the processor. Python stops with an error.
 - These variables have no effect, as the port has nothing that they are for:
-  `MINERU_PDF_RENDER_{TIMEOUT,THREADS}` and `DOCVORTEX_PDF_RENDER_{BACKEND,TIMEOUT,THREADS}`
-  (processes that draw pages; the port draws in its own threads),
+  `MINERU_PDF_RENDER_THREADS` and `DOCVORTEX_PDF_RENDER_{BACKEND,THREADS}`
+  (processes that draw pages; the port reads and draws those of a file in one),
   `MINERU_TABLE_DEVICE` (CUDA for tables), `MINERU_DEVICE_MODE`,
   `MINERU_VIRTUAL_VRAM_SIZE`, `MINERU_VLLM_DEVICE`, `MINERU_LMDEPLOY_…` (PyTorch
   and engines in Python), `MINERU_MALLOC_TRIM`, `MINERU_MAX_CONCURRENT_WINDOWS`

@@ -4,7 +4,8 @@ Wall time, CPU time and peak memory of `mineru-kit parse` from Python and from
 the port on the same files and cores, in runs that take turns. Memory is the
 sum over all processes of a run (PSS), sampled ten times a second.
 With --limit each run gets at most 8 GB of memory and no swap, and one that
-needs more is reported as killed.
+needs more is reported as killed. BEFORE=<folder> takes the port's programs from there
+instead of Python's.
 """
 
 import os
@@ -19,6 +20,8 @@ from pathlib import Path
 DATA = Path(os.environ["MINERU_RS_DATA"])
 PROGRAMS = Path(os.environ.get("PARITY_PROGRAMS", DATA / "target/release"))
 SIDES = {"Python": DATA / "envs/mineru/bin", "Rust": PROGRAMS}
+if BEFORE := os.environ.get("BEFORE"):
+    SIDES = {"Before": Path(BEFORE), "Rust": PROGRAMS}
 LIMIT = "--limit" in sys.argv
 if LIMIT:
     sys.argv.remove("--limit")

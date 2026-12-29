@@ -6,6 +6,9 @@ stages whose numbers are not written into any file as they are. Prints where the
 differences are. PNG files inside of texts are compared by their mode, size and
 every pixel, because the two sides pack them with other libraries. SVG files
 inside of texts are compared letter by letter, but for the PNG files in them.
+
+Where Python itself stopped with an error there is nothing to compare with. Such
+lines are only passed over if `python_stops.txt` names them, and never counted as equal.
 """
 import base64, collections, hashlib, io, json, os, re, sys
 
@@ -66,8 +69,17 @@ def differences(a, b, path=""):
             yield path, a, b
 
 
+def stops(reference):
+    """The lines of this stage and corpus at which Python is known to stop."""
+    place = "/".join(os.path.abspath(reference).split("/")[-2:])
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "python_stops.txt")) as known:
+        words = [line.split() for line in known if not line.startswith("#")]
+    return {(name, int(number)) for at, name, *numbers in words if at == place for number in numbers}
+
+
 def main():
     reference, port = sys.argv[1:]
+    known, unknown, differing = stops(reference), 0, 0
     lines = equal = shown = missing = raised = 0
     kinds = collections.Counter()
     files = [line.rstrip("\n") for line in sys.stdin]
@@ -90,14 +102,16 @@ def main():
                 equal += 1
                 continue
             if '"raised"' in a and "raised" in json.loads(a):
-                # Python stopped with an error here, so there is nothing to
-                # compare with.
                 raised += 1
+                if (os.path.basename(file), number) not in known:
+                    unknown += 1
+                    print(f"{os.path.basename(file)} line {number}: Python stopped here, which python_stops.txt does not say")
                 continue
             found = list(differences(json.loads(a), json.loads(b)))
             if not found:
                 equal += 1
                 continue
+            differing += 1
             for path, _, _ in found:
                 kinds["".join(c for c in path if not c.isdigit())] += 1
             if shown < SHOWN:
@@ -107,11 +121,11 @@ def main():
                     print(f"   {path}\n      python {str(x)[:200]}\n      port   {str(y)[:200]}")
     for kind, count in kinds.most_common(12):
         print(f"{count:8} {kind}")
-    if raised:
-        print(f"{raised} lines without a counterpart: Python stopped with an error there")
-        lines -= raised
-    print(f"{equal} of {lines} lines equal in {len(files)} files, {missing} files incomplete")
-    sys.exit(0 if equal == lines and not missing and files else 1)
+    if differing > shown:
+        print(f"{differing - shown} more lines differ, which are not shown (SHOWN={SHOWN})")
+    stopped = f", {raised} not compared as Python stopped there" if raised else ""
+    print(f"{equal} of {lines} lines equal{stopped}, in {len(files)} files, {missing} files incomplete")
+    sys.exit(0 if equal + raised == lines and not unknown and not missing and files else 1)
 
 
 main()

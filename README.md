@@ -8,7 +8,7 @@ Status: all parts are ported and compared with Python, tier by tier; an
 independent review is still to come. [docs/PORT.md](docs/PORT.md) has the
 comparisons, the cost, and every known difference. On four cores without a
 graphics card it takes between a sixth and nine tenths of Python's time, and
-`basic` needs 2.4 to 3.1 GB of memory instead of 4.2 to 4.7.
+`basic` needs 2.4 to 3.5 GB of memory instead of 4.2 to 6.6.
 
 ```sh
 source env.sh
@@ -26,8 +26,25 @@ with llama.cpp.
 `tools/package.sh <folder>` makes a folder that runs without this setup: the
 programs with PDFium, ONNX Runtime and llama.cpp next to them, and the licences.
 With `--cpu` it leaves out the libraries for graphics cards. It is for Linux
-with glibc. The programs send no usage data; ONNX Runtime's own reports to
-Microsoft are turned off.
+with glibc.
+
+## What is contacted
+
+Documents are converted on this computer. The programs send no usage data, do
+not look for new versions, and turn off ONNX Runtime's own reports to Microsoft.
+They only contact:
+
+- `huggingface.co` or `www.modelscope.cn`, to download models that are missing:
+  by `models download`, or when the first file needs them. If neither is set in
+  the settings, both are tried to find the nearer one. No later run asks again.
+- The remote server, `mineru.net` if no other is set, when you ask for it with
+  `--remote` or `--remote-url`; that sends the document there. Once you give the
+  library (`mineru server`) an address, a key or a rule for remote conversion,
+  it also asks that server every 30 seconds what it can do. MinerU itself does
+  that without being asked.
+- Servers that you name: one that runs the large model, a language model for
+  titles and tables, parse servers behind the router, and addresses of files
+  that a task of the parse server gives.
 
 This is an unofficial port and is not affiliated with the MinerU team. As a
 derivative of MinerU it is under the

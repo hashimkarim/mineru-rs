@@ -19,6 +19,7 @@ export DO_NOT_TRACK=1
 # ONNX Runtime reports to Microsoft while it loads unless this is set before.
 export ORT_DISABLE_TELEMETRY=1
 # The port uses the same builds of PDFium and ONNX Runtime as the reference.
+export PDFIUM_LIB="${PDFIUM_LIB:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/pypdfium2_raw/libpdfium.so}"
 export ORT_DYLIB_PATH="${ORT_DYLIB_PATH:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.so.1.32.0}"
 export MINERU_WEBGPU_LIBRARY="${MINERU_WEBGPU_LIBRARY:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/onnxruntime_ep_webgpu/libonnxruntime_providers_webgpu.so}"
 export MINERU_UPDATE_CHECK_ENABLED=false

@@ -13,7 +13,6 @@ PROGRAMS=${PARITY_PROGRAMS:-$CARGO_TARGET_DIR/release}
 STAGES=$D/stages
 export MODELS=$D/mineru-home/models/MinerU-4.5_models_onnx
 export PYTHONHASHSEED=0 MINERU_MODEL_ONNX_DEVICE=cpu
-export PDFIUM_LIB=${PDFIUM_LIB:-$D/envs/mineru/lib/python3.12/site-packages/pypdfium2_raw/libpdfium.so}
 
 corpus() { # name: its files, one per line
   case $1 in
@@ -28,6 +27,9 @@ corpus() { # name: its files, one per line
     bent) find "$D/made/$1" -name "*.jsonl" ;; # see parity/make_bent.py
     upstream-pdfs | seals) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_seals.py
     images) find "$B/images" -type f ;;
+    # Pillow reads some wrongly or not at all; parity/planes.py compares those.
+    odd-images) comm -23 <(find "$B/odd-images" -type f | sort) <(corpus odd-planes) ;;
+    odd-planes) find "$B/odd-images" -name '*-rgb16e*-planes.tif' -o -name '*-rgb8e[01]*-planes.tif' -o -name '*-rgb8e20-planes*.tif' -not -name 221-* -o -name 231-wide32f3p1c8.tif ;;
     long | long-mixed) find "$D/made/$1" -name "*.pdf" ;; # see parity/make_long.py
     made-images) find "$D/made/$1" -type f ;; # see parity/make_images.py
     csv) find "$D/files-src" "$D/made/csv" -name "*.[ct]sv" ;; # see parity/fetch_files.sh, parity/make_csv.py
