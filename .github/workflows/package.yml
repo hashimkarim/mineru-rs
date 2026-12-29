@@ -1,0 +1,228 @@
+# The packages for all systems, each made on its own system and then used on a
+# fresh machine; their outputs are compared with those of the Linux package.
+name: package
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main, windows-macos]
+    paths: ["tools/*.sh", "tools/check_*", "**.rs", "**.toml", "Cargo.lock", "parity/systems.*", ".github/workflows/package.yml"]
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Public files to convert
+        run: |
+          mkdir files hostile && cd files
+          raw=https://raw.githubusercontent.com
+          get() { curl -sSLf --retry 3 -o "$2" "$3"; echo "$1  $2" | sha256sum -c; }
+          get 1e0651b6810ecba34a3dbc5b5b0209226f889004607c1f203540a48d64e5a93a resnet.pdf https://arxiv.org/pdf/1512.03385v1
+          get b2790e96e7c95ecdc11bf7789290f9d574589a8aceac10b067c1579c10853ab1 image.png $raw/tesseract-ocr/test/main/testing/devatest.png
+          get b6156434c0d1e6cf697e2774c9ce6e6616a2e0965160e2f74269dfc7008894de tables.docx $raw/jgm/pandoc/3.5/test/docx/tables.docx
+          get c134225127003c4d48aa8260c863e9613ef975d89dcdfa9232c84ee2e1a65fb3 slides.pptx $raw/jgm/pandoc/3.5/test/pptx/tables/output.pptx
+          get 151ec5dbca33e39a4e3f6894e92fa5a101290bdeaaa792e0700595971456a278 book.epub $raw/jgm/pandoc/3.5/test/epub/wasteland.epub
+          get a0ede6d299a88152efa6e776e4d3d6ecbdb2303e2efc195a7cb1d56820d71d25 page.html $raw/jgm/pandoc/3.5/test/html-reader.html
+          cd ../hostile
+          pdfjs=$raw/mozilla/pdf.js/bfede9ba0d865d3cabd4e5778938c4864e224865/test/pdfs
+          get fa0e65f443c750bc899fe1601b72e817b8160ceff5ad1db95247ddacd4cb15d4 crash.pdf $pdfjs/jpx_numcomps.pdf
+          get d004bae146c16d257472cc679c3037859b2c03809f74ad9303187e85cc7548b7 slow.pdf $pdfjs/tiling-pattern-tiny-steps.pdf
+      - uses: actions/upload-artifact@v5
+        with:
+          name: files
+          path: |
+            files
+            hostile
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-gnu.2.28 }
+          - { system: macos-arm64, os: macos-latest }
+          - { system: windows-x64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: package-${{ matrix.system }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: package-${{ matrix.system }}-${{ hashFiles('Cargo.lock') }}-
+      - if: matrix.target
+        run: pip install --break-system-packages ziglang==0.17.1 cargo-zigbuild
+      - name: Package
+        run: |
+          mkdir archives
+          case ${{ matrix.system }} in
+            linux-x64)
+              tools/package.sh all/mineru-rs
+              tools/package.sh --cpu cpu/mineru-rs
+              tar czf archives/mineru-rs-linux-x64.tar.gz -C all mineru-rs
+              tar czf archives/mineru-rs-linux-x64-cpu.tar.gz -C cpu mineru-rs ;;
+            macos-arm64)
+              tools/package.sh mineru-rs
+              tar czf archives/mineru-rs-macos-arm64.tar.gz mineru-rs ;;
+            windows-x64)
+              tools/package.sh mineru-rs
+              /c/Windows/System32/tar.exe -a -cf archives/mineru-rs-windows-x64.zip mineru-rs ;;
+          esac
+          ls -l archives
+        env:
+          TARGET: ${{ matrix.target }}
+      - uses: actions/cache/save@v5
+        if: "!cancelled()"
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: package-${{ matrix.system }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: package-${{ matrix.system }}
+          path: archives
+          compression-level: 0
+
+  use:
+    needs: [files, build]
+    # The others are used also where one could not be built.
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        # A bare system for Linux, without Python and Rust. The others have both,
+        # but the programs cannot find them.
+        system: [linux-x64, macos-arm64, windows-x64]
+        part: [usual, standard]
+        include:
+          - { system: linux-x64, os: ubuntu-latest, container: "ubuntu:24.04", archive: mineru-rs-linux-x64-cpu.tar.gz }
+          - { system: macos-arm64, os: macos-latest, archive: mineru-rs-macos-arm64.tar.gz }
+          - { system: windows-x64, os: windows-latest, archive: mineru-rs-windows-x64.zip }
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: package-${{ matrix.system }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: files
+          path: public
+      - if: matrix.container
+        run: apt-get update -q && apt-get install -qy --no-install-recommends curl
+      - name: Use
+        run: tools/check_package.sh ${{ matrix.archive }} public/files out/${{ matrix.system }} ${{ matrix.part == 'standard' && 'standard' || 'flash basic' }}
+      - name: The large model on Metal
+        if: matrix.system == 'macos-arm64' && matrix.part == 'standard'
+        continue-on-error: true
+        run: MINERU_LLAMA_CPP_BACKEND=metal tools/check_package.sh ${{ matrix.archive }} public/files metal standard
+      - uses: actions/upload-artifact@v5
+        if: "!cancelled()"
+        with:
+          name: out-${{ matrix.system }}-${{ matrix.part }}
+          path: out
+
+  protect:
+    needs: [files, build]
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-x64, os: ubuntu-latest, archive: mineru-rs-linux-x64-cpu.tar.gz }
+          - { system: macos-arm64, os: macos-latest, archive: mineru-rs-macos-arm64.tar.gz }
+          - { system: windows-x64, os: windows-latest, archive: mineru-rs-windows-x64.zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: package-${{ matrix.system }}
+      - uses: actions/download-artifact@v5
+        with:
+          name: files
+          path: public
+      - name: What a download meets on macOS
+        if: matrix.system == 'macos-arm64'
+        run: |
+          mkdir download && cp ${{ matrix.archive }} download && cd download
+          try() { perl -e 'alarm 60; exec @ARGV' mineru-rs/mineru-kit parse ../tools/sample.pdf --tier flash -o x.md; }
+          spctl --status || true
+          mark="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
+          xattr -w com.apple.quarantine "$mark" ${{ matrix.archive }}
+          tar xzf ${{ matrix.archive }}
+          for file in mineru-rs/mineru-kit mineru-rs/*.dylib mineru-rs/llama/bin/llama-server mineru-rs/llama/lib/*.dylib; do codesign -v "$file"; done
+          codesign -dv mineru-rs/mineru-kit 2>&1 | grep -i signature
+          echo "marks after tar:"; xattr -r mineru-rs | head
+          try
+          echo "with marks, as Finder unpacks:"
+          find mineru-rs -type f -exec xattr -w com.apple.quarantine "$mark" {} +
+          spctl -a -vv -t execute mineru-rs/mineru-kit || true
+          try || echo "ended with $?"
+          xattr -dr com.apple.quarantine mineru-rs
+          try
+      - name: What a download meets on Windows
+        if: matrix.system == 'windows-x64'
+        shell: pwsh
+        run: |
+          $mark = "[ZoneTransfer]`r`nZoneId=3"
+          mkdir download | Out-Null; cd download
+          Copy-Item ../${{ matrix.archive }} .
+          Set-Content -Path ${{ matrix.archive }} -Stream Zone.Identifier -Value $mark
+          tar -xf ${{ matrix.archive }}
+          "marks after tar:"; Get-Item mineru-rs/*.exe -Stream Zone.Identifier -ErrorAction SilentlyContinue | Format-Table FileName
+          mineru-rs/mineru-kit parse ../tools/sample.pdf --tier flash -o x.md
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem mineru-rs -File -Recurse | ForEach-Object { Set-Content -Path $_ -Stream Zone.Identifier -Value $mark }
+          "with marks, as Explorer unpacks:"
+          mineru-rs/mineru-kit parse ../tools/sample.pdf --tier flash -o x.md
+          "ended with $LASTEXITCODE"
+          exit 0
+      - name: Files that crash, hang or want all memory fail alone
+        run: |
+          mkdir unpacked && cd unpacked
+          case ${{ matrix.archive }} in
+            *.zip) /c/Windows/System32/tar.exe -xf ../${{ matrix.archive }} ;;
+            *) tar xzf ../${{ matrix.archive }} ;;
+          esac
+          python3 ../tools/check_protection.py mineru-rs ../public/hostile/crash.pdf ../public/hostile/slow.pdf
+      - name: ONNX Runtime sends no events
+        if: "!cancelled() && matrix.system == 'windows-x64'"
+        shell: pwsh
+        run: tools/check_events.ps1 unpacked/mineru-rs tools/sample.pdf
+
+  compare:
+    needs: use
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - run: |
+          set -o pipefail
+          state=0
+          for system in macos-arm64 windows-x64; do
+            { echo "## $system"; python3 parity/systems.py out/linux-x64 out/$system; } | tee -a "$GITHUB_STEP_SUMMARY" || state=1
+          done
+          exit $state

@@ -122,7 +122,8 @@ mod tests {
         for (text, expected) in [
             ("%a b%/c", "V/c"),
             ("$x-1.pdf ${a b}", "V.pdf V"),
-            ("100% %no% $no %%", "100% %no% $no %"),
+            ("100% %no% $no %%", "100% %no% $no %%"),
+            ("%%no%%", "%no%"),
             ("'%a b%' %a b%", "'%a b%' V"),
             ("ä$$", "ä$"),
         ] {

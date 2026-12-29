@@ -1,6 +1,8 @@
 //! Copies in memory, or in a folder that goes once they are loaded.
 
-use std::fs::{self, File};
+use std::fs;
+#[cfg(target_os = "linux")]
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 

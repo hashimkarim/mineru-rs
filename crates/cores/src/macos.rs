@@ -15,8 +15,8 @@ pub fn number(name: &CStr) -> Option<u64> {
 /// The memory that is free or only holds what was not used for a while. The
 /// system calls neither "available"; psutil adds up the same.
 pub fn available() -> Option<u64> {
-    // SAFETY: zeros are valid counts; the call gets the size of the structure.
     #[allow(deprecated)] // in favour of another crate for this one number
+    // SAFETY: zeros are valid counts; the call gets the size of the structure.
     unsafe {
         let mut pages: libc::vm_statistics64 = std::mem::zeroed();
         let mut count = libc::HOST_VM_INFO64_COUNT;
