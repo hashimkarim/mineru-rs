@@ -195,13 +195,15 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::place::here;
 
     #[test]
     fn names_that_are_ignored() {
         for path in ["/a/.git/b.pdf", "/a/x.pyc", "/a/b.docx~", "/a/.#b.pdf", "/a/.b.pdf.swp"] {
-            assert!(is_ignored(path), "{path}");
+            assert!(is_ignored(&here(path)), "{path}");
         }
-        assert!(!is_ignored("/a/.b/c.pdf") && !is_ignored("/a/git/x.py"));
+        assert!(!is_ignored(&here("/a/.b/c.pdf")) && !is_ignored(&here("/a/git/x.py")));
+        let is_hidden = |path, root| is_hidden(&here(path), &here(root));
         assert!(is_hidden("/a/.b/c.pdf", "/a") && !is_hidden("/a/.c.pdf", "/a/") && !is_hidden("/.a/c.pdf", "/.a"));
     }
 }

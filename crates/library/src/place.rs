@@ -73,9 +73,13 @@ pub fn each_file(folder: &Path, act: &mut dyn FnMut(&Path) -> Result<()>) -> Res
 }
 
 /// Whether a path is like a pattern of a shell, where `*` also stands for
-/// separators: the port of `fnmatch`.
+/// separators: the port of `fnmatch`. On Windows both separators are the same,
+/// and small and large letters too.
 pub fn is_like(path: &str, pattern: &str) -> bool {
-    let (path, pattern): (Vec<char>, Vec<char>) = (path.chars().collect(), pattern.chars().collect());
+    let plain = |text: &str| -> Vec<char> {
+        if cfg!(windows) { text.replace('/', "\\").to_lowercase().chars().collect() } else { text.chars().collect() }
+    };
+    let (path, pattern) = (plain(path), plain(pattern));
     // Where to go on if what follows the last star does not fit.
     let mut star = None;
     let (mut at, mut next) = (0, 0);
@@ -129,6 +133,12 @@ fn one(char: char, pattern: &[char]) -> Option<usize> {
     }
 }
 
+/// A whole path as this system writes it.
+#[cfg(test)]
+pub fn here(path: &str) -> String {
+    if cfg!(windows) { format!("C:{}", path.replace('/', "\\")) } else { path.into() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,15 +148,16 @@ mod tests {
         assert!(is_like("/a/.git/b/c", "*/.git/*") && !is_like("/a/git/b", "*/.git/*"));
         assert!(is_like("ab1.pdf", "a?[0-9].*") && !is_like("abx.pdf", "a?[0-9].*") && is_like("abx.pdf", "a?[!0-9]*"));
         assert!(is_like("a]", "a[]]") && is_like("a[b", "a[b") && is_like("", "*") && !is_like("a", ""));
+        assert_eq!(is_like(r"C:\Ä\b.PDF", "c:/ä/*.pdf"), cfg!(windows));
         assert!(is_like("aXbXc", "*X*c") && is_like("a-", "a[x-]") && !is_like("ay", "a[x-]"));
     }
 
     #[test]
     fn paths() {
-        assert_eq!(normal(" /a//b/./../c/ "), "/a/c");
+        assert_eq!(normal(&format!(" {} ", here("/a//b/./../c/"))), here("/a/c"));
         assert_eq!(normal("  "), "");
-        assert_eq!(normal("/../a"), "/a");
-        assert_eq!(bounds("/a").0, "/a/");
-        assert_eq!(bounds("/").0, "/");
+        assert_eq!(normal(&here("/../a")), here("/a"));
+        assert_eq!(bounds(&here("/a")).0, here("/a/"));
+        assert_eq!(bounds(&here("/")).0, here("/"));
     }
 }

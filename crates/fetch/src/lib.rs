@@ -139,7 +139,9 @@ impl Store {
     fn lock(&self, repo: &Repo) -> Result<File> {
         let folder = self.folder.join(".locks");
         fs::create_dir_all(&folder)?;
-        let file = File::options().create(true).append(true).open(folder.join(format!("{}.lock", repo.name)))?;
+        // Windows only locks what may also be read.
+        let file =
+            File::options().create(true).read(true).append(true).open(folder.join(format!("{}.lock", repo.name)))?;
         file.lock()?;
         Ok(file)
     }

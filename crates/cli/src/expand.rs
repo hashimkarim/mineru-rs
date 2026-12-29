@@ -82,8 +82,7 @@ fn files(pattern: &str) -> Vec<PathBuf> {
 /// Whether a name fits to a pattern, which has to ask for hidden ones.
 fn fits(name: &str, pattern: &str) -> bool {
     let is_shown = !name.starts_with('.') || pattern.starts_with('.');
-    let same = |text: &str| if cfg!(windows) { text.to_lowercase() } else { text.into() };
-    is_shown && is_like(&same(name), &same(pattern))
+    is_shown && is_like(name, pattern)
 }
 
 /// The names in a folder, in the order of the system, and whether they are

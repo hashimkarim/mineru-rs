@@ -14,7 +14,13 @@ get() { # sha256 url members...
   local sum
   sum=$( (sha256sum wheel.zip 2> /dev/null || shasum -a 256 wheel.zip) | cut -d' ' -f1)
   [[ $sum == "$1" ]] || { echo "$2 has the SHA-256 $sum"; exit 1; }
-  unzip -q wheel.zip "${@:3}" -d wheel
+  mkdir -p wheel
+  # Git Bash has no unzip, but the tar of Windows reads zip files.
+  if command -v unzip > /dev/null; then
+    unzip -q wheel.zip "${@:3}" -d wheel
+  else
+    "$SYSTEMROOT/System32/tar.exe" -xf wheel.zip -C wheel "${@:3}"
+  fi
   rm wheel.zip
 }
 case $(uname -s)-$(uname -m) in
