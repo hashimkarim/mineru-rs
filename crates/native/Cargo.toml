@@ -16,3 +16,6 @@ pyext.workspace = true
 smol_str.workspace = true
 soup.workspace = true
 unicode-normalization.workspace = true
+
+[lints]
+workspace = true

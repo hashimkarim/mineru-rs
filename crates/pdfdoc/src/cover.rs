@@ -27,6 +27,8 @@ fn states(page: &Page, frame: &Frame) -> Option<States> {
         FPDFTextObj_GetTextRenderMode, FPDFPageObj_GetFillColor, FPDFPageObj_GetStrokeColor, FPDFPageObj_GetBounds,
         FPDFPath_CountSegments, FPDFPath_GetDrawMode,
     ]);
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     let read = unsafe {
         read_text_visibility_with_roots(functions, page.raw() as usize, frame.bbox, frame.rotation, MAX_DEPTH)
     };
@@ -74,6 +76,7 @@ fn repeated(page: &Page, frame: &Frame, visibility: &Visibility) -> HashSet<usiz
     let (mut texts, mut covers) = (Vec::new(), Vec::new());
     for (order, member) in objects::members(page, -1).into_iter().enumerate() {
         let address = member.raw as usize;
+        // SAFETY: the object belongs to a page that is open.
         if unsafe { (fns.FPDFPageObj_GetType)(member.raw) } != PAGEOBJ_TEXT {
             covers.extend(opaque_rectangle(fns, &member, frame).map(|b| (order, b)));
         } else if visibility.get(&address).is_some_and(|v| v.0)
@@ -104,6 +107,8 @@ fn is_box(points: &[[f64; 2]]) -> bool {
 }
 
 fn has_box_clip(fns: &sys::Fns, member: &Member) -> bool {
+    // SAFETY: the object belongs to a page that is open, and so do its clips. An index
+    // that they do not have gives an error.
     unsafe {
         let clip = (fns.FPDFPageObj_GetClipPath)(member.raw);
         let count = if clip.is_null() { 0 } else { (fns.FPDFClipPath_CountPaths)(clip) };
@@ -139,6 +144,8 @@ fn filled_box(points: &[Point], lines: &[(usize, usize)]) -> Option<BBox> {
 fn opaque_rectangle(fns: &sys::Fns, member: &Member, frame: &Frame) -> Option<BBox> {
     let (mut fill, mut stroke, mut color) = (0, 0, [0u32; 4]);
     let [r, g, b, a] = &mut color;
+    // SAFETY: the path belongs to a page that is open. A segment that it does not have
+    // gives null.
     let is_filled = unsafe {
         member.depth == 0
             && (fns.FPDFPageObj_GetType)(member.raw) == PAGEOBJ_PATH

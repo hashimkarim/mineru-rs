@@ -18,3 +18,6 @@ pyext.workspace = true
 sha2.workspace = true
 ttf-parser.workspace = true
 unicode-normalization.workspace = true
+
+[lints]
+workspace = true

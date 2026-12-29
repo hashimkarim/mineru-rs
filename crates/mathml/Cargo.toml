@@ -10,3 +10,6 @@ publish.workspace = true
 blocks.workspace = true
 pyext.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

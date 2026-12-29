@@ -32,3 +32,6 @@ tokio.workspace = true
 ureq.workspace = true
 url.workspace = true
 vlm.workspace = true
+
+[lints]
+workspace = true

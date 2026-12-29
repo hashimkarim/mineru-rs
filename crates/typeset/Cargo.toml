@@ -12,3 +12,6 @@ mathdraw.workspace = true
 md-5 = "0.10"
 pictures.workspace = true
 pyext.workspace = true
+
+[lints]
+workspace = true

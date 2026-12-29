@@ -123,6 +123,8 @@ pub fn read(
     ];
     let handle = text.raw() as usize;
     let mut errors = HashMap::new();
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     let read = unsafe { docvortex_pdfium::read_characters(functions, handle, count, true, Some(&mut errors)) };
     let (mut records, fonts) = read.ok()?;
     crate::unicode::repair(&mut records, &fonts, repair);
@@ -207,6 +209,8 @@ pub fn read(
             }
         }
         let colors = [fns.FPDFText_GetFillColor as usize, fns.FPDFText_GetStrokeColor as usize];
+        // SAFETY: the addresses are those of PDFium's functions with the types that are
+        // expected, and what they read is open.
         let visible = unsafe { text_colors::read_visible(colors, handle, &queries) }.ok()?;
         for c in &mut chars {
             c.visible = Some(c.object.is_some_and(|o| visible[asked[&o]]));

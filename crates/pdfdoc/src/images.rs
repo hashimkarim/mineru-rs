@@ -39,6 +39,7 @@ const MAX_FINGERPRINT_BYTES: usize = 16 << 20;
 
 pub fn metadata(page: &Page, raw: Raw) -> Option<sys::ImageMetadata> {
     let mut data = sys::ImageMetadata::default();
+    // SAFETY: the image belongs to the page, which is open.
     (unsafe { (page.fns().FPDFImageObj_GetImageMetadata)(raw, page.raw(), &mut data) } != 0).then_some(data)
 }
 
@@ -48,17 +49,22 @@ pub fn pixel_count(page: &Page, raw: Raw) -> Option<u64> {
 }
 
 pub fn decoded(page: &Page, raw: Raw) -> Option<Pixels> {
+    // SAFETY: the image belongs to the page, which is open.
     Pixels::take(page, unsafe { (page.fns().FPDFImageObj_GetBitmap)(raw) })
 }
 
 fn fingerprint(page: &Page, raw: Raw) -> Option<[u8; 32]> {
     let data = metadata(page, raw).filter(|m| m.width > 0 && m.height > 0)?;
     let get = page.fns().FPDFImageObj_GetImageDataRaw;
+    // SAFETY: the image belongs to the page, which is open, and the buffer has the
+    // size that is given.
     let size = unsafe { get(raw, std::ptr::null_mut(), 0) } as usize;
     if size == 0 || size > MAX_FINGERPRINT_BYTES {
         return None;
     }
     let mut buffer = vec![0u8; size];
+    // SAFETY: the image belongs to the page, which is open, and the buffer has the
+    // size that is given.
     let read = unsafe { get(raw, buffer.as_mut_ptr().cast(), size as _) } as usize;
     if read == 0 || read > size {
         return None;

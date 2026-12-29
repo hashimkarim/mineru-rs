@@ -13,3 +13,6 @@ imgops.workspace = true
 pyext.workspace = true
 soup.workspace = true
 vision.workspace = true
+
+[lints]
+workspace = true

@@ -10,3 +10,6 @@ publish.workspace = true
 pyext.workspace = true
 soup.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

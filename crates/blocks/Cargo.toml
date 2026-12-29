@@ -13,3 +13,6 @@ serde_json.workspace = true
 soup.workspace = true
 base64.workspace = true
 wire.workspace = true
+
+[lints]
+workspace = true

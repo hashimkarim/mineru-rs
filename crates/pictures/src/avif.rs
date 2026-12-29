@@ -315,6 +315,7 @@ fn decode(data: &[u8], point: u8, layer: Option<u16>) -> Result<Planes> {
 /// # Safety
 /// `picture` must hold a picture of the decoder.
 unsafe fn planes(picture: &Dav1dPicture) -> Option<Planes> {
+    // SAFETY: the decoder keeps the header as long as the picture.
     let header = unsafe { picture.seq_hdr?.as_ref() };
     let (w, h) = (picture.p.w as usize, picture.p.h as usize);
     let shift = [None, Some((1, 1)), Some((1, 0)), Some((0, 0))][picture.p.layout as usize];

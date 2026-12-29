@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 half.workspace = true
 imgops.workspace = true
+
+[lints]
+workspace = true

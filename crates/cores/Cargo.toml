@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 libc.workspace = true
+
+[lints]
+workspace = true

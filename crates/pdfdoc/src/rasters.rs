@@ -53,6 +53,7 @@ fn sample_alpha(pixels: &Pixels) -> Option<Gray> {
 
 fn rendered(page: &Page, member: &Member) -> Option<Pixels> {
     let fns = page.fns();
+    // SAFETY: the image belongs to the page, which is open.
     Pixels::take(page, unsafe { (fns.FPDFImageObj_GetRenderedBitmap)(page.document().raw(), page.raw(), member.raw) })
 }
 
@@ -519,6 +520,7 @@ fn is_shifted(inner: BBox, outer: BBox) -> bool {
 pub fn full_alpha(page: &Page, member: &Member) -> Option<Gray> {
     let fns = page.fns();
     let (mut width, mut height) = (0, 0);
+    // SAFETY: the image belongs to the page, which is open.
     if unsafe { (fns.FPDFImageObj_GetImagePixelSize)(member.raw, &mut width, &mut height) } == 0 {
         return None;
     }
@@ -526,6 +528,7 @@ pub fn full_alpha(page: &Page, member: &Member) -> Option<Gray> {
     if !(1..=4_000_000).contains(&(u64::from(width) * u64::from(height)))
         || a.ceil() * d.ceil() > 1_000_000.0
         || !objects::is_active(page, member.raw)
+        // SAFETY: the object belongs to a page that is open.
         || unsafe { (fns.FPDFPageObj_HasTransparency)(member.raw) } != 0
     {
         return None;
@@ -574,6 +577,7 @@ fn changed(a: &Pixels, b: &Pixels) -> Vec<bool> {
 
 fn is_mostly_repainted(page: &Page, low: &Member, high: &Member, bbox: BBox, size: [f64; 2]) -> Option<bool> {
     let scale = bitmap::image_scale(size);
+    // SAFETY: the object belongs to a page that is open.
     let marked = |m: &Member| unsafe { (page.fns().FPDFPageObj_GetMarkedContentID)(m.raw) } >= 0;
     if crop_pixels(bbox, scale) > MAX_CROP_PIXELS
         || [low, high].iter().any(|m| !objects::is_active(page, m.raw) || marked(m))
@@ -719,6 +723,7 @@ fn repaint_objects(page: &Page, base: BBox, overlay: BBox) -> Option<(objects::R
             Some(b) if b == overlay => &mut high,
             _ => continue,
         };
+        // SAFETY: the object belongs to a page that is open.
         let marked = unsafe { (page.fns().FPDFPageObj_GetMarkedContentID)(member.raw) } >= 0;
         if slot.is_some() || !member.is_plain() || marked {
             return None;

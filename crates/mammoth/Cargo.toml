@@ -10,3 +10,6 @@ publish.workspace = true
 pyext.workspace = true
 regex.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

@@ -165,6 +165,8 @@ impl Look<'_> {
         let mut stack = vec![Container { raw: self.page.raw(), is_form: false, matrix: IDENTITY, depth: 0, frame }];
         let mut seen = 0;
         while let Some(container) = stack.pop() {
+            // SAFETY: the page is open, and so are the forms on it. An index that they do not
+            // have gives null.
             let count = unsafe {
                 if container.is_form {
                     (fns.FPDFFormObj_CountObjects)(container.raw)
@@ -177,6 +179,8 @@ impl Look<'_> {
                 return None;
             }
             for index in 0..count.min(left) {
+                // SAFETY: the page is open, and so are the forms on it. An index that they do not
+                // have gives null.
                 let raw = unsafe {
                     if container.is_form {
                         (fns.FPDFFormObj_GetObject)(container.raw, index as _)
@@ -220,13 +224,17 @@ impl Look<'_> {
     fn look(&mut self, raw: Raw, within: &Container) -> Option<Option<Container>> {
         let fns = self.page.fns();
         let frame = within.frame.filter(|frame| self.is_visible(raw, &within.matrix, *frame));
+        // SAFETY: the object belongs to a page that is open.
         let is_detail = match unsafe { (fns.FPDFPageObj_GetType)(raw) } {
+            // SAFETY: the object belongs to a page that is open.
             PAGEOBJ_TEXT => match unsafe { (fns.FPDFTextObj_GetTextRenderMode)(raw) } {
                 3 => return Some(None),
                 mode => mode != 7 && mode != -1,
             },
             PAGEOBJ_PATH => {
                 let (mut fill, mut stroke) = (0, 0);
+                // SAFETY: the path belongs to a page that is open. A segment that it does not have
+                // gives null.
                 if unsafe { (fns.FPDFPath_GetDrawMode)(raw, &mut fill, &mut stroke) } == 0 {
                     return None;
                 }
@@ -234,6 +242,8 @@ impl Look<'_> {
                     return Some(None);
                 }
                 self.detail.paths += 1;
+                // SAFETY: the path belongs to a page that is open. A segment that it does not have
+                // gives null.
                 let segments = unsafe { (fns.FPDFPath_CountSegments)(raw) };
                 if segments < 0 {
                     return None;
@@ -271,6 +281,8 @@ impl Look<'_> {
     fn is_visible(&self, raw: Raw, parent: &Matrix, frame: BBox) -> bool {
         let fns = self.page.fns();
         let is_plain = objects::is_active(self.page, raw)
+            // SAFETY: the object belongs to a page that is open, and so do its clips. An index
+            // that they do not have gives an error.
             && unsafe {
                 let clip = (fns.FPDFPageObj_GetClipPath)(raw);
                 (clip.is_null() || (fns.FPDFClipPath_CountPaths)(clip) <= 0)
@@ -318,6 +330,7 @@ impl Look<'_> {
             return false;
         }
         let document = self.page.document().raw();
+        // SAFETY: the image belongs to the page, which is open.
         let bitmap = unsafe { (fns.FPDFImageObj_GetRenderedBitmap)(document, self.page.raw(), raw) };
         Pixels::take(self.page, bitmap)
             .is_some_and(|p| p.format == BGRA && p.data.chunks_exact(4).all(|pixel| pixel[3] == 255))

@@ -29,3 +29,6 @@ pyext.workspace = true
 sha2.workspace = true
 soup.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

@@ -50,6 +50,8 @@ pub fn read(page: &Page, frame: &Frame) -> (Vec<Line>, Vec<PathInfo>) {
         FPDFPathSegment_GetClose, FPDFPath_GetDrawMode, FPDFPageObj_GetStrokeColor, FPDFPageObj_GetStrokeWidth,
         FPDFPageObj_GetFillColor,
     ]);
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     let evidence = unsafe {
         read_path_evidence_with_hypot(
             functions,
@@ -90,6 +92,8 @@ pub fn subpaths(fns: &sys::Fns, raw: Raw) -> Option<Vec<Subpath>> {
         FPDFPath_CountSegments, FPDFPath_GetPathSegment, FPDFPathSegment_GetPoint, FPDFPathSegment_GetType,
         FPDFPathSegment_GetClose,
     ];
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     unsafe { read_subpaths(functions, raw as usize) }.ok()
 }
 

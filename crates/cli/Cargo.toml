@@ -37,3 +37,6 @@ unicode-width.workspace = true
 url.workspace = true
 vision.workspace = true
 vlm.workspace = true
+
+[lints]
+workspace = true

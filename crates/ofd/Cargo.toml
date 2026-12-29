@@ -19,3 +19,6 @@ png.workspace = true
 pyext.workspace = true
 ttf-parser.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

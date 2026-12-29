@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 libwebp-sys.workspace = true
+
+[lints]
+workspace = true

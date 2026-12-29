@@ -53,12 +53,15 @@ pub(crate) fn walk_functions(fns: &sys::Fns) -> Vec<usize> {
 
 /// The objects of one kind, or all with -1, in the order they are painted.
 pub fn members(page: &Page, kind: i32) -> Vec<Member> {
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     let found = unsafe { read_objects(walk_functions(page.fns()), page.raw() as usize, kind, MAX_DEPTH) };
     found.unwrap_or_default().into_iter().map(Member::from).collect()
 }
 
 pub fn matrix(fns: &sys::Fns, raw: Raw) -> Option<Matrix> {
     let mut m = sys::Matrix { a: 0.0, b: 0.0, c: 0.0, d: 0.0, e: 0.0, f: 0.0 };
+    // SAFETY: the object belongs to a page that is open.
     let found = !raw.is_null() && unsafe { (fns.FPDFPageObj_GetMatrix)(raw, &mut m) } != 0;
     found.then(|| [m.a, m.b, m.c, m.d, m.e, m.f].map(f64::from))
 }
@@ -67,17 +70,22 @@ pub fn matrix(fns: &sys::Fns, raw: Raw) -> Option<Matrix> {
 pub fn object_bounds(fns: &sys::Fns, raw: Raw) -> Option<BBox> {
     let mut v = [0f32; 4];
     let [l, b, r, t] = &mut v;
+    // SAFETY: the object belongs to a page that is open.
     (unsafe { (fns.FPDFPageObj_GetBounds)(raw, l, b, r, t) } != 0).then(|| v.map(f64::from))
 }
 
 pub fn segment_point(fns: &sys::Fns, segment: Raw) -> Option<Point> {
     let (mut x, mut y) = (0f32, 0f32);
+    // SAFETY: the path belongs to a page that is open. A segment that it does not have
+    // gives null.
     (unsafe { (fns.FPDFPathSegment_GetPoint)(segment, &mut x, &mut y) } != 0).then(|| (f64::from(x), f64::from(y)))
 }
 
 /// What the object's own clip leaves of `inherited`, on the page.
 pub fn clip_bounds(fns: &sys::Fns, raw: Raw, parent: &Matrix, inherited: Option<BBox>) -> Option<BBox> {
     let mut result = inherited;
+    // SAFETY: the object belongs to a page that is open, and so do its clips. An index
+    // that they do not have gives an error.
     unsafe {
         let clip = (fns.FPDFPageObj_GetClipPath)(raw);
         let count = if clip.is_null() { 0 } else { (fns.FPDFClipPath_CountPaths)(clip) };
@@ -119,6 +127,8 @@ fn form_extent(page: &Page, raw: Raw, frame: &Frame) -> Option<BBox> {
     let fns = page.fns();
     let own = matrix(fns, raw)?;
     let root = (true, own, 1, clip_bounds(fns, raw, &IDENTITY, None));
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     let members = unsafe { read_objects_from(walk_functions(fns), raw as usize, -1, MAX_DEPTH, root) };
     let members: Vec<Member> = members.unwrap_or_default().into_iter().map(Member::from).collect();
     if members.iter().all(|m| m.clip.is_none()) {
@@ -146,8 +156,13 @@ pub fn shared_extent(page: &Page, raw: Raw, frame: &Frame, extents: &mut Extents
 pub fn form_boxes(page: &Page, frame: &Frame, extents: &mut Extents) -> Vec<BBox> {
     let fns = page.fns();
     let mut boxes = Vec::new();
+    // SAFETY: the page is open, and so are the forms on it. An index that they do not
+    // have gives null.
     for index in 0..unsafe { (fns.FPDFPage_CountObjects)(page.raw()) } {
+        // SAFETY: the page is open, and so are the forms on it. An index that they do not
+        // have gives null.
         let raw = unsafe { (fns.FPDFPage_GetObject)(page.raw(), index) };
+        // SAFETY: the object belongs to a page that is open.
         if raw.is_null() || unsafe { (fns.FPDFPageObj_GetType)(raw) } != PAGEOBJ_FORM {
             continue;
         }
@@ -172,6 +187,7 @@ pub struct Hidden<'a> {
 
 pub fn is_active(page: &Page, raw: Raw) -> bool {
     let mut active: c_int = 0;
+    // SAFETY: the object belongs to a page that is open.
     unsafe { (page.fns().FPDFPageObj_GetIsActive)(raw, &mut active) != 0 && active != 0 }
 }
 
@@ -180,12 +196,14 @@ pub fn hide(page: &Page, objects: impl IntoIterator<Item = Raw>) -> Option<Hidde
     let mut hidden = Hidden { page, changed: Vec::new() };
     for raw in objects {
         let mut active: c_int = 0;
+        // SAFETY: the object belongs to a page that is open.
         if unsafe { (page.fns().FPDFPageObj_GetIsActive)(raw, &mut active) } == 0 {
             return None;
         }
         if active == 0 {
             continue;
         }
+        // SAFETY: the object belongs to a page that is open.
         if unsafe { (page.fns().FPDFPageObj_SetIsActive)(raw, 0) } == 0 {
             return None;
         }
@@ -197,6 +215,7 @@ pub fn hide(page: &Page, objects: impl IntoIterator<Item = Raw>) -> Option<Hidde
 impl Drop for Hidden<'_> {
     fn drop(&mut self) {
         for &raw in &self.changed {
+            // SAFETY: the object belongs to a page that is open.
             unsafe { (self.page.fns().FPDFPageObj_SetIsActive)(raw, 1) };
         }
     }

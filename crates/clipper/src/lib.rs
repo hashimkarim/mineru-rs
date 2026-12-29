@@ -61,6 +61,7 @@ pub struct Ring {
 extern "C" fn collect_ring(target: *mut c_void, points: *const i64, count: usize, is_hole: c_int) {
     // SAFETY: as in `collect`; an empty ring has no points to look at.
     let out = unsafe { &mut *target.cast::<Vec<Ring>>() };
+    // SAFETY: Clipper gives as many points, of two numbers each, as it says.
     let flat = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(points, count * 2) } };
     out.push(Ring { points: flat.as_chunks::<2>().0.to_vec(), is_hole: is_hole != 0 });
 }

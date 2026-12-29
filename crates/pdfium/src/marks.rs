@@ -196,6 +196,8 @@ impl Page {
     unsafe fn clip(&self, raw: *mut c_void, matrix: &Matrix, visible: Rect) -> Option<Rect> {
         let fns = self.fns();
         let mut visible = visible;
+        // SAFETY: the object belongs to a page that is open, and so do its clips. An index
+        // that they do not have gives an error.
         unsafe {
             let clip = (fns.FPDFPageObj_GetClipPath)(raw);
             if clip.is_null() {
@@ -217,6 +219,8 @@ impl Page {
     unsafe fn point(&self, segment: *mut c_void) -> Option<(f64, f64)> {
         let (mut x, mut y) = (0.0, 0.0);
         let is_known =
+            // SAFETY: the path belongs to a page that is open. A segment that it does not have
+            // gives null.
             !segment.is_null() && unsafe { (self.fns().FPDFPathSegment_GetPoint)(segment, &mut x, &mut y) } != 0;
         is_known.then_some((f64::from(x), f64::from(y)))
     }
@@ -225,6 +229,8 @@ impl Page {
     unsafe fn parts(&self, path: *mut c_void) -> Vec<Rect> {
         let fns = self.fns();
         let mut parts: Vec<Vec<(f64, f64)>> = Vec::new();
+        // SAFETY: the path belongs to a page that is open. A segment that it does not have
+        // gives null.
         unsafe {
             let count = (fns.FPDFPath_CountSegments)(path);
             if count > MAX_SEGMENTS {
@@ -249,6 +255,8 @@ impl Page {
     /// One line of three or four parts whose ends lie apart in both directions.
     unsafe fn is_bent_line(&self, path: *mut c_void) -> bool {
         let fns = self.fns();
+        // SAFETY: the path belongs to a page that is open. A segment that it does not have
+        // gives null.
         unsafe {
             let count = (fns.FPDFPath_CountSegments)(path);
             if !(3..=6).contains(&count) {
@@ -269,6 +277,8 @@ impl Page {
         // So many slanted lines are a curve, however steep the rest of it is.
         const MANY: usize = 50;
         let (mut slanted, mut all, mut lines) = (0.0, 0.0, 0);
+        // SAFETY: the path belongs to a page that is open. A segment that it does not have
+        // gives null.
         unsafe {
             let count = (fns.FPDFPath_CountSegments)(path).min(MAX_SEGMENTS);
             let mut last: Option<(f64, f64)> = None;

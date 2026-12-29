@@ -8,3 +8,6 @@ publish.workspace = true
 
 [build-dependencies]
 cc = "1.2"
+
+[lints]
+workspace = true

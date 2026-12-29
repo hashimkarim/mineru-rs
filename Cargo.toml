@@ -10,6 +10,10 @@ edition = "2024"
 license = "LicenseRef-MinerU"
 publish = false
 
+[workspace.lints.clippy]
+# Every `unsafe` block says why it is sound.
+undocumented_unsafe_blocks = "deny"
+
 [workspace.dependencies]
 ammonia = "=4.2.7"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }

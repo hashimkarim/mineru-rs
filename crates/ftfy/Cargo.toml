@@ -10,3 +10,6 @@ publish.workspace = true
 regex.workspace = true
 soup.workspace = true
 unicode-normalization.workspace = true
+
+[lints]
+workspace = true

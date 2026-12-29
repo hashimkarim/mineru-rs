@@ -18,3 +18,6 @@ pdfium.workspace = true
 pdfobj.workspace = true
 pyext.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

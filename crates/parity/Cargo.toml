@@ -41,3 +41,6 @@ texmath.workspace = true
 typeset.workspace = true
 tagged.workspace = true
 zip.workspace = true
+
+[lints]
+workspace = true

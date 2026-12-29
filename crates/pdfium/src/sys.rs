@@ -92,6 +92,8 @@ macro_rules! fns {
             /// # Safety
             /// The library has to be PDFium, of a version with these functions.
             pub unsafe fn load(library: libloading::Library) -> Result<Self, libloading::Error> {
+                // SAFETY: the caller has the library with these functions, which stays loaded with
+                // them.
                 unsafe {
                     Ok(Self {
                         $($name: *library.get(concat!(stringify!($name), "\0").as_bytes())?,)*

@@ -11,3 +11,6 @@ codec.workspace = true
 crc32fast = "1"
 flate2.workspace = true
 pyext.workspace = true
+
+[lints]
+workspace = true

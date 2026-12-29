@@ -93,6 +93,7 @@ const STYLES: [&str; 11] = [
 
 /// The character set of a font whose name is not ASCII, or -1.
 unsafe extern "C" fn classify(face: *const u8, size: usize, charset: i32) -> i32 {
+    // SAFETY: PDFium gives the name of a font with its length.
     let face = unsafe { std::slice::from_raw_parts(face, size) };
     if !matches!(charset, 0 | 1) {
         return -1;
@@ -141,6 +142,8 @@ pub fn library() -> pdfium::Result<pdfium::Lib> {
             fns.FPDF_SetSystemFontInfo as usize,
         ];
         let aliases = ALIASES.iter().flat_map(|(charset, names)| names.iter().map(|n| (n.to_string(), *charset)));
+        // SAFETY: the addresses are those of PDFium's functions with the types that are
+        // expected, and the provider goes before the library.
         let provider = unsafe {
             FontProvider::new(
                 addresses,

@@ -33,6 +33,8 @@ impl Pixels {
             return None;
         }
         let fns = page.fns();
+        // SAFETY: the bitmap is not null, its rows are as long as it says, and it is
+        // destroyed once.
         unsafe {
             let format = (fns.FPDFBitmap_GetFormat)(bitmap);
             let w = (fns.FPDFBitmap_GetWidth)(bitmap).max(0) as usize;
@@ -108,6 +110,8 @@ pub fn render(page: &Page, scale: f64, crop: [f64; 4], transparent: bool) -> Opt
     let mut data = vec![if transparent { 0 } else { 0xFF }; stride * height as usize];
     let fns = page.fns();
     let form = page.document().form();
+    // SAFETY: the bitmap uses the buffer, which has its size and stays until it is
+    // destroyed.
     unsafe {
         let (cw, ch) = (width as c_int, height as c_int);
         let bitmap = (fns.FPDFBitmap_CreateEx)(cw, ch, format, data.as_mut_ptr().cast(), stride as c_int);

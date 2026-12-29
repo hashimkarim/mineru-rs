@@ -12,3 +12,6 @@ pack.workspace = true
 pyext.workspace = true
 sha2.workspace = true
 xml.workspace = true
+
+[lints]
+workspace = true

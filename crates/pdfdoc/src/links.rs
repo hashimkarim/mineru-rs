@@ -106,11 +106,15 @@ pub fn sanitize(value: &str, allow: Allow) -> Option<String> {
 
 fn uri(page: &Page, action: Raw) -> Option<String> {
     let (get, document) = (page.fns().FPDFAction_GetURIPath, page.document().raw());
+    // SAFETY: the document of the action is open, and the buffer has the size that is
+    // given.
     let length = unsafe { get(document, action, std::ptr::null_mut(), 0) };
     if length <= 1 {
         return None;
     }
     let mut buffer = vec![0u8; length as usize];
+    // SAFETY: the document of the action is open, and the buffer has the size that is
+    // given.
     let written = unsafe { get(document, action, buffer.as_mut_ptr().cast(), length) };
     if written <= 1 || written > length {
         return None;
@@ -134,8 +138,10 @@ fn rect_points(r: &sys::RectF) -> [Point; 4] {
 fn regions(page: &Page, link: Raw, frame: &Frame) -> Vec<BBox> {
     let fns = page.fns();
     let mut boxes: Vec<BBox> = Vec::new();
+    // SAFETY: the link and its action belong to a page that is open.
     for index in 0..unsafe { (fns.FPDFLink_CountQuadPoints)(link) } {
         let mut quad = sys::Quad::default();
+        // SAFETY: the link and its action belong to a page that is open.
         if unsafe { (fns.FPDFLink_GetQuadPoints)(link, index, &mut quad) } == 0 {
             continue;
         }
@@ -148,6 +154,7 @@ fn regions(page: &Page, link: Raw, frame: &Frame) -> Vec<BBox> {
     }
     if boxes.is_empty() {
         let mut rect = sys::RectF::default();
+        // SAFETY: the link and its action belong to a page that is open.
         if unsafe { (fns.FPDFLink_GetAnnotRect)(link, &mut rect) } != 0 {
             boxes.extend(seen(&rect_points(&rect), frame));
         }
@@ -162,11 +169,13 @@ pub fn links(page: &Page, frame: &Frame) -> Vec<Link> {
     let mut position: c_int = 0;
     for source_index in 0.. {
         let (previous, mut link) = (position, std::ptr::null_mut());
+        // SAFETY: the page is open, and both places are there to be filled.
         let more = unsafe { (fns.FPDFLink_Enumerate)(page.raw(), &mut position, &mut link) } != 0;
         if !more || position <= previous {
             break;
         }
         let visible = !link.is_null()
+            // SAFETY: the page and its link are there, and the annotation is closed once.
             && unsafe {
                 let annotation = (fns.FPDFLink_GetAnnot)(page.raw(), link);
                 !annotation.is_null() && {
@@ -178,7 +187,9 @@ pub fn links(page: &Page, frame: &Frame) -> Vec<Link> {
         if !visible {
             continue;
         }
+        // SAFETY: the link and its action belong to a page that is open.
         let action = unsafe { (fns.FPDFLink_GetAction)(link) };
+        // SAFETY: the link and its action belong to a page that is open.
         if action.is_null() || unsafe { (fns.FPDFAction_GetType)(action) } != URI {
             continue;
         }
@@ -193,6 +204,7 @@ pub fn links(page: &Page, frame: &Frame) -> Vec<Link> {
 
 fn signature(page: &Page, annotation: Raw, frame: &Frame) -> Option<BBox> {
     let fns = page.fns();
+    // SAFETY: the caller has the annotation of this page open.
     unsafe {
         if (fns.FPDFAnnot_GetSubtype)(annotation) != WIDGET || (fns.FPDFAnnot_GetFlags)(annotation) & HIDDEN != 0 {
             return None;
@@ -225,10 +237,13 @@ fn signature(page: &Page, annotation: Raw, frame: &Frame) -> Option<BBox> {
 pub fn signatures(page: &Page, frame: &Frame) -> Vec<BBox> {
     let fns = page.fns();
     let mut boxes = Vec::new();
+    // SAFETY: the page is open. An index that it does not have gives null.
     for index in 0..unsafe { (fns.FPDFPage_GetAnnotCount)(page.raw()) } {
+        // SAFETY: the page is open. An index that it does not have gives null.
         let annotation = unsafe { (fns.FPDFPage_GetAnnot)(page.raw(), index) };
         if !annotation.is_null() {
             boxes.extend(signature(page, annotation, frame));
+            // SAFETY: the annotation was got above, and is not used after this.
             unsafe { (fns.FPDFPage_CloseAnnot)(annotation) };
         }
     }

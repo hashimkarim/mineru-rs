@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 encoding_rs.workspace = true
+
+[lints]
+workspace = true

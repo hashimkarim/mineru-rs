@@ -20,3 +20,6 @@ png.workspace = true
 rav1d = { version = "1.1", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
 ruzstd = "0.9.1"
 weezl = "0.2"
+
+[lints]
+workspace = true

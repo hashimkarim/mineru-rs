@@ -156,6 +156,7 @@ impl<'l> Instance<'l> {
             let mut count = 0;
             // SAFETY: a null pointer asks for the number.
             check(
+                // SAFETY: the instance exists, and without a list only the count is filled.
                 unsafe { enumerate(self.handle, &raw mut count, std::ptr::null_mut()) },
                 "enumerate physical devices",
             )?;

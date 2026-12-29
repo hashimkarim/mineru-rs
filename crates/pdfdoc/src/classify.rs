@@ -208,6 +208,8 @@ fn count(page: &TextPage, chars: usize) -> Option<(Counts, FontCounts)> {
         fns.FPDFText_GetFontInfo as usize,
     ];
     let (records, names) =
+        // SAFETY: the addresses are those of PDFium's functions with the types that are
+        // expected, and what they read is open.
         unsafe { docvortex_pdfium::classification::read(functions, page.raw() as usize, chars) }.ok()?;
     let allowed = HashSet::from([9, 10, 13]);
     let counts = text_classification::count(&records, names.len(), &CJK, &allowed, PRIVATE_USE);
@@ -250,6 +252,8 @@ impl OnImages {
         let functions = addresses![fns; FPDFText_GetUnicode, FPDFText_GetTextObject, FPDFText_GetCharBox];
         let functions = functions.try_into().expect("three functions");
         let records =
+            // SAFETY: the addresses are those of PDFium's functions with the types that are
+            // expected, and what they read is open.
             unsafe { docvortex_pdfium::classification::read_image_text(functions, text.raw() as usize, chars) }.ok()?;
         let found = docvortex_core::classification_visuals::candidates(
             &records,
@@ -296,6 +300,7 @@ fn painted_pixels(page: &Page) -> Option<Changed> {
     let mut hidden = Vec::new();
     let mut is_hidden = true;
     for member in objects::members(page, PAGEOBJ_TEXT) {
+        // SAFETY: the object belongs to a page that is open.
         let mode = unsafe { (fns.FPDFTextObj_GetTextRenderMode)(member.raw) };
         // Text that also clips has to go on doing so.
         let invisible = match mode {
@@ -303,6 +308,7 @@ fn painted_pixels(page: &Page) -> Option<Changed> {
             4..=6 => 7,
             _ => continue,
         };
+        // SAFETY: the object belongs to a page that is open.
         if unsafe { (fns.FPDFTextObj_SetTextRenderMode)(member.raw, invisible) } == 0 {
             is_hidden = false;
             break;
@@ -311,6 +317,7 @@ fn painted_pixels(page: &Page) -> Option<Changed> {
     }
     let after = is_hidden.then(|| page.render_without_forms(scale).ok()).flatten();
     for (raw, mode) in hidden.into_iter().rev() {
+        // SAFETY: the object belongs to a page that is open.
         unsafe { (fns.FPDFTextObj_SetTextRenderMode)(raw, mode) };
     }
     let after = after?;

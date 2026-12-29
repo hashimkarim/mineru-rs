@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 pyext.workspace = true
+
+[lints]
+workspace = true

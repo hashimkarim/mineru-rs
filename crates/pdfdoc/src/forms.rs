@@ -189,6 +189,8 @@ fn declarations(file: &File, page: &Dict) -> Option<BTreeMap<Vec<usize>, Declara
 fn is_parallel_rules(page: &Page, raw: Raw, matrix: &Matrix) -> bool {
     let fns = page.fns();
     let (mut fill, mut stroke, mut width) = (0, 0, 0f32);
+    // SAFETY: the path belongs to a page that is open. A segment that it does not have
+    // gives null.
     let drawn = unsafe {
         (fns.FPDFPath_CountSegments)(raw) >= 8
             && (fns.FPDFPath_GetDrawMode)(raw, &mut fill, &mut stroke) != 0
@@ -252,9 +254,13 @@ impl Walk<'_> {
         let fns = page.fns();
         let in_form = !ancestors.is_empty();
         let count =
+            // SAFETY: the page is open, and so are the forms on it. An index that they do not
+            // have gives null.
             unsafe { if in_form { (fns.FPDFFormObj_CountObjects)(raw) } else { (fns.FPDFPage_CountObjects)(raw) } };
         let mut form_index = 0;
         for index in 0..count {
+            // SAFETY: the page is open, and so are the forms on it. An index that they do not
+            // have gives null.
             let object = unsafe {
                 if in_form {
                     (fns.FPDFFormObj_GetObject)(raw, index as _)
@@ -270,6 +276,7 @@ impl Walk<'_> {
             let clip = objects::clip_bounds(fns, object, parent, clip);
             let paint_order = self.paint_order;
             self.paint_order += 1;
+            // SAFETY: the object belongs to a page that is open.
             match unsafe { (fns.FPDFPageObj_GetType)(object) } {
                 PAGEOBJ_FORM => {
                     let mut path = at.to_vec();
@@ -347,6 +354,8 @@ impl Walk<'_> {
 pub(crate) fn character_owners(text: &TextPage, owners: HashMap<usize, usize>) -> Vec<Option<usize>> {
     let count = text.count_chars().unwrap_or(0);
     let getter = text.fns().FPDFText_GetTextObject as usize;
+    // SAFETY: the addresses are those of PDFium's functions with the types that are
+    // expected, and what they read is open.
     unsafe { docvortex_pdfium::read_char_form_owners(getter, text.raw() as usize, count, owners) }.unwrap_or_default()
 }
 
