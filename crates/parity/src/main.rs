@@ -149,9 +149,7 @@ fn name_text(name: &[u8]) -> String {
 /// of operators, each null if it cannot be read.
 fn objects(path: &str) -> Vec<Value> {
     let data = std::fs::read(path).expect("a readable file");
-    let Some(file) = pdfobj::File::open(data).filter(|file| !file.is_locked()) else {
-        return vec![json!({"file": path, "error": true})];
-    };
+    let Some(file) = pdfobj::File::open(data) else { return vec![json!({"file": path, "error": true})] };
     let fonts = |page: &pdfobj::Dict| {
         let resources = match file.get(page, "Resources") {
             None | Some(pdfobj::Object::Null) => return Some(Vec::new()),
