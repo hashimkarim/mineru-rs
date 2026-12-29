@@ -9,4 +9,6 @@ mod system;
 #[path = "copy/unix.rs"]
 mod system;
 
+#[cfg(all(test, windows))]
+pub use system::TESTED;
 pub use system::{Copy, clean_up};

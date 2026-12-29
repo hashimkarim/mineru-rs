@@ -84,12 +84,17 @@ impl Drop for Copy {
     }
 }
 
+/// Held by each test that makes copies, as all of a process are in one folder.
+#[cfg(test)]
+pub static TESTED: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn copies_are_used_again_and_go_away() {
+        let _alone = TESTED.lock().unwrap_or_else(PoisonError::into_inner);
         let source = std::env::current_exe().unwrap();
         let first = Copy::of(&source).unwrap();
         let (path, second) = (first.path().to_path_buf(), Copy::of(&source).unwrap());
@@ -98,5 +103,7 @@ mod tests {
         assert_eq!(Copy::of(&source).unwrap().path(), path);
         clean_up(std::process::id());
         assert!(!path.exists());
+        // The next test starts with a new folder.
+        *COPIES.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }

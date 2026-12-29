@@ -776,6 +776,8 @@ mod tests {
     fn copies_are_instances_of_their_own() {
         let path = library_path();
         #[cfg(windows)]
+        let _alone = copy::TESTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        #[cfg(windows)]
         let copies = [Copy::of; 4];
         #[cfg(not(windows))]
         let copies = [Copy::of, Copy::of, Copy::in_folder, Copy::in_folder];
