@@ -92,6 +92,11 @@ impl File {
         Some(())
     }
 
+    /// Whether nothing can be read without a password.
+    pub fn is_locked(&self) -> bool {
+        self.crypt.as_ref().is_some_and(Crypt::is_locked)
+    }
+
     // ---- pages ----
 
     fn root(&self) -> Read<Dict> {
