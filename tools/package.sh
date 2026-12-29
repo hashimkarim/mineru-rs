@@ -1,55 +1,40 @@
 #!/usr/bin/env bash
-# tools/package.sh [--cpu] <folder>: the programs with the libraries they load,
-# in a new folder that runs without env.sh; with --cpu without the libraries
-# for graphics cards. Then converts a PDF with it as a user
-# who has only fetched the models would, and checks that nothing is kept for
-# Microsoft.
+# tools/package.sh [--cpu] <folder>: the programs with the libraries they load and
+# all licences, in a new folder that runs on its own; with --cpu without the
+# libraries for graphics cards. With TARGET set, such as
+# x86_64-unknown-linux-gnu.2.28, it builds for that version of glibc, which needs
+# cargo-zigbuild. Then converts a PDF with it as a user without any setup would,
+# and checks that nothing is kept for Microsoft. `parity/package.sh` checks more.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source env.sh
-source parity/common.sh
-cards=1
-[[ $1 != --cpu ]] || { cards=0; shift; }
+cards=()
+[[ $1 != --cpu ]] || { cards=(--cpu); shift; }
 out=$(realpath -m "$1")
 [[ ! -e $out ]] || { echo "$out exists"; exit 1; }
-nice cargo build --release -p mineru-cli
+built=${CARGO_TARGET_DIR:-target}
+if [[ -n ${TARGET:-} ]]; then
+  cargo zigbuild --release -p mineru-cli --target "$TARGET"
+  built+=/x86_64-unknown-linux-gnu
+else
+  cargo build --release -p mineru-cli
+fi
 mkdir -p "$out"
-cp "$CARGO_TARGET_DIR/release/mineru-kit" "$out"
+cp "$built/release/mineru-kit" "$out"
 ln -s mineru-kit "$out/mineru"
 for name in api models-download openai-server router; do ln -s mineru-kit "$out/mineru-$name"; done
-cp -L "$PDFIUM_LIB" "$out"
-cp -L "$ORT_DYLIB_PATH" "$out/libonnxruntime.so"
-llama=$(realpath "$(dirname "$MINERU_LLAMA_SERVER")/..")
-mkdir -p "$out/llama/bin"
-cp "$llama/bin/llama-server" "$llama/bin/libggml-cpu.so" "$out/llama/bin"
-cp -rL "$llama/lib" "$out/llama"
-if (( cards )); then
-  cp -L "$MINERU_WEBGPU_LIBRARY" "$out"
-  cp "$llama/bin/libggml-vulkan.so" "$out/llama/bin"
+cp -r LICENSE.md README.md THIRD_PARTY.md licenses "$out"
+tools/fetch_libs.sh "${cards[@]}" "$out"
+if [[ -n ${TARGET:-} ]]; then
+  newest=$(find "$out" -type f \( -name 'mineru-kit' -o -name 'llama-server' -o -name '*.so*' \) -exec objdump -T {} + | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+  [[ $(printf '%s\n' "$newest" "GLIBC_${TARGET#*gnu.}" | sort -V | tail -1) == "GLIBC_${TARGET#*gnu.}" ]] || { echo "needs $newest"; exit 1; }
 fi
-cp -r LICENSE.md THIRD_PARTY.md licenses "$out"
 
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
-mkdir "$home/.mineru"
-ln -s "$MINERU_HOME/models" "$home/.mineru/models"
-pdf=$(corpus sub10 | sort | head -1)
-small=$MINERU_RS_CORPORA/sub10/12.pdf
-says() { env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" hardware detect; }
-says > "$home/log" || { cat "$home/log"; exit 1; }
-cat "$home/log"
-for tier in flash basic; do
-  env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" parse "$pdf" --tier "$tier" -o "$home/$tier.md" 2> "$home/log" || { cat "$home/log"; exit 1; }
-  [[ -s $home/$tier.md ]] || { echo "no Markdown with $tier"; exit 1; }
-done
-env -i HOME="$home" PATH=/usr/bin "$out/mineru-kit" parse "$small" --tier standard -o "$home/standard.md" 2> "$home/log" || { cat "$home/log"; exit 1; }
-[[ -s $home/standard.md ]] || { echo "no Markdown with standard"; exit 1; }
-# the library, with its server
-library() { env -i HOME="$home" PATH=/usr/bin "$out/mineru" "$@" > "$home/log" 2>&1 || { cat "$home/log"; exit 1; }; }
-library server start
-library parse "$small" --tier flash --pages 1
-[[ -s $home/log ]] || { echo "no text from the library"; exit 1; }
-library server stop
-kept=$(find "$home" -mindepth 1 ! -name '*.md' ! -name log ! -path "$home/.mineru*")
-[[ -z $kept ]] || { echo "left behind: $kept"; exit 1; }
+clean() { env -i HOME="$home" PATH=/usr/bin "$@" > "$home/log" 2>&1 || { cat "$home/log"; exit 1; }; }
+clean "$out/mineru-kit" hardware detect
+clean "$out/mineru-kit" parse tools/sample.pdf --tier flash -o "$home/sample.md"
+grep -q 'A page to try' "$home/sample.md" || { echo "the text is not there"; exit 1; }
+clean "$out/llama/bin/llama-server" --version
+[[ -z $(find "$home" -ipath '*microsoft*') ]] || { echo "ONNX Runtime keeps reports"; exit 1; }
 echo "PASS: $(du -sh "$out" | cut -f1) in $out"

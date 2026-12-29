@@ -1,5 +1,6 @@
-# Source this before any work on Prometheus: it keeps builds, downloads and
-# temporary files on the hard disk instead of the system disk.
+# Source this before any work on the shared machine that the port is made on, and
+# before the scripts in parity: it keeps builds, downloads and temporary files on
+# the hard disk instead of the system disk.
 export MINERU_RS_DATA="${MINERU_RS_DATA:-/mnt/mir-project/cache/mineru-rs}"
 export CARGO_HOME="$MINERU_RS_DATA/cargo-home"
 export CARGO_TARGET_DIR="$MINERU_RS_DATA/target"

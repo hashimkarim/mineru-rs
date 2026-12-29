@@ -17,6 +17,6 @@
   Large data stays out of the repo, in `$MINERU_RS_DATA`. Keep at least 15 GB
   free on `/mnt/mir-project`, which other projects share. If that is not
   enough, stop and ask the user.
-- Prometheus is shared. Run heavy work under `nice`, use at most 12 build or
+- The machine is shared. Run heavy work under `nice`, use at most 12 build or
   test jobs, and check `free -g`, `df -h /mnt/mir-project` and `nvidia-smi`
   before big runs. Do not delete or stop anything this project did not create.

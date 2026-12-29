@@ -1,0 +1,26 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: pip install --break-system-packages ziglang==0.17.1 cargo-zigbuild
+      - run: |
+          tools/package.sh all/mineru-rs
+          tools/package.sh --cpu cpu/mineru-rs
+        env:
+          TARGET: x86_64-unknown-linux-gnu.2.28
+      - run: |
+          tar czf mineru-rs-linux-x64.tar.gz -C all mineru-rs
+          tar czf mineru-rs-linux-x64-cpu.tar.gz -C cpu mineru-rs
+          sha256sum *.tar.gz > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" *.tar.gz SHA256SUMS --title "mineru-rs $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

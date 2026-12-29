@@ -51,8 +51,8 @@ Blocks, spans, pages and documents are typed structs and enums. Work on pages
 runs in parallel with bounded memory. Data tables may be generated.
 
 An earlier attempt translated the Python with a program. It would have kept
-Python's costs in time and memory and could not be maintained. It is kept on
-the branch `translator-experiment` and is no evidence of parity.
+Python's costs in time and memory and could not be maintained. It is in the
+history before the commit "Start again by hand" and is no evidence of parity.
 
 **Parity is judged at stage boundaries and in final outputs.** A detail of
 Python (rounding, sort order, indexing by code point, how numbers are written)
@@ -103,7 +103,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 - **Cost:** wall time, CPU time and peak memory against Python in alternating
   runs, with all cores and with 4 cores under an 8 GB limit; install size.
 - **Installed:** `tools/package.sh` makes a folder with the programs, the
-  libraries they load and all licences. It runs with `env -i` and an empty HOME,
+  libraries they load and all licences, `parity/package.sh` checks it. It runs with `env -i` and an empty HOME,
   without `env.sh`, and leaves no `Microsoft` folder there. The install size is
   that of this folder. It is 177 MB with the libraries for graphics cards, and
   121 MB without them (`--cpu`); models are downloaded separately.
@@ -174,7 +174,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | How `mineru-kit` ends, `version` | done | `parity/exit_codes.py`: 56 of 56 calls, right and wrong ones, end with the same status, but for one that is named there |
 | Texts of `mineru-kit` in English and Chinese | done | `parity/texts.py`: 46 of 46 outputs and errors equal, but that the port has no version of Python to name |
 | Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal, and `basic damaged`: 726 of 729, in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
-| Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (90 suites), `tools/package.sh` with and without `--cpu` |
+| Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (90 suites), `tools/package.sh` with and without `--cpu`, `parity/package.sh` |
 | Files that crash, hang or take all memory, and what else the port promises as a program | done | `unshare -rn python parity/robust.py <mineru-kit>`, in 15 parts: 70 of 70 checks, among them files larger than the memory, what a reading process may send, how quick the library stays while it reads a slow file, and names that are no text. With the builds that were reviewed, these parts failed |
 | Entities in Word files, and where libxml2 refuses them | done | `parity/stage.sh flash entities` (200 made by `make_entities.py`): 296 of 296 lines equal, 104 files refused by both |
 | Odd pictures: TIFF in all packings, wide numbers, planes | equal but for one damaged JPEG, see below | `parity/stage.sh flash odd-images`: 532 of 533 lines in 309 files; `parity/planes.py`: 18 of 18 files |
