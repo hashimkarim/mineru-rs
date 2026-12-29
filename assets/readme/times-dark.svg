@@ -1,0 +1,55 @@
+<svg width="800" height="316" viewBox="0 0 800 316" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SP 800-37, 183 pages: flash 48.3 seconds in Python, 20.3 here, basic 214.2 and 142.9; Census, 62 pages: flash 110.9 seconds in Python, 22.1 here, basic 195.3 and 143.7; NACA 1135, 12 scans: flash 25.5 seconds in Python, 20.3 here, basic 112.0 and 100.6; ResNet, 12 pages: flash 7.0 seconds in Python, 1.1 here, basic 28.1 and 19.8; Ten one-page files: flash 8.1 seconds in Python, 5.0 here, basic 53.0 and 47.8">
+<rect x="1" y="1" width="798" height="314" rx="12" fill="#161b22" stroke="#30363d"/>
+<text x="24" y="32" font-family="system-ui,-apple-system,sans-serif" font-size="14" fill="#e6edf3" font-weight="600">Seconds to convert, four cores, no graphics card</text>
+<rect x="562" y="22" width="11" height="11" rx="2" fill="#484f58"/>
+<text x="579" y="32" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#848d97">MinerU (Python)</text>
+<rect x="690" y="22" width="11" height="11" rx="2" fill="#2dd4bf"/>
+<text x="707" y="32" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#848d97">mineru-rs</text>
+<text x="188" y="60" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" fill="#848d97" font-weight="600">flash</text>
+<text x="176" y="96" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#e6edf3" text-anchor="end">SP 800-37, 183 pages</text>
+<rect x="188" y="76" width="48.5" height="13" rx="3" fill="#484f58"/>
+<text x="243.5" y="87" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">48.3</text>
+<rect x="188" y="92" width="20.4" height="13" rx="3" fill="#2dd4bf"/>
+<text x="215.4" y="103" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">20.3</text>
+<text x="176" y="142" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#e6edf3" text-anchor="end">Census, 62 pages</text>
+<rect x="188" y="122" width="111.3" height="13" rx="3" fill="#484f58"/>
+<text x="306.3" y="133" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">110.9</text>
+<rect x="188" y="138" width="22.2" height="13" rx="3" fill="#2dd4bf"/>
+<text x="217.2" y="149" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">22.1</text>
+<text x="176" y="188" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#e6edf3" text-anchor="end">NACA 1135, 12 scans</text>
+<rect x="188" y="168" width="25.6" height="13" rx="3" fill="#484f58"/>
+<text x="220.6" y="179" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">25.5</text>
+<rect x="188" y="184" width="20.4" height="13" rx="3" fill="#2dd4bf"/>
+<text x="215.4" y="195" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">20.3</text>
+<text x="176" y="234" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#e6edf3" text-anchor="end">ResNet, 12 pages</text>
+<rect x="188" y="214" width="7.0" height="13" rx="3" fill="#484f58"/>
+<text x="202.0" y="225" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">7.0</text>
+<rect x="188" y="230" width="1.1" height="13" rx="0.55" fill="#2dd4bf"/>
+<text x="196.1" y="241" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">1.1</text>
+<text x="176" y="280" font-family="system-ui,-apple-system,sans-serif" font-size="13" fill="#e6edf3" text-anchor="end">Ten one-page files</text>
+<rect x="188" y="260" width="8.1" height="13" rx="3" fill="#484f58"/>
+<text x="203.1" y="271" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">8.1</text>
+<rect x="188" y="276" width="5.0" height="13" rx="2.5" fill="#2dd4bf"/>
+<text x="200.0" y="287" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">5.0</text>
+<text x="500" y="60" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" fill="#848d97" font-weight="600">basic</text>
+<rect x="500" y="76" width="215.0" height="13" rx="3" fill="#484f58"/>
+<text x="722.0" y="87" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">214.2</text>
+<rect x="500" y="92" width="143.4" height="13" rx="3" fill="#2dd4bf"/>
+<text x="650.4" y="103" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">142.9</text>
+<rect x="500" y="122" width="196.0" height="13" rx="3" fill="#484f58"/>
+<text x="703.0" y="133" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">195.3</text>
+<rect x="500" y="138" width="144.2" height="13" rx="3" fill="#2dd4bf"/>
+<text x="651.2" y="149" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">143.7</text>
+<rect x="500" y="168" width="112.4" height="13" rx="3" fill="#484f58"/>
+<text x="619.4" y="179" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">112.0</text>
+<rect x="500" y="184" width="101.0" height="13" rx="3" fill="#2dd4bf"/>
+<text x="608.0" y="195" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">100.6</text>
+<rect x="500" y="214" width="28.2" height="13" rx="3" fill="#484f58"/>
+<text x="535.2" y="225" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">28.1</text>
+<rect x="500" y="230" width="19.9" height="13" rx="3" fill="#2dd4bf"/>
+<text x="526.9" y="241" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">19.8</text>
+<rect x="500" y="260" width="53.2" height="13" rx="3" fill="#484f58"/>
+<text x="560.2" y="271" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#848d97">53.0</text>
+<rect x="500" y="276" width="48.0" height="13" rx="3" fill="#2dd4bf"/>
+<text x="555.0" y="287" font-family="system-ui,-apple-system,sans-serif" font-size="12" fill="#e6edf3">47.8</text>
+</svg>

@@ -1,33 +1,80 @@
-# mineru-rs
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/header-dark.svg">
+    <img src="assets/readme/header-light.svg" width="100%" alt="mineru-rs: documents to Markdown, without Python">
+  </picture>
+</p>
 
-A Rust port of [MinerU](https://github.com/opendatalab/MinerU) 4.5.6, which
-converts PDFs, images, office documents, web pages and books to Markdown,
-structured JSON and other formats.
+<p>
+  <a href="LICENSE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/license-dark.svg"><img alt="license: MinerU, from Apache-2.0" src="assets/readme/license-light.svg"></picture></a>
+  <a href="https://github.com/opendatalab/MinerU"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/port-dark.svg"><img alt="port of: MinerU 4.5.6" src="assets/readme/port-light.svg"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/python-dark.svg"><img alt="python needed: none" src="assets/readme/python-light.svg"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/platform-dark.svg"><img alt="tested on: Linux x86-64" src="assets/readme/platform-light.svg"></picture>
+</p>
 
-Status: all parts are ported and compared with Python, tier by tier, and
-two independent reviews have been settled. [docs/PORT.md](docs/PORT.md) has the
-comparisons, the cost, and every known difference. On four cores without a
-graphics card it takes between a sixth and nine tenths of Python's time, and
-`basic` needs 2.6 to 4.5 GB of memory instead of 4.3 to 6.6.
+mineru-rs turns PDFs, scans, Office files, web pages and EPUB books into Markdown
+and structured JSON. It is a Rust port of
+[MinerU](https://github.com/opendatalab/MinerU) that is as accurate, and takes
+less time and memory.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/times-dark.svg">
+  <img src="assets/readme/times-light.svg" width="100%" alt="Seconds to convert five sets of pages on four processor cores without a graphics card. Tier flash: mineru-rs 1.1 to 22.1, MinerU in Python 7.0 to 110.9. Tier basic: mineru-rs 19.8 to 143.7, Python 28.1 to 214.2">
+</picture>
+
+<sub>On a Ryzen 7 3700X with at most 8 GB of memory. More settings and how it was measured are under [Cost](docs/PORT.md#cost).</sub>
+
+## Start
+
+Download a package from the
+[releases](https://github.com/hashimkarim/mineru-rs/releases), unpack it and
+convert a file:
 
 ```sh
-source env.sh
-cargo build --release
-"$CARGO_TARGET_DIR"/release/mineru-kit models download --tier basic
-"$CARGO_TARGET_DIR"/release/mineru-kit parse paper.pdf --tier basic -o paper.md
+tar xzf mineru-rs-linux-x64-cpu.tar.gz
+mineru-rs/mineru-kit parse paper.pdf --tier basic -o paper.md
 ```
 
-The commands, options, settings and servers are those of MinerU: `mineru-kit`
-with `parse`, `api-server`, `router`, `file-parse-server`, `vlm-server`,
-`models` and `hardware`, and `mineru` for the document library. A file that
-crashes the reader, never ends or wants all memory only fails itself, also in a
-server. The tiers `flash` and `basic` need no graphics card; `standard` and
-`advanced` also run a large model with llama.cpp.
+Take `mineru-rs-linux-x64.tar.gz` instead if you have a graphics card. Both run
+on Linux x86-64 with glibc 2.28 or newer (Ubuntu 20.04, Debian 10). Models that
+are missing are downloaded to `~/.mineru` the first time.
 
-`tools/package.sh <folder>` makes a folder that runs without this setup: the
-programs with PDFium, ONNX Runtime and llama.cpp next to them, and the licences.
-With `--cpu` it leaves out the libraries for graphics cards. It is for Linux
-with glibc.
+To build it yourself, with a current Rust: `tools/package.sh <folder>`.
+
+## Choose a tier
+
+| `--tier` | Use it for | Needs | Score | Models |
+| --- | --- | --- | --- | --- |
+| `flash` | PDFs that have good text, quickly | any processor | 44.5 | 0.4 GB |
+| `basic` | most files: scans, tables, formulas | any processor, 8 GB of memory | 73.3 | 0.4 GB |
+| `standard` | the best result | a graphics card, in practice | 80.0 | 1.6 GB |
+| `advanced` | a second look by the large model | a graphics card, in practice | 79.0 | 1.6 GB |
+
+The score is out of 100, on 210 pages of the
+[olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench). MinerU in
+Python gets the same in every tier. On four cores `basic` needed 2.7 to 4.5 GB of
+memory, where Python needs 4.3 to 6.6.
+
+## More than one file
+
+| Command | For |
+| --- | --- |
+| `mineru-kit parse papers/ -o out` | a folder of files |
+| `mineru-kit api-server` | other programs, over HTTP |
+| `mineru-kit router` | one address for several servers |
+| `mineru` | a library of documents that you can search |
+
+The commands, options and settings are those of MinerU. A file that crashes the
+reader, never ends or wants all memory only fails itself, also in a server.
+
+## How close it is to MinerU
+
+Files of every kind were converted with both programs, and the results compared
+letter by letter. Two reviews by others than its author have compared the code
+with MinerU's. [docs/PORT.md](docs/PORT.md) has every comparison with the command
+that makes it, and every known difference.
+
+It has not been tried on Windows or macOS.
 
 ## What is contacted
 
@@ -47,9 +94,10 @@ They only contact:
   titles and tables, parse servers behind the router, and addresses of files
   that a task of the parse server gives.
 
-This is an unofficial port and is not affiliated with the MinerU team. As a
-derivative of MinerU it is under the
+## Not affiliated with the MinerU team
+
+This is an unofficial port. As a derivative of MinerU it is under the
 [MinerU Open Source License](LICENSE.md): Apache-2.0 with additional terms on
-large commercial use and on attribution in online services. The model weights
-are downloaded separately and have their own licences.
-[THIRD_PARTY.md](THIRD_PARTY.md) lists all work of others in here.
+large commercial use and on attribution in online services. The models are
+downloaded separately and have their own licences.
+[THIRD_PARTY.md](THIRD_PARTY.md) lists the work of others in here.
