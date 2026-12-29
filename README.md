@@ -34,7 +34,7 @@ terminal:
 | --- | --- |
 | Linux x86-64 | `tar xzf mineru-rs-linux-x64-cpu.tar.gz` |
 | the same, with a graphics card | `tar xzf mineru-rs-linux-x64.tar.gz` |
-| macOS 14 or newer, Apple silicon | `tar xzf mineru-rs-macos-arm64.tar.gz`<br>`xattr -dr com.apple.quarantine mineru-rs` |
+| macOS 14 or newer, Apple silicon | `tar xzf mineru-rs-macos-arm64.tar.gz` |
 | Windows x64 | `tar -xf mineru-rs-windows-x64.zip` |
 
 Then convert a file (on Windows, `mineru-rs\mineru-kit`):
@@ -91,7 +91,10 @@ the same public files as on Linux.
   processor, so `standard` and `advanced` are slow there.
 - macOS cannot limit the memory of a process. A file that wants all of it is
   ended a moment after it goes over its share, not before.
-- The programs are not signed by a developer that Apple or Microsoft knows.
+- The programs are not signed by a developer that Apple or Microsoft knows. That
+  does not matter if you unpack them in a terminal, as above. Finder and Explorer
+  mark what they unpack as downloaded, and the system may then refuse to run it.
+  On macOS this takes the marks away: `xattr -dr com.apple.quarantine mineru-rs`
 
 ## What is contacted
 
