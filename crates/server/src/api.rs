@@ -149,11 +149,14 @@ async fn create(tasks: &Arc<Tasks>, owner: &str, call: &Call, body: Body) -> Res
     let (options, inputs) = request::read(&http::whole_body(body).await?)?;
     let lease = lease(call)?;
     // This may ask other servers.
-    let id = tokio::task::block_in_place(|| tasks.create(owner, options, inputs, lease))?;
-    tasks.with(owner, &id, |task| {
+    let (id, works) = tokio::task::block_in_place(|| tasks.create(owner, options, inputs, lease))?;
+    // This says how the task began, however fast it is.
+    let answer = tasks.with(owner, &id, |task| {
         let files: Vec<_> = task.entries.iter().map(|entry| FileAnswer::new(call, task, entry)).collect();
         Ok(json_response(StatusCode::ACCEPTED, &json!({"task_id": id, "status": task.status, "files": files})))
-    })
+    });
+    tasks.begin(works);
+    answer
 }
 
 async fn upload(
@@ -167,13 +170,13 @@ async fn upload(
     tasks.with(owner, id, |_| Ok(()))?;
     let lease = lease(call)?;
     tasks.set_lease(owner, id, lease)?;
-    let mut is_unread = false;
+    let (mut is_unread, mut work) = (false, None);
     match tasks.receive(owner, id, file, text(&call.headers, header::CONTENT_LENGTH)).await? {
         Some(mut receiving) => {
             while let Some(data) = http::next_piece(&mut body).await? {
                 receiving.write(&data)?;
             }
-            receiving.finish()?;
+            work = receiving.finish()?;
         }
         None => {
             let expects = text(&call.headers, header::EXPECT).unwrap_or_default();
@@ -181,10 +184,14 @@ async fn upload(
             while !is_unread && http::next_piece(&mut body).await?.is_some() {}
         }
     }
-    tasks.set_lease(owner, id, lease)?;
-    let status = tasks.with(owner, id, |task| {
-        Ok(task.entries.iter().find(|entry| entry.id == file).map(|entry| entry.progress.status))
-    })?;
+    let status = tasks.set_lease(owner, id, lease).and_then(|()| {
+        tasks.with(owner, id, |task| {
+            Ok(task.entries.iter().find(|entry| entry.id == file).map(|entry| entry.progress.status))
+        })
+    });
+    // Only now, so that the answer is the same however fast it is.
+    tasks.begin(work.into_iter().collect());
+    let status = status?;
     let mut answer = ok(&json!({"task_id": id, "file_id": file, "status": status}));
     if is_unread {
         answer.headers_mut().insert(header::CONNECTION, header::HeaderValue::from_static("close"));

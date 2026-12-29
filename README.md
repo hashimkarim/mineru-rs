@@ -4,8 +4,8 @@ A Rust port of [MinerU](https://github.com/opendatalab/MinerU) 4.5.6, which
 converts PDFs, images, office documents, web pages and books to Markdown,
 structured JSON and other formats.
 
-Status: all parts are ported and compared with Python, tier by tier; an
-independent review is still to come. [docs/PORT.md](docs/PORT.md) has the
+Status: all parts are ported and compared with Python, tier by tier, and an
+independent review has been settled. [docs/PORT.md](docs/PORT.md) has the
 comparisons, the cost, and every known difference. On four cores without a
 graphics card it takes between a sixth and nine tenths of Python's time, and
 `basic` needs 2.4 to 3.5 GB of memory instead of 4.2 to 6.6.
@@ -18,10 +18,11 @@ cargo build --release
 ```
 
 The commands, options, settings and servers are those of MinerU: `mineru-kit`
-with `parse`, `api-server`, `router`, `file-parse-server`, `vlm-server`, `models`
-and `hardware`, and `mineru` for the document library. The tiers `flash` and
-`basic` need no graphics card; `standard` and `advanced` also run a large model
-with llama.cpp.
+with `parse`, `api-server`, `router`, `file-parse-server`, `vlm-server`,
+`models` and `hardware`, and `mineru` for the document library. A file that
+crashes the reader, never ends or wants all memory only fails itself, also in a
+server. The tiers `flash` and `basic` need no graphics card; `standard` and
+`advanced` also run a large model with llama.cpp.
 
 `tools/package.sh <folder>` makes a folder that runs without this setup: the
 programs with PDFium, ONNX Runtime and llama.cpp next to them, and the licences.

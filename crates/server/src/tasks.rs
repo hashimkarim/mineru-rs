@@ -240,8 +240,8 @@ impl Receiving {
         Ok(incoming.write(data)?)
     }
 
-    /// Checks the file and has it converted.
-    pub fn finish(mut self) -> Result<()> {
+    /// Checks the file. What it gives goes to `begin`.
+    pub fn finish(mut self) -> Result<Option<Work>> {
         let incoming = self.incoming.take().expect("it is only finished once");
         if incoming.bytes == 0 {
             return Err(Problem::invalid("Empty files are not supported").at("files"));
@@ -256,8 +256,7 @@ impl Receiving {
         if self.stop.is_asked() {
             return Err(canceled());
         }
-        self.tasks.start(&self.task, &self.entry, Some(blob));
-        Ok(())
+        Ok(self.tasks.work(&self.task, &self.entry, Some(blob)))
     }
 }
 
@@ -292,13 +291,15 @@ impl Tasks {
         state.by_id.retain(|_, task| !task.released.is_some_and(is_over));
     }
 
+    /// Notes a new task. Files that are there already, or have to be
+    /// downloaded, are converted from `begin` on.
     pub fn create(
         self: &Arc<Self>,
         owner: &str,
         mut options: Options,
         inputs: Vec<Input>,
         lease: Option<u64>,
-    ) -> Result<String> {
+    ) -> Result<(String, Vec<Work>)> {
         if self.state().is_closing {
             return Err(closing());
         }
@@ -340,38 +341,39 @@ impl Tasks {
         };
         task.set_lease(lease)?;
         self.state().by_id.insert(id.clone(), task);
-        for (file, blob) in ready {
-            self.start(&id, &file, blob);
-        }
-        Ok(id)
+        let works = ready.into_iter().filter_map(|(file, blob)| self.work(&id, &file, blob)).collect();
+        Ok((id, works))
     }
 
-    /// Has a file converted that was sent, or that has to be downloaded.
-    fn start(self: &Arc<Self>, id: &str, file: &str, source: Option<Blob>) {
-        let work = {
-            let mut state = self.state();
-            let Some(task) = state.by_id.get_mut(id) else { return };
-            let is_canceled = task.status == Status::Canceled;
-            let Some(entry) = task.entries.iter_mut().find(|entry| entry.id == file) else { return };
-            if is_canceled || entry.progress.status.is_final() {
-                return;
-            }
-            if let Some(source) = &source {
-                // Kept under a name of its own, so that it need not be sent
-                // again soon.
-                let name = format!("source-{file}");
-                self.files.publish(&name, &entry.input.name, source, false, &task.owner);
-                self.files.release(&[name], now());
-                entry.has_source = true;
-                entry.progress.status = Status::Pending;
-            }
-            let owner = task.owner.clone();
-            let report = Reporter { tasks: Arc::downgrade(self), task: id.into(), file: file.into(), owner };
-            let (input, stop) = (entry.input.clone(), entry.stop.clone());
-            task.update();
-            Work { input, options: task.options.clone(), source, stop, report }
-        };
-        self.backend.start(work);
+    /// Has files converted.
+    pub fn begin(&self, works: Vec<Work>) {
+        works.into_iter().for_each(|work| self.backend.start(work));
+    }
+
+    /// What there is to do for a file that was sent, or that has to be
+    /// downloaded. `None` if nobody needs it any more.
+    fn work(self: &Arc<Self>, id: &str, file: &str, source: Option<Blob>) -> Option<Work> {
+        let mut state = self.state();
+        let task = state.by_id.get_mut(id)?;
+        let is_canceled = task.status == Status::Canceled;
+        let entry = task.entries.iter_mut().find(|entry| entry.id == file)?;
+        if is_canceled || entry.progress.status.is_final() {
+            return None;
+        }
+        if let Some(source) = &source {
+            // Kept under a name of its own, so that it need not be sent
+            // again soon.
+            let name = format!("source-{file}");
+            self.files.publish(&name, &entry.input.name, source, false, &task.owner);
+            self.files.release(&[name], now());
+            entry.has_source = true;
+            entry.progress.status = Status::Pending;
+        }
+        let owner = task.owner.clone();
+        let report = Reporter { tasks: Arc::downgrade(self), task: id.into(), file: file.into(), owner };
+        let (input, stop) = (entry.input.clone(), entry.stop.clone());
+        task.update();
+        Some(Work { input, options: task.options.clone(), source, stop, report })
     }
 
     /// Looks at a task of this caller, or changes it.
