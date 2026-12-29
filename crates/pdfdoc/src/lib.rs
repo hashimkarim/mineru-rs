@@ -31,9 +31,9 @@ pub mod unicode;
 pub use fonts::library;
 pub use order::apart;
 
+use cores::Content;
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use forms::FormInfo;
 use geom::{BBox, Frame};
@@ -44,7 +44,7 @@ use text::PageText;
 
 pub struct Document {
     pub pdf: pdfium::Document,
-    data: Arc<[u8]>,
+    data: Content,
     /// `None` if the objects cannot be read.
     file: OnceCell<Option<pdfobj::File>>,
     repairs: RefCell<unicode::Repairs>,
@@ -69,14 +69,14 @@ pub struct NativePage {
 }
 
 impl Document {
-    pub fn open(data: Arc<[u8]>) -> pdfium::Result<Self> {
-        let pdf = fonts::library()?.open_bytes(data.to_vec(), None)?;
+    pub fn open(data: Content) -> pdfium::Result<Self> {
+        let pdf = fonts::library()?.open_bytes(data.clone(), None)?;
         let _ = pdf.init_forms();
         Ok(Self { pdf, data, file: OnceCell::new(), repairs: RefCell::default(), is_ordered: false })
     }
 
     /// The file itself.
-    pub fn data(&self) -> &Arc<[u8]> {
+    pub fn data(&self) -> &Content {
         &self.data
     }
 
@@ -85,7 +85,7 @@ impl Document {
     }
 
     pub fn file(&self) -> Option<&pdfobj::File> {
-        self.file.get_or_init(|| pdfobj::File::open(self.data.to_vec())).as_ref()
+        self.file.get_or_init(|| pdfobj::File::open(self.data.clone())).as_ref()
     }
 
     /// The file and the page's dictionary in it.

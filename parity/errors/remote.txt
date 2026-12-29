@@ -1,0 +1,29 @@
+exit code 1	Python, wrong pages
+exit code 1	Python, wrong tier
+exit code 1	port, wrong pages
+exit code 1	port, wrong tier
+exit code 1	create refused
+exit code 1	busy long
+exit code 1	create lost
+exit code 1	login
+exit code 1	upload refused
+exit code 1	other task
+exit code 1	other formats
+exit code 1	other size
+exit code 1	failed
+exit code 1	canceled
+exit code 1	failed with code
+exit code 1	redirects
+exit code 1	download gone
+exit code 1	no JSON
+exit code 1	broken archive
+exit code 1	wrong sum
+exit code 1	no archive
+exit code 1	wrong JSON
+exit code 1	empty answer
+exit code 1	two files
+exit code 1	result missing
+exit code 1	missing picture
+exit code 1	key away
+exit code 1	odd plan
+exit code 1	half answer

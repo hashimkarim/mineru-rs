@@ -3,8 +3,6 @@
 //! Pages are handled in windows, as the batches of the text model depend on
 //! all lines in one.
 
-use std::sync::Arc;
-
 use blocks::block::{BBox, Block, Content, InlineImages, Kind};
 use imgops::Rgb;
 use native::formulas::text::tagged;
@@ -137,7 +135,7 @@ impl Page {
 /// Draws the pages of a window and finds what is on them. The layout model gets the pages in pairs, as in
 /// Python: its last digits depend on this.
 pub(crate) fn look(
-    data: &Arc<[u8]>,
+    data: &cores::Content,
     window: &std::ops::Range<usize>,
     models: &Models,
     options: &Options,
@@ -364,7 +362,7 @@ pub struct Options {
 
 /// Reads the pages of a window from their pictures, for the tier `flash`.
 pub fn read_flash(
-    data: &Arc<[u8]>,
+    data: &cores::Content,
     window: std::ops::Range<usize>,
     models: &Models,
     options: &Options,

@@ -259,6 +259,7 @@ name = "blocks"
 version = "4.5.6"
 dependencies = [
  "base64 0.22.1",
+ "cores",
  "pyext",
  "serde",
  "serde_json",
@@ -354,6 +355,7 @@ name = "client"
 version = "4.5.6"
 dependencies = [
  "blocks",
+ "cores",
  "getrandom 0.4.4",
  "httpdate",
  "media",
@@ -1112,9 +1114,9 @@ dependencies = [
 
 [[package]]
 name = "image-webp"
-version = "0.2.5"
+version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
 dependencies = [
  "byteorder-lite",
  "quick-error",
@@ -1211,9 +1213,9 @@ dependencies = [
 
 [[package]]
 name = "kurbo"
-version = "0.13.2"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
+checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -1487,6 +1489,7 @@ dependencies = [
  "imgops",
  "libc",
  "markup",
+ "media",
  "native",
  "ofd",
  "office",
@@ -1495,6 +1498,7 @@ dependencies = [
  "pdfdoc",
  "pdfium",
  "pdfobj",
+ "pictures",
  "pyext",
  "render",
  "serde",
@@ -1911,6 +1915,7 @@ dependencies = [
  "docvortex-pdfium",
  "encoding_rs",
  "imgops",
+ "memchr",
  "pdfium",
  "pdfobj",
  "pyext",
@@ -1935,9 +1940,11 @@ version = "4.5.6"
 dependencies = [
  "aes",
  "cbc",
+ "cores",
  "flate2",
  "indexmap",
  "md-5",
+ "memchr",
  "sha2 0.10.9",
 ]
 
@@ -2631,9 +2638,9 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "svgtypes"
-version = "0.16.2"
+version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
+checksum = "695b5790b3131dafa99b3bbfd25a216edb3d216dad9ca208d4657bfb8f2abc3d"
 dependencies = [
  "kurbo",
  "siphasher",
@@ -3234,6 +3241,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 name = "wire"
 version = "4.5.6"
 dependencies = [
+ "cores",
  "half",
  "imgops",
 ]
@@ -3426,15 +3434,15 @@ dependencies = [
 
 [[package]]
 name = "zune-core"
-version = "0.5.6"
+version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
 
 [[package]]
 name = "zune-jpeg"
-version = "0.5.19"
+version = "0.5.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
 dependencies = [
  "zune-core",
 ]

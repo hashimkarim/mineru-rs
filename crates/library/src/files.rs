@@ -378,9 +378,7 @@ impl Library {
         })?;
         let bind = "UPDATE files SET sha256=?1, locked_at=NULL, updated_at=?2 WHERE path=?3 AND sha256 IS NOT ?1";
         if kinds::is_text(&found.extension) {
-            let text = fs::read(path).map_err(|e| of_io(&e))?;
-            let text = String::from_utf8_lossy(&text).replace("\r\n", "\n").replace('\r', "\n");
-            let text = index::shortened(&text);
+            let text = index::text_in(Path::new(path)).map_err(|e| of_io(&e))?;
             let entry = Entry::new(&sha256, None, &text, about.title.as_deref(), about.author.as_deref());
             self.store.run(bind, params![sha256, now(), path])?;
             self.store.put_entry(&entry)?;
@@ -447,12 +445,10 @@ impl Library {
         if kinds::is_text(extension) || kinds::is_picture(extension) {
             return about;
         }
-        let read = fs::read(path).map_err(|e| Fault::new("open_failed", e.to_string())).and_then(|data| {
-            mineru::input::describe(data, Path::new(path), &self.models).map_err(|e| {
-                let is_known = [mineru::error::Code::ResourceLimit, mineru::error::Code::FileTypeUnsupported];
-                let code = if is_known.contains(&e.code) { e.code.name() } else { "open_failed" };
-                Fault::new(code, e.message)
-            })
+        let read = mineru::input::describe(Path::new(path), &self.models).map_err(|e| {
+            let is_known = [mineru::error::Code::ResourceLimit, mineru::error::Code::FileTypeUnsupported];
+            let code = if is_known.contains(&e.code) { e.code.name() } else { "open_failed" };
+            Fault::new(code, e.message)
         });
         match read {
             Err(fault) => about.fault = Some(fault),

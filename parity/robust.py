@@ -8,9 +8,14 @@ which must never be reached:
 Parts: `command`, `batch`, `servers`, `library` (the files in each of them), `parent` (no
 process outlives the one that started it), `folders` (who can look into temporary ones),
 `noexec`, `home` (rights of ~/.mineru, as in Python), `contacts` (which servers are asked),
-`signals` (a second one ends a server at once)."""
+`signals` (a second one ends a server at once), `memory` (files that want all of it),
+`large` (files that are larger than it), `answers` (a reading process that says nonsense or
+nothing), `quick` (how long the library takes while it reads a slow file), `names` (names of
+files that are no text)."""
 import atexit, json, os, re, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 
 from api_server import CORPORA, Server, upload
 
@@ -118,7 +123,7 @@ def through(server, place, what):
         def state():
             found = json.loads(server.ask("GET", f"/v1/tasks/{made['task_id']}")[2])
             return found if found["status"] in ("completed", "partial", "failed", "canceled") else None
-        found = wait(state, 90)
+        found = wait(state, 200)
         return [entry["status"] for entry in found["files"]] if found else None
     try:
         paths = sorted(place.files.iterdir())
@@ -150,11 +155,11 @@ def servers(program):
 
 class Home:
     """The document library in a home of its own."""
-    def __init__(self, program, place, **more):
+    def __init__(self, program, place, limit=(), **more):
         from library import Side
         self.folder = place.path / "home"
         self.folder.mkdir()
-        self.side = Side("port", self.folder / ".mineru", [program, "library-server"], None)
+        self.side = Side("port", self.folder / ".mineru", [*limit, program, "library-server"], None)
         self.side.env |= {"MINERU_PDF_RENDER_TIMEOUT": str(SECONDS), "TMPDIR": str(place.temporary)} | more
         self.side.start()
         self.ask = self.side.ask
@@ -356,7 +361,267 @@ def signals(program):
     check("signals: nothing is left", wait(lambda: not set(readers(place)) & (own or set()) and not modes(place.temporary), 3), modes(place.temporary))
 
 
-PARTS = (command, batch, servers, library, parent, folders, noexec, home, contacts, signals)
+def memory(program):
+    """With time enough these files end by what they take, and that is what is said."""
+    place = Place()
+    env = {"MINERU_PDF_RENDER_TIMEOUT": "100"}
+    for path in (place.files / "d-loop.pdf",):
+        done = place.run(*LITTLE, program, "parse", path, GOOD, "--tier", "flash", "-o", place.path / "out", env=env, limit=110)
+        check(f"memory {path.name}: needs too much", done.returncode == 1 and "[resource_limit]" in done.stderr, (done.returncode, done.stderr))
+        check(f"memory {path.name}: the next one is written", "succeeded=1, skipped=0, failed=1, unprocessed=0" in done.stdout, done.stdout)
+
+
+# More than the 3 GB of `LITTLE`. PDFium looks through files from 4 GB on byte by byte.
+LARGE = 7 << 29
+
+
+def with_hole(path, size):
+    """A good file with an object of zeros in it, which takes no room on the disk."""
+    from pypdf import PdfReader, PdfWriter
+    import io
+    writer, out = PdfWriter(clone_from=PdfReader(GOOD)), io.BytesIO()
+    writer.write(out)
+    data, count = out.getvalue(), len(writer._objects)
+    table = data.rindex(b"xref\n0 ")
+    trailer = data[data.index(b"trailer", table):data.rindex(b"startxref")]
+    with open(path, "wb") as file:
+        file.write(data[:table])
+        head = b"%d 0 obj\n<</Length %d>>stream\n" % (count + 1, size)
+        file.write(head)
+        file.seek(size, 1)
+        file.write(b"\nendstream\nendobj\n")
+        start = file.tell()
+        lines = data[table:data.index(b"trailer", table)].split(b"\n", 2)
+        file.write(b"xref\n0 %d\n" % (count + 2) + lines[2] + b"%010d 00000 n \n" % table)
+        file.write(trailer.replace(b"/Size %d" % (count + 1), b"/Size %d" % (count + 2)) + b"startxref\n%d\n%%%%EOF\n" % start)
+
+
+def large_files(place):
+    """Next to a good one: nothing but zeros, and a good one with a hole. Each is larger than the memory."""
+    # This is about sizes, not times.
+    place.env["MINERU_PDF_RENDER_TIMEOUT"] = "100"
+    for path in place.files.iterdir():
+        path.unlink()
+    shutil.copy(GOOD, place.files / "a.pdf")
+    with open(place.files / "b.pdf", "wb") as file:
+        file.truncate(LARGE)
+    with_hole(place.files / "c.pdf", LARGE)
+    shutil.copy(GOOD, place.files / "d.pdf")
+
+
+def large_batch(program):
+    place = Place()
+    large_files(place)
+    done = place.run(*LITTLE, program, "parse", place.files, "--tier", "flash", "-o", place.path / "out")
+    written = {path.name: path.read_bytes() for path in sorted((place.path / "out").glob("*"))}
+    check("large: a batch goes on, and skips what is no PDF", done.returncode == 0 and "succeeded=3, skipped=1, failed=0, unprocessed=0" in done.stdout, (done.returncode, done.stdout, done.stderr))
+    check("large: a good file is read whatever its size", list(written) == ["a.md", "c.md", "d.md"] and written["a.md"] == written["c.md"] == written["d.md"], {name: len(data) for name, data in written.items()})
+
+
+def send_file(port, method, target, path, headers):
+    """Sends a file in pieces, so that this script does not hold it."""
+    import http.client
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=300)
+    connection.request(method, target, open(path, "rb"), headers | {"Content-Length": str(path.stat().st_size)})
+    answer = connection.getresponse()
+    return answer.status, answer.read()
+
+
+def large_server(program, name, port, options):
+    place = Place()
+    large_files(place)
+    path = place.files / "b.pdf"
+    path.unlink()
+    with open(path, "wb") as file:
+        file.truncate(5 << 27)
+    little = [word.replace("3G", "500M") for word in LITTLE]
+    server = Server([*little, program], port, options, {"TMPDIR": str(place.temporary)}, name)
+    try:
+        for file, wanted in ((path, "failed"), (place.files / "a.pdf", "completed")):
+            made = json.loads(server.ask("POST", "/v1/tasks", {"files": [{"file_name": file.name, "bytes": file.stat().st_size}], "tier": "flash"})[2])
+            sent = send_file(port, "PUT", f"/v1/tasks/{made['task_id']}/uploads/{made['files'][0]['file_id']}", file, {})
+
+            def state():
+                found = json.loads(server.ask("GET", f"/v1/tasks/{made['task_id']}")[2])
+                return found if found["status"] in ("completed", "partial", "failed", "canceled") else None
+            found = wait(state, 200)
+            check(f"large: {name}, {file.name} is {wanted}", sent[0] in (200, 202, 204) and found and found["files"][0]["status"] == wanted, (sent, found))
+    except (OSError, ValueError, KeyError) as e:
+        check(f"large: {name} answers", False, (repr(e), server.said()))
+    try:
+        server.close()
+    except OSError:
+        pass
+    check(f"large: {name} leaves nothing", not modes(place.temporary), modes(place.temporary))
+
+
+def large_library(program):
+    place = Place()
+    large_files(place)
+    with open(place.files / "long.txt", "wb") as file:
+        file.write(b"whales at the start\n")
+        file.truncate(LARGE)
+    home = Home(program, place, LITTLE, MINERU_PDF_RENDER_TIMEOUT="100")
+    try:
+        for name in ("a.pdf", "b.pdf", "c.pdf", "long.txt"):
+            status, said = home.ask("POST", "/api/v1/parses", {"path": str(place.files / name), "tier": "flash", "page_range": "1"})
+            made = (said.get("wait_parse_ids") or [None])[0]
+
+            def done():
+                found = home.ask("GET", f"/api/v1/parses/{made}")[1]
+                return found if found.get("status") in ("done", "failed") else None
+            found = (wait(done, 60) or {}).get("status") if made else status
+            wanted = {"a.pdf": "done", "b.pdf": "failed", "c.pdf": "done", "long.txt": 400}[name]
+            check(f"large: the library, {name}: {wanted}", found == wanted, (found, said))
+        found = home.ask("GET", "/api/v1/search?query=whales")
+        check("large: the library finds the text", found[0] == 200 and "whales" in str(found[1].get("results") or found[1]), found)
+    except (OSError, ValueError, KeyError) as e:
+        check("large: the library answers", False, repr(e))
+    home.side.process.send_signal(signal.SIGTERM)
+    home.side.process.wait(30)
+
+
+def large(program):
+    # One after the other they would take minutes; each has its own limit.
+    parts = [lambda: large_batch(program), lambda: large_library(program), lambda: large_server(program, "api-server", 18081, ["--tier", "flash"]),
+             lambda: large_server(program, "router", 18083, ["--worker-tier", "flash"])]
+    with ThreadPoolExecutor(len(parts)) as pool:
+        for part in [pool.submit(part) for part in parts]:
+            part.result()
+
+
+TALKER = r"""
+#include <signal.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static void send_all(const void *data, size_t left) {
+  const char *at = data;
+  while (left) { ssize_t sent = write(0, at, left); if (sent <= 0) _exit(3); at += sent; left -= sent; }
+}
+static void head(uint64_t length, uint32_t number, uint8_t kind) {
+  char out[13];
+  memcpy(out, &length, 8); memcpy(out + 8, &number, 4); out[12] = kind;
+  send_all(out, 13);
+}
+static void skip(void) {
+  char data[4096]; uint64_t length; size_t there = 0;
+  while (there < 13) { ssize_t got = read(0, data + there, 13 - there); if (got <= 0) _exit(4); there += got; }
+  memcpy(&length, data, 8);
+  while (length) { ssize_t got = read(0, data, length < 4096 ? length : 4096); if (got <= 0) _exit(4); length -= got; }
+}
+__attribute__((constructor)) static void talk(int count, char **words) {
+  const char *how = getenv("TALK");
+  if (!how || count < 2 || strcmp(words[1], "read-apart")) return;
+  static char zeros[1 << 20];
+  skip(); skip();
+  if (!strcmp(how, "endless")) { head(1ull << 62, 0, 255); for (;;) send_all(zeros, sizeof zeros); }
+  if (!strcmp(how, "long")) { head(8ull << 30, 0, 255); for (;;) send_all(zeros, sizeof zeros); }
+  if (!strcmp(how, "silent")) for (;;) pause();
+  if (!strcmp(how, "stops")) { head(1000, 0, 255); send_all(zeros, 10); for (;;) pause(); }
+  if (!strcmp(how, "questions")) for (uint32_t number = 1;; number++) { head(5, number, 16 + number % 4); send_all("\1\0\0\0\0", 5); }
+  if (!strcmp(how, "nonsense")) { memset(zeros, 0xab, 100); head(100, 0, 255); send_all(zeros, 100); skip(); }
+  _exit(9);
+}
+"""
+
+
+def answers(program):
+    """The process that reads is another one here, which does not do what it should."""
+    place = Place()
+    (place.path / "talker.c").write_text(TALKER)
+    subprocess.run(["cc", "-std=gnu17", "-shared", "-fPIC", "-o", place.path / "talker.so", place.path / "talker.c"], check=True)
+    # As long as a process may say nothing, and some more.
+    longest = 150
+
+    def one(how):
+        begin = time.monotonic()
+        words = [str(word) for word in (*LITTLE, "env", f"LD_PRELOAD={place.path / 'talker.so'}", f"TALK={how}", program, "parse", GOOD, "--tier", "flash", "-o", place.path / f"{how}.md")]
+        process = subprocess.Popen(words, env=place.env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            _, said = process.communicate(timeout=longest)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            return how, None, "never ends", longest
+        return how, process.returncode, said, time.monotonic() - begin
+    with ThreadPoolExecutor(6) as pool:
+        for how, status, said, seconds in pool.map(one, ("endless", "long", "silent", "stops", "questions", "nonsense")):
+            check(f"answers: {how}: the file fails, {seconds:.0f} s", status == 1 and "Failed to parse" in said and "panicked" not in said, (status, said))
+
+
+QUICK = 8
+
+
+def quick(program):
+    """While the library reads a slow file for 25 seconds, all else is done as soon as ever."""
+    place = Place()
+    home = Home(program, place, MINERU_PDF_RENDER_TIMEOUT="25")
+
+    def order(path):
+        said = home.ask("POST", "/api/v1/parses", {"path": str(path), "tier": "flash"} | ({"page_range": "1"} if path.suffix == ".pdf" else {}))[1]
+        return said, (said.get("wait_parse_ids") or [None])[0]
+
+    def result(number):
+        return wait(lambda: home.ask("GET", f"/api/v1/parses/{number}")[1].get("status") in ("done", "failed"), 40)
+    first, number = order(place.files / "a-good.pdf")
+    result(number)
+    slow = order(place.files / "c-slow.pdf")[1]
+    time.sleep(1.5)
+    picture = f"/api/v1/content?locator={quote('doc:' + first['short_id'] + '/tier:flash/page:1', safe='')}&format=image&image_format=png"
+    office = next(path for path in sorted((CORPORA / "office").rglob("*.docx")) if path.stat().st_size < 100_000)
+    work = {
+        "a page is drawn": lambda: home.ask("GET", picture)[0] == 200,
+        "a PDF is ordered": lambda: "sha256" in order(CORPORA / "docs/resnet-1512.03385v1.pdf")[0],
+        "a Word file is ordered": lambda: "sha256" in order(office)[0],
+        "a picture is ordered": lambda: "sha256" in order(CORPORA / "images/001-rgb-0.png")[0],
+        "the state is told": lambda: home.ask("GET", "/api/v1/server/status")[0] == 200,
+    }
+
+    def timed(name):
+        begin = time.monotonic()
+        return name, work[name](), time.monotonic() - begin
+    with ThreadPoolExecutor(len(work)) as pool:
+        for name, is_good, seconds in pool.map(timed, work):
+            check(f"quick: {name}: {seconds:.1f} s", is_good and seconds < QUICK, is_good)
+    # The library reads two files at a time.
+    begin = time.monotonic()
+    is_read = result(order(CORPORA / "sub10/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf")[1])
+    seconds = time.monotonic() - begin
+    check(f"quick: a second PDF is read: {seconds:.1f} s", is_read and seconds < QUICK, is_read)
+    check("quick: the slow file was still being read", home.ask("GET", f"/api/v1/parses/{slow}")[1].get("status") == "parsing")
+    home.side.stop()
+
+
+def names(program):
+    """Names that are no text, as they come from other systems, with both programs."""
+    found = {}
+    for side, kit in (("Python", PYTHON), ("port", program)):
+        place = Place()
+        folder = os.fsencode(place.path) + b"/odd"
+        os.mkdir(folder)
+        for name in (b"b\xe9.pdf", b"c.pdf"):
+            shutil.copy(os.fsencode(GOOD), folder + b"/" + name)
+        out = os.fsencode(place.path) + b"/o\xe9"
+        ends = []
+        for words in ([folder + b"/b\xe9.pdf", b"-o", out + b".md"], [folder, b"-o", out], [folder + b"/b\xe9.pdf", folder + b"/none\xe9.pdf", b"--output=" + out + b"2"]):
+            done = subprocess.run([os.fsencode(kit), b"parse", *words, b"--tier", b"flash"], env=place.env | {"PYTHONIOENCODING": "utf-8:surrogateescape", "MINERU_PDF_RENDER_TIMEOUT": "100"}, capture_output=True, timeout=100)
+            ends.append((done.returncode, b"panicked" in done.stderr))
+        places = [os.path.relpath(os.path.join(at, file), os.fsencode(place.path)) for at, _, files in os.walk(os.fsencode(place.path)) for file in files if b"/o\xe9" in os.path.join(at, file)]
+        found[side] = ends, sorted(places)
+    check(f"names: both write the same files, {len(found['Python'][1])}", found["Python"] == found["port"] and len(found["port"][1]) == 4, found)
+    done = subprocess.run([os.fsencode(program), b"models", b"list", b"\xe9"], capture_output=True, timeout=20)
+    check("names: other commands refuse them", done.returncode == 2 and b"panicked" not in done.stderr, done)
+    # Python's scan ends there and finds none of what comes after.
+    home = Home(program, place)
+    scan = home.ask("POST", "/api/v1/scans", {"path": str(place.path / "odd")})[1]["id"]
+    found = wait(lambda: (lambda now: now if now["status"] in ("done", "failed") else None)(home.ask("GET", f"/api/v1/scans/{scan}")[1]), 20) or {}
+    check("names: a scan counts them as errors and goes on", (found.get("status"), found.get("files_new"), found.get("files_error")) == ("done", 1, 1), found)
+    home.side.stop()
+
+
+PARTS = (command, batch, servers, library, parent, folders, noexec, home, contacts, signals, memory, large, answers, quick, names)
 
 
 def main(program, *names):

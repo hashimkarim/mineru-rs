@@ -54,14 +54,14 @@ pub fn bounds(folder: &str) -> (String, String) {
 
 /// Gives the files below a folder. Links to folders and folders that cannot
 /// be read are left out, as are hidden ones.
-pub fn each_file(folder: &Path, act: &mut dyn FnMut(&str) -> Result<()>) -> Result<()> {
+pub fn each_file(folder: &Path, act: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
     let mut open = vec![folder.to_path_buf()];
     while let Some(folder) = open.pop() {
         let Ok(entries) = fs::read_dir(&folder) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
             if !path.is_dir() {
-                act(&path.to_string_lossy())?;
+                act(&path)?;
             } else if entry.file_type().is_ok_and(|kind| !kind.is_symlink())
                 && !entry.file_name().to_string_lossy().starts_with('.')
             {

@@ -1,6 +1,9 @@
 //! How many processor cores the port uses, and work on several of them.
 
+pub mod content;
 pub mod memory;
+
+pub use content::Content;
 
 use std::collections::HashSet;
 use std::sync::OnceLock;

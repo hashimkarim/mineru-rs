@@ -9,8 +9,12 @@ inside of texts are compared letter by letter, but for the PNG files in them.
 
 Where Python itself stopped with an error there is nothing to compare with. Such
 lines are only passed over if `python_stops.txt` names them, and never counted as equal.
+
+Files that both sides refuse are equal too. `errors/stages.txt` says how many there have to
+be in each corpus and why, so that a mistake in the setup, with which nothing can be read,
+is no success. MEANT=write writes the numbers of this corpus into it.
 """
-import base64, collections, hashlib, io, json, os, re, sys
+import base64, collections, fcntl, hashlib, io, json, os, re, sys
 
 SHOWN = int(os.environ.get("SHOWN", "15"))
 NUMBERS = os.environ.get("NUMBERS") == "1"
@@ -77,11 +81,37 @@ def stops(reference):
     return {(name, int(number)) for at, name, *numbers in words if at == place for number in numbers}
 
 
+def refused(line):
+    """Why a file was not read, if the line says that."""
+    if '"error"' not in line[:4000] or len(line) > 1_000_000:
+        return None
+    value = json.loads(line)
+    return json.dumps(value["error"])[:60] if isinstance(value, dict) and value.get("error") else None
+
+
+def meant(place, found):
+    """Whether as many files are refused as `errors/stages.txt` says."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "errors/stages.txt")
+    own = sorted(f"{place}\t{why}\t{count}\n" for why, count in found.items())
+    with open(path, "a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        listed = file.readlines()
+        if os.environ.get("MEANT") == "write":
+            listed = sorted([line for line in listed if line.split("\t")[0] != place] + own)
+            file.truncate(0)
+            file.writelines(listed)
+    listed = sorted(line for line in listed if line.split("\t")[0] == place)
+    if own != listed:
+        print(f"files that both sides refuse: {[line.split(chr(9), 1)[1].strip() for line in own]}, but errors/stages.txt has {[line.split(chr(9), 1)[1].strip() for line in listed]}")
+    return own == listed
+
+
 def main():
     reference, port = sys.argv[1:]
     known, unknown, differing = stops(reference), 0, 0
     lines = equal = shown = missing = raised = 0
-    kinds = collections.Counter()
+    kinds, refusals = collections.Counter(), collections.Counter()
     files = [line.rstrip("\n") for line in sys.stdin]
     for file in files:
         name = hashlib.md5(file.encode()).hexdigest()[:12] + ".jsonl"
@@ -98,6 +128,8 @@ def main():
             missing += 1
         for number, (a, b) in enumerate(zip(*sides)):
             lines += 1
+            if why := refused(a):
+                refusals[why] += 1
             if a == b:
                 equal += 1
                 continue
@@ -125,7 +157,10 @@ def main():
         print(f"{differing - shown} more lines differ, which are not shown (SHOWN={SHOWN})")
     stopped = f", {raised} not compared as Python stopped there" if raised else ""
     print(f"{equal} of {lines} lines equal{stopped}, in {len(files)} files, {missing} files incomplete")
-    sys.exit(0 if equal + raised == lines and not unknown and not missing and files else 1)
+    is_meant = meant("/".join(os.path.abspath(reference).split("/")[-2:]), refusals)
+    if refusals:
+        print(f"{refusals.total()} of them say that the file cannot be read, {'as' if is_meant else 'NOT as'} errors/stages.txt has it")
+    sys.exit(0 if is_meant and equal + raised == lines and not unknown and not missing and files else 1)
 
 
 main()

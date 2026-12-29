@@ -11,6 +11,7 @@ mod router;
 mod say;
 mod vlm_server;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::process::ExitCode;
 
@@ -113,11 +114,20 @@ pub fn kit() -> ExitCode {
     if let Some(status) = mineru::apart::work() {
         return status;
     }
-    let args: Vec<String> = std::env::args().collect();
-    let mut args = args.iter().map(String::as_str);
-    let program = args.next().unwrap_or_default();
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let (program, args) =
+        args.split_first().map_or(("", &[][..]), |(own, rest)| (own.to_str().unwrap_or_default(), rest));
     let mut words = command_of(program).to_vec();
-    words.extend(args);
+    if words.is_empty() && !is_library(program) && args.first().is_some_and(|word| word == "parse") {
+        // Files may have names that are no text.
+        return ended(parse::run(&args[1..]));
+    }
+    for word in args {
+        let Some(word) = word.to_str() else {
+            return ended(Err(misuse(format!("Not text: '{}'", word.display()))));
+        };
+        words.push(word);
+    }
     if is_library(program) && words.first() != Some(&"library-server") {
         return library::run(&words);
     }
@@ -129,7 +139,6 @@ pub fn kit() -> ExitCode {
         }
         // the same as of `mineru`
         ["--version" | "version", ..] => return library::run(&words),
-        ["parse", ref rest @ ..] => parse::run(rest),
         ["api-server", ref rest @ ..] => api_server::run(rest),
         ["file-parse-server", ref rest @ ..] => file_parse_server::run(rest),
         ["vlm-server", ref rest @ ..] => vlm_server::run(rest),
@@ -140,6 +149,11 @@ pub fn kit() -> ExitCode {
         ["hardware", ref rest @ ..] => hardware::run(rest),
         [other, ..] => Err(misuse(format!("No such command '{other}'."))),
     };
+    ended(result)
+}
+
+/// How the program ends, after it said why it failed.
+fn ended(result: Result<ExitCode, End>) -> ExitCode {
     result.unwrap_or_else(|end| {
         match &end {
             End::Misuse(message) => eprintln!("Error: {message}"),

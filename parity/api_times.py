@@ -86,15 +86,15 @@ def main(program, only=""):
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     differ = 0
     if only in ("", "timeout"):
-        differ += compare_servers(servers(program, ["--tier", "basic", "--task-timeout", "12"]), timeout)
+        differ += compare_servers(servers(program, ["--tier", "basic", "--task-timeout", "12"]), timeout, "api_times-timeout")
     if only in ("", "expiry"):
-        differ += compare_servers(servers(program, ["--tier", "flash", "--retention-seconds", "2"]), expiry)
+        differ += compare_servers(servers(program, ["--tier", "flash", "--retention-seconds", "2"]), expiry, "api_times-expiry")
     if only in ("", "preload"):
-        differ += compare_servers(servers(program, ["--tier", "basic", "--preload-models"]), preload)
+        differ += compare_servers(servers(program, ["--tier", "basic", "--preload-models"]), preload, "api_times-preload")
         with tempfile.TemporaryDirectory() as home:
             # Models that are neither there nor can be loaded.
             env = ENV | {"MINERU_HOME": home, "HF_HUB_OFFLINE": "1", "MINERU_MODEL_SOURCE": "local"}
-            differ += compare_servers(servers(program, ["--tier", "basic", "--preload-models"], env), broken)
+            differ += compare_servers(servers(program, ["--tier", "basic", "--preload-models"], env), broken, "api_times-broken")
     print("FAIL" if differ else "PASS")
     return differ > 0
 

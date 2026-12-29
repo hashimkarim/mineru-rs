@@ -1,5 +1,11 @@
 //! Reads the options of a command line.
 
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::ops::Deref;
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+
 use crate::{End, misuse};
 
 /// An option by its spellings, and whether a value follows it.
@@ -8,33 +14,77 @@ pub struct Opt {
     pub has_value: bool,
 }
 
+/// Something that was given. Names of files need not be text.
+#[derive(Debug, Default, PartialEq)]
+pub struct Word {
+    /// The same with a sign for what is no text.
+    shown: String,
+    own: OsString,
+}
+
+impl Word {
+    pub fn new(own: &OsStr) -> Self {
+        Self { shown: own.to_string_lossy().into_owned(), own: own.into() }
+    }
+
+    /// The file or folder that this names.
+    pub fn path(&self) -> PathBuf {
+        self.own.to_str().map_or_else(|| self.own.clone().into(), config::expand)
+    }
+}
+
+impl fmt::Display for Word {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self)
+    }
+}
+
+impl Deref for Word {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.shown
+    }
+}
+
 /// Options that were given, by their last spelling, and what is no option.
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
-    options: Vec<(&'static str, String)>,
-    pub rest: Vec<String>,
+    options: Vec<(&'static str, Word)>,
+    pub rest: Vec<Word>,
 }
 
 impl Args {
-    pub fn read(words: &[&str], known: &[Opt]) -> Result<Args, End> {
+    pub fn read(words: &[impl AsRef<OsStr>], known: &[Opt]) -> Result<Args, End> {
         let find = |name: &str| {
             let option = known.iter().find(|o| o.names.contains(&name));
             option.ok_or_else(|| misuse(format!("No such option: {name}")))
         };
         let mut out = Args::default();
         let mut words = words.iter();
-        while let Some(&word) = words.next() {
+        while let Some(given) = words.next() {
+            let given = given.as_ref();
+            // What an option holds after its name, if it holds that at all.
+            let word = &*given.to_string_lossy();
+            let after = |name: usize| {
+                let own = given.as_encoded_bytes().get(name..).unwrap_or_default();
+                Word { shown: String::from_utf8_lossy(own).into_owned(), own: OsStr::from_bytes(own).into() }
+            };
             if word == "--" {
-                out.rest.extend(words.by_ref().map(|w| w.to_string()));
+                out.rest.extend(words.by_ref().map(|word| Word::new(word.as_ref())));
             } else if word.starts_with("--") {
-                let (name, value) = word.split_once('=').map_or((word, None), |(name, value)| (name, Some(value)));
+                let (name, value) =
+                    word.split_once('=').map_or((word, None), |(name, _)| (name, Some(after(name.len() + 1))));
                 let option = find(name)?;
                 let value = match (option.has_value, value) {
                     (true, Some(value)) => value,
                     (true, None) => {
-                        words.next().ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?
+                        let next = words.next();
+                        Word::new(
+                            next.ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?.as_ref(),
+                        )
                     }
-                    (false, None) => "",
+                    (false, None) => Word::default(),
                     (false, Some(_)) => return Err(misuse(format!("Option '{name}' does not take a value."))),
                 };
                 out.put(option, value);
@@ -44,12 +94,15 @@ impl Args {
                     let name = format!("-{letter}");
                     let option = find(&name)?;
                     if !option.has_value {
-                        out.put(option, "");
+                        out.put(option, Word::default());
                         continue;
                     }
-                    let own = &word[at + letter.len_utf8()..];
+                    let own = after(at + letter.len_utf8());
                     let value = if own.is_empty() {
-                        words.next().ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?
+                        let next = words.next();
+                        Word::new(
+                            next.ok_or_else(|| misuse(format!("Option '{name}' requires an argument.")))?.as_ref(),
+                        )
                     } else {
                         own
                     };
@@ -57,24 +110,28 @@ impl Args {
                     break;
                 }
             } else {
-                out.rest.push(word.to_string());
+                out.rest.push(Word::new(given));
             }
         }
         Ok(out)
     }
 
-    fn put(&mut self, option: &Opt, value: &str) {
-        self.options.push((option.names[option.names.len() - 1], value.to_string()));
+    fn put(&mut self, option: &Opt, value: Word) {
+        self.options.push((option.names[option.names.len() - 1], value));
     }
 
     /// The value given last.
     pub fn value(&self, name: &str) -> Option<&str> {
-        self.options.iter().rev().find(|(n, _)| *n == name).map(|(_, value)| value.as_str())
+        self.word(name).map(|value| &**value)
+    }
+
+    pub fn word(&self, name: &str) -> Option<&Word> {
+        self.options.iter().rev().find(|(n, _)| *n == name).map(|(_, value)| value)
     }
 
     /// All values that were given, in their order.
     pub fn values(&self, name: &str) -> impl Iterator<Item = &str> {
-        self.options.iter().filter(move |(n, _)| *n == name).map(|(_, value)| value.as_str())
+        self.options.iter().filter(move |(n, _)| *n == name).map(|(_, value)| &**value)
     }
 
     /// Which of some options was given last.
@@ -101,11 +158,15 @@ mod tests {
         {
             let args = Args::read(words, KNOWN).unwrap();
             assert_eq!(
-                (args.value("--output"), args.has("--verbose"), &args.rest[..]),
-                (Some("x"), true, &["a".into()][..])
+                (args.value("--output"), args.has("--verbose"), args.rest.iter().map(|word| &**word).collect()),
+                (Some("x"), true, vec!["a"])
             );
         }
-        assert_eq!(Args::read(&["--", "-v"], KNOWN).unwrap().rest, ["-v"]);
+        assert_eq!(&*Args::read(&["--", "-v"], KNOWN).unwrap().rest[0], "-v");
+        let odd = OsStr::from_bytes(b"b\xe9");
+        let args = Args::read(&[odd, "-o".as_ref(), odd], KNOWN).unwrap();
+        assert_eq!([args.rest[0].path(), args.word("--output").unwrap().path()], [odd, odd]);
+        assert_eq!(Args::read(&[OsStr::from_bytes(b"-ob\xe9")], KNOWN).unwrap().word("--output").unwrap().path(), odd);
         for words in [&["-o"][..], &["--no"], &["--verbose=1"], &["-x"]] {
             assert!(Args::read(words, KNOWN).is_err(), "{words:?}");
         }

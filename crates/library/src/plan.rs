@@ -1,7 +1,10 @@
 //! How long pages were divided: the port of `PaginationPlan` in
 //! `parser/pagination.py`, which reads a plan that was kept.
 
-use mineru::apart::pdf;
+use std::fs::File;
+use std::io::Read;
+
+use mineru::apart::{Held, pdf};
 use pyext::re;
 use serde_json::Value;
 
@@ -95,11 +98,18 @@ impl Plan {
     }
 
     /// Whether the divided file is the one of the plan.
-    pub fn check_file(&self, data: &[u8]) -> Result<()> {
-        if !data.starts_with(b"%PDF-") {
+    pub fn check_file(&self, file: Held) -> Result<()> {
+        let mut start = [0; 5];
+        let is_pdf = match file {
+            Held::Bytes(data) => data.starts_with(b"%PDF-"),
+            Held::File(path) => {
+                File::open(path).and_then(|mut file| file.read_exact(&mut start)).is_ok() && start == *b"%PDF-"
+            }
+        };
+        if !is_pdf {
             return Err("the divided file is no PDF".into());
         }
-        let count = pdf::count(data).map_err(|e| e.message)?;
+        let count = pdf::count(file).map_err(|e| e.message)?;
         let is_same = count as i64 == self.output_count;
         if is_same { Ok(()) } else { Err("the divided file has other pages than its plan says".into()) }
     }

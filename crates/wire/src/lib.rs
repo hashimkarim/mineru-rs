@@ -6,9 +6,13 @@ mod frame;
 pub use frame::{Frame, receive, send};
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fmt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use cores::Content;
 use half::f16;
 use imgops::Image;
 
@@ -202,6 +206,30 @@ impl Wire for Arc<[u8]> {
     fn get(from: &mut Bytes) -> Result<Self> {
         let count = from.get()?;
         Ok(from.take(count)?.into())
+    }
+}
+
+impl Wire for Content {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.len().put(out);
+        out.extend_from_slice(self);
+    }
+
+    fn get(from: &mut Bytes) -> Result<Self> {
+        Ok(Self::Bytes(from.get()?))
+    }
+}
+
+/// Names of files are bytes, and not always text.
+impl Wire for PathBuf {
+    fn put(&self, out: &mut Vec<u8>) {
+        let name = self.as_os_str().as_bytes();
+        name.len().put(out);
+        out.extend_from_slice(name);
+    }
+
+    fn get(from: &mut Bytes) -> Result<Self> {
+        Ok(OsString::from_vec(from.get()?).into())
     }
 }
 

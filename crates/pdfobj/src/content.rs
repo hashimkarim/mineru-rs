@@ -71,7 +71,7 @@ impl File {
 }
 
 fn find(data: &[u8], word: &[u8]) -> Option<usize> {
-    data.windows(word.len()).position(|w| w == word)
+    memchr::memmem::find(data, word)
 }
 
 impl Reader<'_> {

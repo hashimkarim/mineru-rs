@@ -1,17 +1,14 @@
 //! Pictures of pages and of places on them.
 
 use std::fs;
-use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use blocks::block::{BBox, Block, Content};
 use blocks::document::Transform;
 use blocks::post::Page;
-use imgops::{encode_webp, encode_webp_alpha};
-
-use mineru::apart::pdf;
-use paginate::image::{Prepared, single_page};
-use pictures::{Picture, Pixels};
+use mineru::apart::Held;
+use mineru::shots::{self, Drawn, Sheets, Shot, Spot};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -33,11 +30,8 @@ pub struct Asset {
     height: usize,
 }
 
-pub struct Encoded {
-    data: Vec<u8>,
-    format: PictureFormat,
-    size: (usize, usize),
-}
+/// The same before it is written.
+pub struct Encoded(Shot);
 
 /// Where the pages of a result can be seen.
 pub struct Source<'a> {
@@ -88,27 +82,9 @@ pub fn on_file(mut page: Page, transforms: &[Transform]) -> Page {
     page
 }
 
-fn encoded(picture: Picture, format: PictureFormat) -> Result<Encoded> {
-    let size = picture.size();
-    let data = match format {
-        PictureFormat::Jpeg => Some(imgops::encode_jpeg(&picture.pixels.to_rgb())),
-        PictureFormat::Png => Some(media::encode_png(&picture).map_err(Fault::internal)?),
-        PictureFormat::Webp => match &picture.pixels {
-            Pixels::Rgba(image) => encode_webp_alpha(image, 90.0, 0),
-            pixels => encode_webp(&pixels.to_rgb(), 90.0, 0),
-        },
-    };
-    let data = data.ok_or_else(|| Fault::internal("the picture is too large for its format"))?;
-    Ok(Encoded { data, format, size })
-}
-
 /// A picture of the document in the format that was asked for.
 pub fn encoded_again(data: &[u8], format: PictureFormat) -> Result<Encoded> {
-    let picture = pictures::open(data).map_err(Fault::internal)?;
-    if let Some(image) = pictures::transparent(data, &picture.pixels).filter(|_| format == PictureFormat::Webp) {
-        return encoded(Picture { pixels: Pixels::Rgba(image), frames: 1 }, format);
-    }
-    encoded(picture, format)
+    shots::encode(data, format).map(Encoded).map_err(Fault::internal)
 }
 
 impl Encoded {
@@ -117,26 +93,17 @@ impl Encoded {
     pub fn write(&self, folder: &Path, name: &str) -> io::Result<Asset> {
         let folder = folder.join("temp").join("read-assets");
         fs::create_dir_all(&folder)?;
-        let (mime_type, extension) = match self.format {
+        let (mime_type, extension) = match self.0.format {
             PictureFormat::Jpeg => ("image/jpeg", "jpg"),
             PictureFormat::Png => ("image/png", "png"),
             PictureFormat::Webp => ("image/webp", "webp"),
         };
         let path = folder.join(format!("{name}-{}.{extension}", now()));
-        fs::write(&path, &self.data)?;
-        let (width, height) = self.size;
+        fs::write(&path, &self.0.data)?;
+        let [width, height] = self.0.size;
         let path = path.to_string_lossy().into_owned();
-        Ok(Asset { path, mime_type, size_bytes: self.data.len(), width, height })
+        Ok(Asset { path, mime_type, size_bytes: self.0.data.len(), width, height })
     }
-}
-
-/// The page that a picture became before.
-fn page_again(data: &[u8], plan: &Value) -> Option<Vec<u8>> {
-    let options = paginate::Options::from_json(plan.get("options")?)?;
-    let Prepared { pages, plan: again } = paginate::prepare_image(data, &options).ok()?;
-    let again = again.filter(|again| again.page_count() == 1)?.to_json();
-    let is_same = ["source_sha256", "width_px", "height_px", "normalized_sha256"].iter().all(|k| again[k] == plan[k]);
-    is_same.then(|| pages.to_pdf())
 }
 
 fn stale(message: &str) -> Fault {
@@ -144,40 +111,43 @@ fn stale(message: &str) -> Fault {
 }
 
 impl Library {
-    /// The file in which the pages of a result are.
-    fn pages_file(&self, source: &Source) -> Result<Vec<u8>> {
+    /// The file in which the pages of a result are, and what it is.
+    fn pages_file(&self, source: &Source) -> Result<(PathBuf, Sheets)> {
         let batch = source.batch;
         if self.batches.plan_of(batch).ok().flatten().is_some() {
-            return fs::read(pdf_path(&self.batches.path_of(batch))).map_err(|e| match e.kind() {
-                ErrorKind::NotFound => stale("Frozen screenshot source is missing. Reparse the document."),
-                _ => Fault::internal(e),
-            });
+            let path = pdf_path(&self.batches.path_of(batch));
+            return match path.try_exists() {
+                Ok(false) => Err(stale("Frozen screenshot source is missing. Reparse the document.")),
+                Ok(true) => Ok((path, Sheets::Pdf)),
+                Err(e) => Err(Fault::internal(e)),
+            };
         }
         let file = self.store.file_with(&batch.sha256)?.ok_or_else(|| {
             Fault::new("no_accessible_file", "No active source file found for this document.").at("locator")
         })?;
         let extension = if file.ext.is_empty() { kinds::extension(&file.path) } else { file.ext.to_lowercase() };
         let extension = extension.trim_start_matches('.');
-        let data = fs::read(&file.path).map_err(Fault::internal)?;
-        match &source.plan {
-            _ if extension == "pdf" => Ok(data),
+        let sheets = match &source.plan {
+            _ if extension == "pdf" => Sheets::Pdf,
             _ if !kinds::is_picture(extension) => {
                 let message = "Page and bbox image output is only supported for PDF and image sources.";
-                Err(Fault::new("format_not_supported", message).at("format"))
+                return Err(Fault::new("format_not_supported", message).at("format"));
             }
-            Some(plan) => {
-                page_again(&data, plan).ok_or_else(|| stale("Source image no longer matches its cached plan."))
-            }
-            None => Ok(single_page(&data).map_err(Fault::internal)?.pages.to_pdf()),
-        }
+            Some(plan) => Sheets::Planned(plan.clone()),
+            None => Sheets::Picture,
+        };
+        Ok((file.path.into(), sheets))
     }
 
     /// Draws a page or a place on it.
     pub fn draw(&self, source: &Source, page: i64, place: Option<BBox>, format: PictureFormat) -> Result<Encoded> {
-        let drawn = pdf::draw(&self.pages_file(source)?, page as usize - 1, place).map_err(Fault::internal)?;
-        let image =
-            drawn.ok_or_else(|| stale("Cached page is missing from the screenshot source. Reparse the document."))?;
-        encoded(Picture { pixels: Pixels::Rgb(image), frames: 1 }, format)
+        let (path, sheets) = self.pages_file(source)?;
+        let spot = Spot { sheets, page: page as usize - 1, place, format };
+        match shots::draw(Held::File(&path), spot).map_err(Fault::internal)? {
+            Drawn::Shot(shot) => Ok(Encoded(shot)),
+            Drawn::NoPage => Err(stale("Cached page is missing from the screenshot source. Reparse the document.")),
+            Drawn::OtherPlan => Err(stale("Source image no longer matches its cached plan.")),
+        }
     }
 }
 

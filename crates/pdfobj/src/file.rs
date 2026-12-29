@@ -4,6 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use cores::Content;
+
 use crate::crypt::Crypt;
 use crate::lexer::white;
 use crate::parse::{Fault, Read, Reader};
@@ -17,7 +19,7 @@ type Members = Rc<(Vec<u8>, Vec<(u32, usize)>)>;
 type Found = Read<Option<Rc<Object>>>;
 
 pub struct File {
-    pub(crate) data: Vec<u8>,
+    pub(crate) data: Content,
     pub(crate) places: RefCell<Places>,
     pub trailer: Dict,
     crypt: Option<Crypt>,
@@ -51,9 +53,9 @@ const MOST_ROOTS: usize = 10_000;
 impl File {
     /// `None` if there are no tables or they cannot be repaired. A file whose
     /// pages cannot be read has none.
-    pub fn open(data: Vec<u8>) -> Option<Self> {
+    pub fn open(data: impl Into<Content>) -> Option<Self> {
         let mut file = File {
-            data,
+            data: data.into(),
             places: RefCell::default(),
             trailer: Dict::default(),
             crypt: None,
@@ -342,7 +344,7 @@ impl File {
         };
         let mut from = 0;
         loop {
-            let found = self.data.get(from..)?.windows(number.len()).position(|w| w == number.as_bytes())?;
+            let found = memchr::memmem::find(self.data.get(from..)?, number.as_bytes())?;
             let start = from + found;
             from = start + 1;
             let end = start + number.len();

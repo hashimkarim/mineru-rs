@@ -91,10 +91,12 @@ fn hash(path: &Path) -> std::io::Result<String> {
 
 /// Reads all files in an archive and gives their names.
 pub fn check_archive(path: &Path) -> Result<Vec<String>, String> {
-    let data = fs::read(path).map_err(|e| e.to_string())?;
+    // It is a file that only this program uses.
+    let data = cores::Content::of(path).map_err(|e| e.to_string())?;
     let archive = Zip::open(&data).map_err(|e| e.to_string())?;
     let names: Vec<String> = archive.entries.iter().map(|entry| entry.name.clone()).collect();
-    for name in &names {
+    for (name, entry) in names.iter().zip(&archive.entries) {
+        cores::memory::check(usize::try_from(entry.size).unwrap_or(usize::MAX))?;
         archive.read(name).map_err(|e| e.to_string())?;
     }
     Ok(names)
@@ -179,7 +181,7 @@ impl Remote {
         let folder = private::Folder::new("mineru-client-").map_err(local)?;
         let place = folder.path().join("result.zip");
         let task = self.api.download(&task, &place, |path| check_archive(path).map(drop))?;
-        let document = read_archive(&fs::read(&place).map_err(local)?, self.with_pictures)?;
+        let document = read_archive(&cores::Content::of(&place).map_err(local)?, self.with_pictures)?;
         Ok(Outcome { document, milliseconds: task.file().parse.as_ref().and_then(|parsed| parsed.duration_ms) })
     }
 }
@@ -194,6 +196,10 @@ pub struct Outcome {
 /// Reads an archive of the format `default`.
 pub fn read_archive(data: &[u8], with_pictures: bool) -> Result<Document, Failure> {
     let archive = Zip::open(data).map_err(|e| Failure::new("invalid_zip_output", e.to_string()))?;
+    // What is in it is in memory as a whole.
+    let size = archive.entries.iter().fold(0u64, |all, entry| all.saturating_add(entry.size));
+    let room = cores::memory::check(usize::try_from(size).unwrap_or(usize::MAX));
+    room.map_err(|why| Failure::new("resource_limit", why))?;
     let name = ["middle_json.json", "layout.json"].into_iter().find(|name| archive.has(name));
     let name = name.ok_or_else(|| Failure::new("missing_middle_json_output", "the archive has no middle JSON"))?;
     let wrong = |why: String| Failure::new("invalid_middle_json_output", why);

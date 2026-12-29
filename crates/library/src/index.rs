@@ -2,6 +2,9 @@
 //! of `core/fts_content.py`.
 
 use std::collections::HashSet;
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::Path;
 
 use blocks::block::Block;
 use blocks::document::{Document, Tier};
@@ -24,12 +27,34 @@ const MOST: usize = 30_000;
 
 /// The start and the end of a long text.
 pub fn shortened(text: &str) -> String {
-    let length = pyext::len(text);
-    if length <= MOST {
-        return text.into();
+    if pyext::len(text) <= MOST { text.into() } else { joined(text, text) }
+}
+
+/// The start of one text and the end of another.
+fn joined(start: &str, end: &str) -> String {
+    let (half, length) = (MOST / 2, pyext::len(end));
+    format!("{}\n...\n{}", pyext::slice(start, 0, half), pyext::slice(end, length - half, length))
+}
+
+/// The text in a file, shortened. Of a long file only both ends are read.
+pub fn text_in(path: &Path) -> io::Result<String> {
+    // Enough for all that is kept, as no character has more than four bytes.
+    const END: u64 = 1 << 17;
+    let read = |data: &[u8]| String::from_utf8_lossy(data).replace("\r\n", "\n").replace('\r', "\n");
+    let mut file = fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    let mut start = Vec::new();
+    if size <= 4 * END {
+        file.read_to_end(&mut start)?;
+        return Ok(shortened(&read(&start)));
     }
-    let half = MOST / 2;
-    format!("{}\n...\n{}", pyext::slice(text, 0, half), pyext::slice(text, length - half, length))
+    file.by_ref().take(END).read_to_end(&mut start)?;
+    let mut end = Vec::new();
+    file.seek(SeekFrom::Start(size - END))?;
+    file.take(END).read_to_end(&mut end)?;
+    // A character may be cut there.
+    let from = end.iter().take(3).take_while(|byte| *byte & 0xc0 == 0x80).count();
+    Ok(joined(&read(&start), &read(&end[from..])))
 }
 
 /// The text by which a document is found.

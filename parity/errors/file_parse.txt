@@ -1,0 +1,134 @@
+404	GET /
+405	GET /v1/file_parse
+405	DELETE /v1/file_parse/x
+404 request_not_found	GET /v1/file_parse/x
+404 request_not_found	GET /v1/file_parse/x/result
+404	GET /v1/file_parse/x/y
+405	POST /v1/file_parse/x
+400 invalid_request	query
+415 unsupported_media_type	type application/json
+415 unsupported_media_type	type
+400 invalid_request	type multipart/form-data
+400 invalid_request	type multipart/form-data; boundary=other
+400 invalid_request	no body
+400 invalid_request	cut off
+400 invalid_request	no end
+400 invalid_request	name ''
+400 invalid_request	name '.'
+400 invalid_request	name '..'
+400 invalid_request	name 'a/b/'
+400 invalid_request	name 'a:b'
+400 invalid_request	name 'a\tb'
+400 invalid_request	name 'xxxxxxxxxxxxxxxxxxxx'
+400 invalid_request	name '/'
+400 invalid_request	name '\\'
+400 invalid_request	request_id 'a b'
+400 invalid_request	request_id ''
+400 invalid_request	request_id 'xxxxxxxxxxxxxxxxxxxx'
+400 invalid_request	wait_timeout '-1'
+400 invalid_request	wait_timeout '3601'
+400 invalid_request	wait_timeout 'x'
+400 invalid_request	wait_timeout '1.0'
+400 invalid_request	wait_timeout ''
+400 invalid_request	tier ''
+400 invalid_request	tier 'null'
+400 invalid_request	tier 'x'
+400 invalid_request	tier 'Flash'
+400 invalid_request	ocr_mode ''
+400 invalid_request	ocr_mode 'x'
+400 invalid_request	output_formats ''
+400 invalid_request	output_formats 'pdf'
+400 invalid_request	output_formats 'html,docx'
+400 invalid_request	x 'y'
+400 invalid_request	page_range '11111111111111111111'
+400 invalid_request	file 'text'
+400 invalid_request	two files
+400 invalid_request	another file
+400 invalid_request	no file
+400 invalid_request	file as text
+400 invalid_request	empty file
+400 invalid_request	twice
+400 invalid_request	many
+502 submission_unknown	create lost
+502 submission_unknown	create lost, result
+502 quality_tier_unavailable	create refused
+failed quality_tier_unavailable	create refused, state
+502 quality_tier_unavailable	create refused, result
+502 submission_unknown	create lost, again
+502 quality_tier_unavailable	create refused, again
+502 upstream_http_error	login
+failed upstream_http_error	login, state
+502 upstream_http_error	login, result
+502 upstream_http_error	login, again
+502 upstream_protocol_error	other task
+502 upstream_protocol_error	other size
+502 upstream_protocol_error	other size, state
+502 upstream_protocol_error	other task, state
+502 upstream_protocol_error	other size, result
+502 file_hash_mismatch	upload refused
+502 upstream_protocol_error	other task, result
+502 upstream_protocol_error	other size, again
+502 upstream_protocol_error	other task, again
+409 result_not_ready	upload refused, result
+502 file_hash_mismatch	upload refused, again
+502 busy	busy long
+502 busy	busy long, state
+502 busy	busy long, result
+502 busy	busy long, again
+502 upstream_protocol_error	other formats
+502 upstream_protocol_error	other formats, state
+502 file_corrupted	failed with code
+409 task_canceled	canceled
+502 upstream_protocol_error	other formats, result
+502 task_failed	failed
+failed task_failed	failed, state
+failed file_corrupted	failed with code, state
+502 upstream_protocol_error	other formats, again
+502 task_failed	failed, result
+502 task_failed	failed, again
+502 file_corrupted	failed with code, result
+409 task_canceled	canceled, result
+502 file_corrupted	failed with code, again
+409 task_canceled	canceled, again
+502 upstream_protocol_error	redirects
+502 upstream_protocol_error	redirects, result
+502 upstream_protocol_error	redirects, again
+502 invalid_result	wrong sum
+502 file_not_found	download gone
+502 invalid_result	no archive
+502 invalid_result	wrong sum, result
+502 invalid_result	no archive, result
+502 file_not_found	download gone, result
+502 invalid_result	wrong sum, again
+502 invalid_result	no archive, again
+502 file_not_found	download gone, again
+502 upstream_protocol_error	two files (time 2)
+502 upstream_protocol_error	empty answer
+502 upstream_protocol_error	two files, state
+502 upstream_protocol_error	key away
+502 upstream_protocol_error	empty answer, state
+502 upstream_protocol_error	two files, result
+502 upstream_protocol_error	empty answer, result
+502 upstream_protocol_error	result missing
+502 upstream_protocol_error	two files, again
+409 result_not_ready	key away, result
+502 upstream_protocol_error	empty answer, again
+502 upstream_protocol_error	result missing, state
+502 upstream_protocol_error	result missing, result
+502 upstream_protocol_error	result missing, again
+502 upstream_protocol_error	key away, again
+502 upstream_unreachable	half answer
+502 upstream_unreachable	half answer, state
+502 upstream_unreachable	half answer, result
+502 upstream_unreachable	half answer, again
+409 request_id_conflict	other request
+409 request_id_conflict	other options
+502 submission_unknown	unknown, again
+failed task_failed	failed after a new start
+404 request_not_found	fault-0, expired
+404 request_not_found	waits, expired
+404 request_not_found	slow, expired
+502 page_range_invalid	wrong pages
+502 page_range_invalid	wrong range
+502 invalid_request	wrong tier
+502 parse_failed	unknown kind

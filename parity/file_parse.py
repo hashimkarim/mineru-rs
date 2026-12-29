@@ -3,11 +3,12 @@
 
 Behind them is a server that plays the faults of `parity/remote.py`, and Python's own parse
 server. Also stops the servers in the middle and lets each go on with the other's state."""
-import json, os, re, sys, tempfile, threading, time, http.server
+import http.server, json, os, re, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 import remote
-from api_server import CORPORA, PAGE, Server, begin, contents, shape
+from api_server import CORPORA, PAGE, Server, as_json, begin, contents, shape
+from meant import Meant, fault as error_of
 from remote import FAULTS, Faulty
 
 HEADERS = ("content-type", "content-disposition", "location", "retry-after", "x-request-id", "x-task-id")
@@ -66,20 +67,27 @@ KIND = {"Content-Type": "multipart/form-data; boundary=xyz"}
 
 
 def main(program):
+    # In a network of its own, this is not on yet: `unshare -rn`, so that nothing gets out.
+    subprocess.run(["ip", "link", "set", "lo", "up"], stderr=subprocess.DEVNULL)
     kits = [[str(Path(sys.executable).parent / "mineru-kit")], [program]]
     differ = total = 0
+    meant = Meant("file_parse")
     page = lambda name="0.html", data=PAGE: ("file", (name, data))
 
     def compare(what, gates, method, path, body=None, headers=None):
         nonlocal differ, total
-        answers = [None, None]
+        answers, errors = [None, None], [None]
 
         def ask(at):
-            answers[at] = gates[at].shape(gates[at].ask(method, path, body, headers))
+            answer = gates[at].ask(method, path, body, headers)
+            answers[at] = gates[at].shape(answer)
+            if at == 0:
+                errors[0] = error_of(answer[0], as_json(answer[2]))
         threads = [threading.Thread(target=ask, args=(at,)) for at in (0, 1)]
         [thread.start() for thread in threads]
         [thread.join() for thread in threads]
         total += 1
+        meant.note(what, errors[0])
         if answers[0] is None or answers[0] != answers[1]:
             differ += 1
             print("DIFFERS", what, *(f"\n   {side}: {str(answer)[:900]}" for side, answer in zip(("Python", "port  "), answers)))
@@ -163,8 +171,9 @@ def main(program):
         [server.is_asked.wait(20) for server in faulty]
         [gate.process.kill() for gate in gates]
         [gate.process.wait() for gate in gates]
-        # each goes on with what the other one left
-        gates = pair(folder, urls, swap=True)
+        # each goes on with what the other one left, and with the server that it used: the
+        # state of another server is never read
+        gates = pair(folder, urls[::-1], swap=True)
         compare("unknown", gates, "GET", "/v1/file_parse/slow")
         post("unknown, again", gates, page("slow.html"), ("request_id", "slow"))
         post("waited", gates, page(f"{waiting}.html"), ("request_id", "waits"))
@@ -193,6 +202,7 @@ def main(program):
         [gate.close() for gate in gates]
     server.close()
     print(f"{total - differ} of {total} equal")
+    differ += meant.finish()
     print("FAIL" if differ else "PASS")
     return differ > 0
 

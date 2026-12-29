@@ -1,0 +1,8 @@
+404 model_not_found	/v1/models/x: GET /v1/models/x
+401 invalid_api_key	/v1/usage: GET /v1/usage
+401 invalid_api_key	/v1/files/x: GET /v1/files/x
+401 invalid_api_key	/v1/tasks/x: GET /v1/tasks/x
+401 invalid_api_key	/nothing: GET /nothing
+401 invalid_api_key	key 'Secret': GET /v1/usage
+401 invalid_api_key	key alone: GET /v1/usage
+400 invalid_request	no HTTP: POST /v1/tasks

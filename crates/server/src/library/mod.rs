@@ -681,6 +681,7 @@ fn open(settings: &config::Doclib, tools: Tools) -> Outcome<(Arc<Library>, Arc<W
         batches,
     });
     library.servers.begin(&library.store)?;
+    mineru::apart::expect(settings.parse_workers as usize);
     let plan = Plan {
         readers: settings.ingest_workers as usize,
         parsers: settings.parse_workers as usize,

@@ -1,0 +1,7 @@
+404	/v1/router/workers: GET /v1/router/workers
+400 invalid_request	tier: POST /v1/tasks
+failed worker_restarted worker_restarted	lost: end: GET /v1/tasks/job#5
+404 file_not_found	lost: file: GET /v1/files/file#6
+404 file_not_found	lost: result: GET /v1/files/file#6/content
+404 file_not_found	lost: file: GET /v1/files/file#7
+404 file_not_found	lost: result: GET /v1/files/file#7/content

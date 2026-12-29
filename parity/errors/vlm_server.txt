@@ -1,0 +1,77 @@
+error	with {'LLAMA_ARG_MMPROJ': 'm'}
+error	with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--port 1 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--port 1 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--port=2 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--port=2 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-m /mnt/mir-project/cache/mineru-rs/mineru-home/models/MinerU2.5-Pro-2605-1.2B-GGUF/MinerU2.5-Pro-2605-1.2B-Q8_0.gguf with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--model=/mnt/mir-project/cache/mineru-rs/mineru-home/models/MinerU2.5-Pro-2605-1.2B-GGUF/MinerU2.5-Pro-2605-1.2B-Q8_0.gguf with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-m /nowhere with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-hf a/b with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--models-dir x with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--mmproj x with {}
+error	--mmproj x with {'LLAMA_ARG_PORT': '5'}
+error	--mmproj x with {'LLAMA_ARG_MODEL': ''}
+error	--mmproj x with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--mmproj x with {'LLAMA_ARG_N_GPU_LAYERS': '0'}
+error	--mmproj x with {'LLAMA_ARG_N_GPU_LAYERS': '9'}
+error	--mmproj x with {'LLAMA_ARG_DEVICE': 'none'}
+error	--mmproj x with {'MTMD_BACKEND_DEVICE': 'Vulkan0'}
+error	--mmproj x with {'LLAMA_ARG_MMPROJ_OFFLOAD': 'on'}
+error	--mmproj x with {'LLAMA_ARG_MMPROJ_OFFLOAD': '0'}
+error	--mmproj x with {'LLAMA_ARG_CTX_SIZE': '7'}
+error	--mmproj x with {'LLAMA_ARG_N_PARALLEL': '3'}
+error	--mmproj x with {'LLAMA_ARG_THREADS': '2'}
+error	--mmproj x with {'MINERU_LLAMA_CPP_BACKEND': 'cpu'}
+error	--mmproj x with {'MINERU_LLAMA_CPP_BACKEND': 'vulkan'}
+error	--mmproj x with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--mmproj x with {'LLAMA_ARG_OFFLINE': '1'}
+error	--mmproj x with {'LLAMA_ARG_KV_UNIFIED': '1', 'LLAMA_ARG_CACHE_RAM': '1', 'LLAMA_ARG_ALIAS': 'a'}
+error	--mmproj x with {'MINERU_MODEL_ONNX_DEVICE': 'gpu'}
+error	--mmproj x with {'MINERU_MODEL_ONNX_DEVICE': 'gpu', 'MINERU_LLAMA_CPP_BACKEND': 'cpu'}
+error	-m a --mmproj b with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--no-mmproj with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--no-mmproj with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-ngl 0 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-ngl 0 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-ngl 7 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-ngl 7 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--gpu-layers=all with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--gpu-layers=all with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-dev none with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-dev none with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--device Vulkan0 -dev Vulkan1 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--device Vulkan0 -dev Vulkan1 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-mmdev Vulkan0 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-mmdev none with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-mmdev none with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--mmproj-offload with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--no-mmproj-offload with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--no-mmproj-offload with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--mmproj-offload -ngl 0 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-c 4096 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-c 4096 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-np 2 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-np 2 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--parallel=1 --ctx-size 9 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--parallel=1 --ctx-size 9 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-kvu with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-kvu with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-cram 5 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-cram 5 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-sp with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-sp with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-j {} with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-j {} with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--grammar= with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--grammar= with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-t 3 with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-t 3 with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-a x with {'LLAMA_ARG_MMPROJ': 'm'}
+error	-a x with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--offline with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--offline with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	--api-key k --hf-token=t with {'LLAMA_ARG_MMPROJ': 'm'}
+error	--api-key k --hf-token=t with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-m with {'MINERU_LLAMA_CPP_BACKEND': 'x'}
+error	-m with {'MINERU_LLAMA_CPP_BACKEND': 'x'} (time 2)

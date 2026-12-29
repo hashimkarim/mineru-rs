@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use blocks::document::Tier;
 use client::{Detail, Parsed, Status};
 use markup::page;
+use mineru::apart::Held;
 use mineru::device;
-use mineru::input::{self, Origin};
+use mineru::input::{self, Form, Origin, Output, Written};
 use mineru::models::Models;
 use mineru::pdf::Stop;
 use mineru::selection::Selection;
@@ -19,7 +20,7 @@ use render::Delimiters;
 
 use crate::VERSION;
 use crate::download::{Download, Downloads};
-use crate::files::{Blob, Files};
+use crate::files::{Blob, Files, Incoming};
 use crate::problem::{Problem, Result};
 use crate::request::{Input, Options, choose_tier, web_address};
 use crate::tasks::{Backend, Progress, Reporter, Work};
@@ -272,18 +273,18 @@ impl Local {
             stop: stop.clone(),
             ..self.settings.options.clone()
         };
-        let data = source.read().map_err(|e| failed(e.to_string()))?;
         let origin = Origin::Sent { extension: &extension, page };
-        let document = input::convert_from(data, origin, &self.models, &how)?;
-        let (tier, pages) = (document.tier, document.pages.len());
-        let pack = || {
-            let (ending, data) = render::output::result(document, &options.formats, &self.settings.delimiters)?;
-            let mut incoming = self.files.receive().map_err(|e| e.to_string())?;
-            incoming.write(&data).map_err(|e| e.to_string())?;
-            Ok((ending, incoming.keep().map_err(|e| e.to_string())?))
-        };
-        let (ending, result) = pack().map_err(|why: String| Detail::new("result_packaging_failed", why))?;
-        Ok(Converted { name: stem + ending, result, tier, pages })
+        let place = self.files.new_place();
+        let form = Form::Formats(options.formats.clone());
+        let output = Output { to: place.0.clone(), form, delimiters: self.settings.delimiters.clone() };
+        let Written { tier, pages, ending } =
+            input::write(Held::File(&source.path), origin, &self.models, &how, output)?;
+        let kept = ending.and_then(|ending| {
+            let result = self.files.adopt(&place.0).and_then(Incoming::keep).map_err(|e| e.to_string())?;
+            Ok((ending, result))
+        });
+        let (ending, result) = kept.map_err(|why| Detail::new("result_packaging_failed", why))?;
+        Ok(Converted { name: stem + &ending, result, tier, pages })
     }
 
     /// Gives up if a conversion takes too long. A thread cannot be ended from

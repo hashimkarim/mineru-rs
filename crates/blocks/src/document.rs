@@ -1,7 +1,7 @@
 //! What is known about a whole document, and the JSON that MinerU writes for
 //! it (`docvortex.middle`).
 
-use std::sync::Arc;
+use cores::Content;
 
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
@@ -226,7 +226,7 @@ pub enum TextSource {
 /// document has.
 #[derive(Clone, Debug)]
 pub struct Divided {
-    pub pdf: Arc<[u8]>,
+    pub pdf: Content,
     /// Where its pages come from, as JSON.
     pub plan: String,
 }

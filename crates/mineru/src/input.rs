@@ -1,17 +1,20 @@
 //! From a file of any kind to what the steps for its kind read: the port of
 //! `_prepare_input` in `parser/mineru_parser.py` and of `parser/pagination.py`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use blocks::block::Block;
 use blocks::document::{Divided, Document, Properties, TextSource, Tier};
 use blocks::span::{Span, Styles};
+use cores::Content;
 use markup::page;
 use pack::Zip;
 use pack::ole::Ole;
 use paginate::image::{Prepared, single_page};
+use render::Delimiters;
+use render::output::{self, Format};
 
-use crate::apart::{self, Task};
+use crate::apart::{self, Held, Task};
 use crate::detect;
 use crate::error::{Code, Error, Result};
 use crate::models::Models;
@@ -52,13 +55,13 @@ fn convert_image(data: &[u8], models: &Models, options: &Options) -> Result<Docu
     if !options.pages.is_empty() {
         return Err(Error::new(Code::PageRangeInvalid, "pages can only be chosen from PDF files"));
     }
-    let pdf = pages.to_pdf();
+    let pdf = Content::from(pages.to_pdf());
     drop(pages);
     let plan = plan.map(|plan| (plan.page_count(), plan.to_json()));
     let divided = plan
         .as_ref()
         .filter(|(count, _)| *count > 1)
-        .map(|(_, plan)| Divided { pdf: pdf.as_slice().into(), plan: plan.to_string() });
+        .map(|(_, plan)| Divided { pdf: pdf.clone(), plan: plan.to_string() });
     // The picture is divided by now, or it is one with frames, which stays whole.
     let options = Options { long_pages: None, ..options.clone() };
     let mut out = pdf::convert_with(pdf, Properties::default(), models, &options)?;
@@ -119,20 +122,29 @@ fn properties(data: &[u8], kind: &str) -> Result<Properties> {
 const MOST_DESCRIBED: usize = 512 << 20;
 
 /// The kind of a file, and what it says about itself.
-pub fn describe(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+pub fn describe(path: &Path, models: &Models) -> Result<(String, Properties)> {
+    let file = Held::File(path);
     if apart::is_possible() {
-        return apart::ask(&Task::Describe { path: path.into() }, &data, Some(models), &Stop::default());
+        return apart::ask(&Task::Describe { path: path.into() }, file, Some(models), &Stop::default());
     }
-    describe_here(data, path, models)
+    describe_here(file.content()?, path, models)
 }
 
-pub(crate) fn describe_here(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+pub(crate) fn describe_here(data: Content, path: &Path, models: &Models) -> Result<(String, Properties)> {
     let run = std::panic::AssertUnwindSafe(|| describe_known(data, path, models));
     std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
 }
 
 /// The kind of a file, named by its usual extension.
-pub fn kind(data: &[u8], path: &Path, models: &Models) -> Result<String> {
+pub fn kind(path: &Path, models: &Models) -> Result<String> {
+    let file = Held::File(path);
+    if apart::is_possible() {
+        return apart::ask(&Task::Kind { path: path.into() }, file, Some(models), &Stop::default());
+    }
+    kind_here(&file.content()?, path, models)
+}
+
+pub(crate) fn kind_here(data: &[u8], path: &Path, models: &Models) -> Result<String> {
     let run =
         std::panic::AssertUnwindSafe(|| detect::kind(data, &split_name(path).1.to_lowercase(), &models.languages));
     std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
@@ -143,7 +155,7 @@ pub fn is_picture(kind: &str) -> bool {
     detect::is_image(kind)
 }
 
-fn describe_known(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String, Properties)> {
+fn describe_known(data: Content, path: &Path, models: &Models) -> Result<(String, Properties)> {
     let extension = split_name(path).1.to_lowercase();
     let is_office = |kind: &str| ["docx", "pptx", "xlsx"].contains(&kind);
     let kind = if is_office(&extension) { extension } else { detect::kind(&data, &extension, &models.languages)? };
@@ -151,7 +163,7 @@ fn describe_known(data: Vec<u8>, path: &Path, models: &Models) -> Result<(String
         return Err(Error::new(Code::ResourceLimit, "the file is too large to read its properties"));
     }
     let properties = match &*kind {
-        "pdf" => crate::properties::read(&pdfdoc::Document::open(data.into())?),
+        "pdf" => crate::properties::read(&pdfdoc::Document::open(data)?),
         "html" => {
             let source = page::Source::file(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
             page::describe(&data, &source)?
@@ -250,32 +262,120 @@ pub enum Origin<'a> {
     Sent { extension: &'a str, page: &'a page::Source },
 }
 
-/// Converts a file with this content.
-pub fn convert(data: Vec<u8>, path: &Path, models: &Models, options: &Options) -> Result<Document> {
-    convert_from(data, Origin::Path(path), models, options)
+impl Origin<'_> {
+    fn kept(self) -> apart::From {
+        match self {
+            Self::Path(path) => apart::From::Path(path.into()),
+            Self::Sent { extension, page } => apart::From::Sent { extension: extension.into(), page: page.clone() },
+        }
+    }
 }
 
-pub fn convert_from(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
+/// Converts a file.
+pub fn convert(path: &Path, models: &Models, options: &Options) -> Result<Document> {
+    convert_from(Held::File(path), Origin::Path(path), models, options)
+}
+
+pub fn convert_from(file: Held, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
     if apart::is_possible() {
-        let from = match origin {
-            Origin::Path(path) => apart::From::Path(path.into()),
-            Origin::Sent { extension, page } => apart::From::Sent { extension: extension.into(), page: page.clone() },
-        };
-        let task = Task::Convert { from, options: options.clone().into() };
-        return apart::ask(&task, &data, Some(models), &options.stop);
+        let task = Task::Convert { from: origin.kept(), options: options.clone().into(), to: None };
+        return apart::ask(&task, file, Some(models), &options.stop);
     }
-    convert_here(data, origin, models, options)
+    convert_here(file.content()?, origin, models, options)
+}
+
+/// Converts a file and writes the result, so that this process has neither in
+/// memory.
+pub fn write(file: Held, origin: Origin, models: &Models, options: &Options, to: Output) -> Result<Written> {
+    if apart::is_possible() {
+        let task = Task::Convert { from: origin.kept(), options: options.clone().into(), to: Some(to) };
+        return apart::ask(&task, file, Some(models), &options.stop);
+    }
+    Ok(to.write(convert_here(file.content()?, origin, models, options)?))
+}
+
+/// What is written of a document.
+pub enum Form {
+    Markdown,
+    MiddleJson,
+    Zip,
+    /// Some of what the servers offer.
+    Formats(Vec<Format>),
+}
+
+/// Where a document is written, and how.
+pub struct Output {
+    pub to: PathBuf,
+    pub form: Form,
+    pub delimiters: Delimiters,
+}
+
+/// A document that was converted, and why it was not written, if it was not.
+pub struct Written {
+    pub tier: Tier,
+    pub pages: usize,
+    /// How the name of the file should end.
+    pub ending: std::result::Result<String, String>,
+}
+
+wire::record! { Written { tier, pages, ending } }
+
+impl wire::Wire for Output {
+    fn put(&self, out: &mut Vec<u8>) {
+        let names = match &self.form {
+            Form::Markdown => (0u8, Vec::new()),
+            Form::MiddleJson => (1, Vec::new()),
+            Form::Zip => (2, Vec::new()),
+            Form::Formats(formats) => (3, formats.iter().map(|format| String::from(format.name())).collect()),
+        };
+        names.put(out);
+        self.to.put(out);
+        (self.delimiters.display.clone(), self.delimiters.inline.clone()).put(out);
+    }
+
+    fn get(from: &mut wire::Bytes) -> wire::Result<Self> {
+        let (kind, names): (u8, Vec<String>) = from.get()?;
+        let form = match kind {
+            0 => Form::Markdown,
+            1 => Form::MiddleJson,
+            2 => Form::Zip,
+            _ => Form::Formats(names.iter().filter_map(|name| Format::named(name)).collect()),
+        };
+        let to = from.get()?;
+        let (display, inline) = from.get()?;
+        Ok(Self { to, form, delimiters: Delimiters { display, inline } })
+    }
+}
+
+impl Output {
+    pub fn write(&self, document: Document) -> Written {
+        let (tier, pages) = (document.tier, document.pages.len());
+        let failed = |e: &dyn std::fmt::Display| e.to_string();
+        let content = match &self.form {
+            Form::Markdown => Ok((".md", output::markdown(&document, &self.delimiters).into_bytes())),
+            Form::MiddleJson => {
+                output::middle_json(document).map(|text| (".json", text.into_bytes())).map_err(|e| failed(&e))
+            }
+            Form::Zip => output::zip(document, &self.delimiters).map(|data| (".zip", data)).map_err(|e| failed(&e)),
+            Form::Formats(formats) => output::result(document, formats, &self.delimiters),
+        };
+        let ending = content.and_then(|(ending, data)| {
+            std::fs::write(&self.to, data).map_err(|e| format!("{}: {e}", self.to.display()))?;
+            Ok(ending.into())
+        });
+        Written { tier, pages, ending }
+    }
 }
 
 /// The same in this process.
-pub(crate) fn convert_here(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
+pub(crate) fn convert_here(data: Content, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
     // A fault in the port ends with this file. Nothing that the closure uses
     // is changed half-way: the models are only read.
     let run = std::panic::AssertUnwindSafe(|| convert_known(data, origin, models, options));
     std::panic::catch_unwind(run).unwrap_or_else(|_| Err(Error::failed("the file led to an internal error")))
 }
 
-fn convert_known(data: Vec<u8>, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
+fn convert_known(data: Content, origin: Origin, models: &Models, options: &Options) -> Result<Document> {
     let extension = match origin {
         Origin::Path(path) => split_name(path).1.to_lowercase(),
         Origin::Sent { extension, .. } => extension.into(),

@@ -93,9 +93,20 @@ pub fn invalid_key() -> Problem {
     Problem::new(401, "invalid_api_key", "Invalid or missing API key")
 }
 
-pub async fn whole_body(body: Body) -> Result<Bytes> {
-    let body = axum::body::to_bytes(body, usize::MAX).await;
-    body.map_err(|_| Problem::new(400, "request_interrupted", "Request interrupted"))
+/// The longest request without a file. The longest that means something has a
+/// hundred files with long names.
+const LONGEST_REQUEST: usize = 64 << 20;
+
+pub async fn whole_body(mut body: Body) -> Result<Bytes> {
+    let mut out = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| Problem::new(400, "request_interrupted", "Request interrupted"))?;
+        out.extend_from_slice(&frame.into_data().unwrap_or_default());
+        if out.len() > LONGEST_REQUEST {
+            return Err(Problem::new(413, "invalid_request", "The request is too long"));
+        }
+    }
+    Ok(out.into())
 }
 
 /// The next piece of a body, or `None` at its end.

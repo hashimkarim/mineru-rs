@@ -11,6 +11,7 @@ import http.server, json, os, signal, subprocess, sys, threading, time
 
 import file_parse
 from api_server import CORPORA, ENV, PAGE, PDF, Server, compare_servers, kits, open_web, scenario, sha, upload
+from meant import Meant
 from remote import FAULTS
 
 PARTS = ("usual", "own", "keys", "faults")
@@ -73,7 +74,7 @@ def finish(say, what, made, headers=None):
 
 def usual(program):
     servers, urls = upstreams(program, 1, "--tier", "flash", "--allow-http-source")
-    differ = compare_servers(routers(program, "--local-gpus", "none", urls=urls), lambda say: scenario(say, "flash"), known)
+    differ = compare_servers(routers(program, "--local-gpus", "none", urls=urls), lambda say: scenario(say, "flash"), "router-usual", known)
     close(servers)
     return differ
 
@@ -113,7 +114,7 @@ def own(program):
         finish(say, "after that", convert(say, "after that", {"files": [upload(page, "b.html", sha256sum=sha(page))]}))
         say("usage", "GET", "/v1/usage")
         server.left = workers_of(server.process)
-    differ = compare_servers(both, run, known)
+    differ = compare_servers(both, run, "router-own", known)
     left = [[pid for pid in server.left if os.path.exists(f"/proc/{pid}")] for server in both]
     if any(left):
         print("DIFFERS: workers that did not end", left)
@@ -161,7 +162,7 @@ def keys(program):
         say("two workers", "GET", place, None, manager)
         for number in range(3):
             finish(say, f"file {number}", convert(say, f"file {number}", {"files": [upload(page, "a.html")]}, [page], login("secret")), login("secret"))
-    differ = compare_servers(both, run, known)
+    differ = compare_servers(both, run, "router-keys", known)
     close(servers)
     return differ
 
@@ -227,15 +228,17 @@ def faults(program):
             status, _, _ = say.server.ask("GET", f"/v1/files/{task['files'][0]['file_id']}/content")
             outcomes[say.server.port].append((state["files"][0].get("error") or {}).get("code") or f"{state['status']}, {status}")
     outcomes = {server.port: [] for server in both}
-    differ = compare_servers(both, run, known)
+    differ = compare_servers(both, run, "router-faults", known)
+    meant = Meant("router-outcomes")
     for name, *found in zip(FAULTS, *outcomes.values()):
+        meant.note(name, "" if found[0] == "completed, 200" else found[0])
         expected = OTHERWISE.get(name, found[0])
         if found[1] != expected:
             differ += 1
             print(f"DIFFERS {name}: {found[0]} in Python, {found[1]} in the port")
         elif name in OTHERWISE:
             print(f"as in docs/PORT.md, {name}: {found[0]} in Python, {found[1]} in the port")
-    return differ
+    return differ + meant.finish()
 
 
 def main(program, *parts):

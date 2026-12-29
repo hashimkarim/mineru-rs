@@ -186,7 +186,7 @@ fn read_text(document: &Document, models: &Models, options: &Options) -> Result<
 }
 
 /// Gives all blocks that lack one their pictures.
-fn attach_pictures(data: &Arc<[u8]>, pages: &mut [Vec<Block>], options: &Options) -> Result<()> {
+fn attach_pictures(data: &cores::Content, pages: &mut [Vec<Block>], options: &Options) -> Result<()> {
     let wanting: Vec<usize> = (0..pages.len()).filter(|i| pages[*i].iter().any(visuals::needs_picture)).collect();
     let done = cores::each(
         wanting.len(),
@@ -217,22 +217,25 @@ fn page_layouts(document: &Document, sizes: &[Option<Size>], rotations: Vec<Vec<
 }
 
 /// Converts a PDF, or some of its pages.
-pub fn convert(data: Vec<u8>, models: &Models, options: &Options) -> Result<Parsed> {
-    let data: Arc<[u8]> = data.into();
+pub fn convert(data: cores::Content, models: &Models, options: &Options) -> Result<Parsed> {
     let document = Document::open(data.clone())?;
     let properties = properties::read(&document);
     read(data, document, properties, models, options)
 }
 
 /// Converts a PDF that was made of a file with these properties.
-pub fn convert_with(data: Vec<u8>, properties: Properties, models: &Models, options: &Options) -> Result<Parsed> {
-    let data: Arc<[u8]> = data.into();
+pub fn convert_with(
+    data: cores::Content,
+    properties: Properties,
+    models: &Models,
+    options: &Options,
+) -> Result<Parsed> {
     let document = Document::open(data.clone())?;
     read(data, document, properties, models, options)
 }
 
 fn read(
-    mut data: Arc<[u8]>,
+    mut data: cores::Content,
     mut document: Document,
     properties: Properties,
     models: &Models,

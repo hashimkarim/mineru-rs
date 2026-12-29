@@ -5,21 +5,23 @@ use std::io;
 use std::os::fd::FromRawFd;
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use cores::Content;
 use pdfium::watch;
 use pyext::log::{self, Logger};
 use vision::elsewhere;
 use wire::{Broken, Frame, Wire, bytes_of};
 
 use super::pdf::here;
-use super::{COMMAND, From, IS_POSSIBLE, Means, TIMED_OUT, Task, kind};
+use super::{COMMAND, From, Held, IS_POSSIBLE, Means, TIMED_OUT, Task, kind};
 use crate::error::{Error, Result};
 use crate::input::{self, Origin};
 use crate::models::Models;
+use crate::shots;
 
 const LOG: Logger = Logger("mineru");
 
@@ -37,7 +39,7 @@ fn end(status: i32) -> ! {
 /// Does the work of a process that was started to read files, if this is one.
 /// Every program that converts calls this first, while there is one thread.
 pub fn work() -> Option<ExitCode> {
-    if std::env::args().nth(1).as_deref() != Some(COMMAND) {
+    if std::env::args_os().nth(1).is_none_or(|word| word != COMMAND) {
         IS_POSSIBLE.store(true, Ordering::Relaxed);
         return None;
     }
@@ -53,6 +55,9 @@ pub fn work() -> Option<ExitCode> {
     }
 }
 
+/// Whether there is something to do now.
+static IS_AT_WORK: AtomicBool = AtomicBool::new(false);
+
 /// A question that waits for its answer.
 type Waiting = Arc<Mutex<HashMap<u32, mpsc::Sender<Frame>>>>;
 
@@ -65,9 +70,9 @@ fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
     let answers = waiting.clone();
     let (give, tasks) = mpsc::channel();
     thread::spawn(move || {
-        while let Ok(Some(frame)) = wire::receive(&mut from) {
-            if matches!(frame.kind, kind::TASK | kind::FILE) {
-                let _ = give.send(frame.value);
+        while let Ok(Some(frame)) = wire::receive(&mut from, |_| Ok(())) {
+            if matches!(frame.kind, kind::TASK | kind::FILE | kind::BYTES) {
+                let _ = give.send(frame);
             } else if let Some(asker) = held(&answers).remove(&frame.number) {
                 let _ = asker.send(frame);
             }
@@ -98,12 +103,24 @@ fn begin(line: UnixStream) -> io::Result<std::convert::Infallible> {
             _ => Err(why().into()),
         }
     }));
-    while let (Ok(task), Ok(data)) = (tasks.recv(), tasks.recv()) {
-        let Ok((means, task)) = wire::value_of::<(Means, Task)>(&task) else { end(1) };
+    let alive = to.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(ALIVE);
+            if !IS_AT_WORK.load(Ordering::Relaxed) {
+                continue;
+            }
+            let _ = wire::send(&mut *held(&alive), 0, kind::ALIVE, &[]);
+        }
+    });
+    while let (Ok(task), Ok(file)) = (tasks.recv(), tasks.recv()) {
+        let Ok((means, task)) = wire::value_of::<(Means, Task)>(&task.value) else { end(1) };
         log::set_rank(means.level);
         cores::give(means.cores);
         cores::memory::limit(means.most);
-        let done = run(task, data);
+        IS_AT_WORK.store(true, Ordering::Relaxed);
+        let done = run(task, file);
+        IS_AT_WORK.store(false, Ordering::Relaxed);
         let _ = wire::send(&mut *held(&to), 0, kind::DONE, &done);
     }
     end(0)
@@ -144,6 +161,9 @@ fn settle() {
     }
 }
 
+/// How often this process says that it is still there.
+const ALIVE: Duration = Duration::from_secs(5);
+
 /// The longest time that PDFium may take for a page, as Python has it for
 /// drawing them.
 pub fn longest_time() -> Duration {
@@ -162,24 +182,45 @@ fn end_in_time() {
     }
 }
 
+/// The content of what is to be read.
+fn content(file: Frame) -> Result<Content> {
+    if file.kind == kind::BYTES {
+        return Ok(file.value.into());
+    }
+    let path: std::path::PathBuf = wire::value_of(&file.value).map_err(Error::failed)?;
+    Held::File(&path).content()
+}
+
 /// The result of a task as bytes.
-fn run(task: Task, data: Vec<u8>) -> Vec<u8> {
+fn run(task: Task, file: Frame) -> Vec<u8> {
     fn bytes<T: Wire>(result: Result<T>) -> Vec<u8> {
         bytes_of(&result)
     }
-    let work = || match task {
-        Task::Convert { from, options } => {
-            let origin = match &from {
-                From::Path(path) => Origin::Path(path),
-                From::Sent { extension, page } => Origin::Sent { extension, page },
-            };
-            bytes(input::convert_here(data, origin, &Models::elsewhere(), &options))
+    let work = || {
+        let data = match content(file) {
+            Ok(data) => data,
+            Err(e) => return bytes_of(&Err::<(), _>(e)),
+        };
+        match task {
+            Task::Convert { from, options, to } => {
+                let origin = match &from {
+                    From::Path(path) => Origin::Path(path),
+                    From::Sent { extension, page } => Origin::Sent { extension, page },
+                };
+                let document = input::convert_here(data, origin, &Models::elsewhere(), &options);
+                match to {
+                    Some(to) => bytes(document.map(|document| to.write(document))),
+                    None => bytes(document),
+                }
+            }
+            Task::Kind { path } => bytes(input::kind_here(&data, &path, &Models::elsewhere())),
+            Task::Describe { path } => bytes(input::describe_here(data, &path, &Models::elsewhere())),
+            Task::Properties => bytes(here::properties(data)),
+            Task::Count => bytes(here::count(data)),
+            Task::Divide(long) => bytes(here::divide(data, &long)),
+            Task::Draw(spot) => bytes(shots::draw_here(data, &spot)),
+            Task::Encode(format) => bytes(shots::encode_here(&data, format)),
         }
-        Task::Describe { path } => bytes(input::describe_here(data, &path, &Models::elsewhere())),
-        Task::Properties => bytes(here::properties(&data)),
-        Task::Count => bytes(here::count(&data)),
-        Task::Divide(long) => bytes(here::divide(&data, &long)),
-        Task::Draw { page, place } => bytes(here::draw(&data, page, place)),
     };
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
         LOG.error("a file led to an internal error");

@@ -6,6 +6,7 @@ import hashlib, http.server, json, os, subprocess, sys, tempfile, threading, tim
 from pathlib import Path
 
 from api_server import CORPORA, PAGE, Server, contents
+from meant import Meant
 
 FAULTS = ["none", "busy", "busy long", "create refused", "create lost", "login", "waits", "upload busy", "upload refused", "upload lost", "upload lost but there", "no link",
           "other task", "other size", "other formats", "failed", "failed with code", "canceled", "redirect", "redirects", "redirect away", "download cut", "download busy",
@@ -19,8 +20,8 @@ def archive(fault):
     image = {"type": "image", "index": 0, "content": [{"type": "image_body", "index": 0, "content": "a cat", "image_path": "images/a.png"}]}
     table = {"type": "table", "index": 1, "content": [{"type": "table_body", "index": 1, "content": "<table><tr><td><img src='images/a.png'>x</td></tr></table>"}]}
     text = {"type": "text", "index": 2, "content": [{"type": "text", "content": "Hello"}]}
-    middle = {"schema": "docvortex.middle", "schema_version": "1.0", "metadata": {"file_suffix": "docx", "producer": {"name": "mineru", "version": "4.5.6"}, "document": {}},
-              "extensions": {"mineru": {"tier": "flash", "parse_mode": "txt"}}, "pages": [{"page_idx": 0, "page_size": None, "blocks": [image, table, text]}], "is_full_document": True}
+    middle = {"schema": "docvortex.middle", "schema_version": "2.1", "metadata": {"file_suffix": "docx", "producer": {"name": "mineru", "version": "4.5.6"}, "document": {"page_count": 1, "page_count_kind": "logical"}},
+              "extensions": {"mineru": {"tier": "flash", "parse_mode": "txt"}}, "pages": [{"page_idx": 0, "blocks": [image, table, text]}], "is_full_document": True}
     files = {"middle_json.json": json.dumps(middle), "images/a.png": png}
     if fault == "no JSON":
         del files["middle_json.json"]
@@ -191,8 +192,11 @@ def run(command, url, path, folder, *more):
 
 
 def main(program):
+    # In a network of its own, this is not on yet: `unshare -rn`, so that nothing gets out.
+    subprocess.run(["ip", "link", "set", "lo", "up"], stderr=subprocess.DEVNULL)
     kits = [[str(Path(sys.executable).parent / "mineru-kit")], [program]]
     differ = total = 0
+    meant = Meant("remote")
     with tempfile.TemporaryDirectory() as folder:
         (Path(folder) / "a page.html").write_text(PAGE)
 
@@ -204,6 +208,7 @@ def main(program):
             threads = [threading.Thread(target=work, args=(at,)) for at in (0, 1)]
             [thread.start() for thread in threads]
             [thread.join() for thread in threads]
+            meant.note(what, f"exit code {results[0][0]}" if results[0] and results[0][0] else "" if results[0] and results[0][1][1] else "no file")
             if results[0] is None or results[0][:2] != results[1][:2]:
                 differ += 1
                 print("DIFFERS", what, *(f"\n   {side}: {result}" for side, result in zip(("Python", "port  "), results)))
@@ -235,6 +240,7 @@ def main(program):
                 differ += 1
                 print("DIFFERS: requests for", fault, *(f"\n   {side}: {what}" for side, what in zip(("Python", "port  "), asked)))
     print(f"{total - differ} of {total} equal")
+    differ += meant.finish()
     print("FAIL" if differ else "PASS")
     return differ > 0
 

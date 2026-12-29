@@ -1,0 +1,3 @@
+400 invalid_request	tier: POST /v1/tasks
+503 quality_tier_unavailable	format: POST /v1/tasks
+503 quality_tier_unavailable	web: POST /v1/tasks

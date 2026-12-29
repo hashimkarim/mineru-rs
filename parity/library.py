@@ -8,6 +8,9 @@ Parts: `api` (requests to both servers), `cli` (the commands of both programs), 
 library starts). Times, process numbers and the homes themselves are masked."""
 import http.client, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time
 from pathlib import Path
+from urllib.parse import quote
+
+from meant import Meant, fault
 
 PARTS = ("api", "swap", "cli", "managed")
 CORPORA = Path(os.environ["MINERU_RS_CORPORA"])
@@ -104,6 +107,7 @@ class Side:
 
     def text(self, value):
         value = value.replace(str(self.home), "<home>")
+        value = re.sub(r"(read-assets/\w+)-\d{13}\.", r"\1-TIME.", value)
         return re.sub(r"\b\d+[smhd] ago", "<age>", re.sub(r"\(PID \d+\)|reported PID \d+", "<pid>", value))
 
 
@@ -122,8 +126,13 @@ def first_difference(a, b, path=""):
 
 
 class Compare:
-    def __init__(self, sides):
+    def __init__(self, sides, part, root):
         self.sides, self.count, self.differ = sides, 0, 0
+        self.meant, self.root = Meant(f"library-{part}"), str(root)
+
+    def expect(self, what, error):
+        """Notes whether Python's answer is an error, under a name without this run's folder."""
+        self.meant.note(what.replace(self.root, "ROOT").replace(quoted(self.root), "ROOT"), error)
 
     def note(self, what, results, shown):
         self.count += 1
@@ -133,6 +142,7 @@ class Compare:
 
     def ask(self, method, path, body=None, headers=None, keep=None):
         answers = [side.ask(method, "/api/v1" + path, body, headers) for side in self.sides]
+        self.expect(f"{method} {path}{' ' + json.dumps(body, ensure_ascii=False) if body is not None else ''}{' as ' + str(headers) if headers is not None else ''}", fault(*answers[0]))
         results = []
         for side, (status, value) in zip(self.sides, answers):
             value = side.masked(value)
@@ -179,8 +189,27 @@ class Compare:
                 if words in (("list", "files"), ("list", "docs"), ("list", "parses")):
                     output = "\n".join(sorted(output.split("\n")))  # as in `ask`
                 results.append((done.returncode, output, errors if done.returncode != 2 else ""))
+        self.expect("mineru " + " ".join(words), f"exit code {results[0][0]}" if results[0][0] else "")
         self.note("mineru " + " ".join(words)[:200], results, lambda a, b: f"{a[0]} / {b[0]}  {first_difference(list(a[1:]), list(b[1:]))}")
         return results
+
+
+def drawing(width, height):
+    """A PDF of one small page: words, and a field of a form that is filled in."""
+    shown = b"BT /F 9 Tf 5 5 Td (Words) Tj ET"
+    field = b"0.8 0.9 1 rg 0 0 60 14 re f 0 g BT /F 9 Tf 2 4 Td (filled in) Tj ET"
+    font = b"<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>"
+    objects = [b"<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]/DA(/F 9 Tf)/DR %b>>>>" % font, b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+               b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 %g %g]/Contents 4 0 R/Annots[5 0 R]/Resources %b>>" % (width, height, font),
+               b"<</Length %d>>stream\n%b\nendstream" % (len(shown), shown),
+               b"<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(filled in)/F 4/P 3 0 R/Rect[%g %g %g %g]/AP<</N 6 0 R>>>>" % (width / 8, height / 2, width / 8 + 60, height / 2 + 14),
+               b"<</Type/XObject/Subtype/Form/BBox[0 0 60 14]/Resources %b/Length %d>>stream\n%b\nendstream" % (font, len(field), field)]
+    data, places = b"%PDF-1.7\n", []
+    for number, item in enumerate(objects, 1):
+        places.append(len(data))
+        data += b"%d 0 obj\n%b\nendobj\n" % (number, item)
+    table = b"".join(b"%010d 00000 n \n" % place for place in places)
+    return data + b"xref\n0 7\n0000000000 65535 f \n%btrailer<</Size 7/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (table, len(data))
 
 
 def files(folder):
@@ -199,13 +228,14 @@ def files(folder):
     (folder / "readme.md").write_text("# Title of notes\n\nSome *text* about tables.\n")
     (folder / "same.txt").write_text("Plain words about databases and 数据库 systems.\nSecond line\n" * 20)
     (folder / "empty.txt").write_text("")
+    for name, size in {"y-form.pdf": (300, 200), "y-tiny.pdf": (40, 25), "y-uneven.pdf": (333.3, 177.7)}.items():
+        (folder / name).write_bytes(drawing(*size))
     (folder / "broken.pdf").write_text("not a PDF")
     (folder / "unknown.xyz").write_text("nothing")
     return folder
 
 
 def quoted(text):
-    from urllib.parse import quote
     return quote(str(text), safe="")
 
 
@@ -282,11 +312,13 @@ def requests(compare, folder):
                     break
                 more = "".join(f"&{key}={quoted(following[key])}" for key in ("page_range", "after") if following.get(key))
                 answers = ask("GET", f"/docs/{name}/content?tier=flash&limit=1500{more}")
-        for place in ("", "/flash", "/flash/p1", "/flash/p1-2", "/flash/p1/b1", "/flash/all", "/flash/rp1", "/flash/p1/b999", "/flash/p999", "/basic/p1", "/x", "/flash/p1/b1/c",
-                      "/flash/p1,2", "/p1", "/p1/b2"):
+        for place in ("", "/tier:flash", "/tier:flash/page:1", "/tier:flash/page:1/block:1", "/tier:flash/page:1/block:2", "/page:1", "/page:1/block:2",
+                      # these are none, or there is nothing at them
+                      "/tier:flash/page:1-2", "/tier:flash/page:all", "/tier:flash/page:r1", "/tier:flash/page:1,2", "/tier:flash/page:1/block:999", "/tier:flash/page:999",
+                      "/tier:basic/page:1", "/x", "/tier:flash/page:1/block:1/c", "/flash/p1", "/flash/p1/b1"):
             for more in ("", "&context=1", "&limit=300&no_marker=true"):
                 ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + place)}{more}")
-    for place in ("", "x", "doc:", "doc:zzz/flash/p1", "file:/a"):
+    for place in ("", "x", "doc:", "doc:zzz/tier:flash/page:1", "file:/a"):
         ask("GET", f"/content?locator={quoted(place)}")
     # Orders
     pdf = str(good[0])
@@ -306,13 +338,17 @@ def requests(compare, folder):
         ask("GET", f"/parses/{number}")
     # Pictures of places
     for path, receipt in first:
-        if path.suffix in (".pdf", ".jpg", ".png", ".docx"):
-            for place in ("/flash/p1", "/flash/p1/b1", "/flash/p1/b2", "/flash/p1-2"):
+        if path.suffix in (".pdf", ".jpg", ".png", ".gif", ".webp", ".bmp", ".docx"):
+            for place in ("/tier:flash/page:1", "/tier:flash/page:1/block:1", "/tier:flash/page:1/block:2", "/tier:flash/page:1/block:999"):
                 for kind in ("jpeg", "png"):
-                    answers = ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + place)}&format=image&image_format={kind}")
+                    answers = ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + place)}&format=image&image_format={kind}",
+                                  # the two pack PNG files with other libraries
+                                  keep=lambda value: {**value, "asset": {**value["asset"], "size_bytes": ""}} if kind == "png" and value.get("asset") else value)
                     assets = [answer[1].get("asset") for answer in answers if answer[0] == 200]
                     if len(assets) == 2 and all(assets):
                         data = [Path(asset["path"]).read_bytes() for asset in assets]
+                        sizes = [asset["size_bytes"] == len(item) for asset, item in zip(assets, data)]
+                        compare.note(f"size of the picture {path.name} {place} {kind}", [(True, True), tuple(sizes)], lambda a, b: f"as the file's: {b}")
                         if kind == "png":
                             data = [pixels(item) for item in data]
                         compare.note(f"picture {path.name} {place} {kind}", data, lambda a, b: f"{len(a)} / {len(b)} bytes")
@@ -332,6 +368,8 @@ def requests(compare, folder):
             for side in compare.sides:
                 output = side.home / f"out{number}.md"
                 status, value = side.ask("POST", f"/api/v1/docs/{receipt['sha256']}/exports", {"tier": "flash", "output": str(output), **more})
+                if side is compare.sides[0]:
+                    compare.expect(f"export {path.name} {more}", fault(status, value))
                 if isinstance(value, dict) and "error" in value:
                     value["error"].pop("message")
                 outputs.append((status, side.masked(value), output.read_text() if output.exists() else None))
@@ -363,7 +401,7 @@ def requests(compare, folder):
                  {"path": str(folder / "notes.txt")}, {"path": ""}, {}):
         ask("POST", "/watches", body)
         compare.settle()
-    ask("GET", "/watches")
+    watch = ask("GET", "/watches")[0][1]["watches"][0]["id"]
     time.sleep(2)
     (folder / "below" / "new.txt").write_text("A new file about whales.")
     (folder / "readme.md").write_text("# Other title\n\nNow about birds.\n")
@@ -374,8 +412,14 @@ def requests(compare, folder):
         ask("GET", f"/files/by-path?path={quoted(folder / name)}", keep=lambda value: {**value, "file": {**(value.get("file") or {}), "id": 0}})
     for word in ("whales", "birds", "tables", "database"):
         ask("GET", f"/search?query={word}")
-    for number in (1, 99, "x"):
+    for query in (f"/scans?watch_id={watch}", f"/files?watch_id={watch}"):
+        ask("GET", query, keep=lambda value: {"total": value["total"]} if "scans" in value else {**value, "files": sorted(({**item, "id": 0} for item in value["files"]), key=lambda item: item["path"])})
+    for number in (watch, watch, 1, "x"):
         ask("DELETE", f"/watches/{number}")
+    ask("GET", "/watches")
+    # The last one stays, for `swap`.
+    ask("POST", "/watches", {"path": str(folder), "removable": True, "label": "all"})
+    compare.settle()
     ask("GET", "/watches")
     ask("GET", "/server/status", keep=lambda value: {name: item for name, item in value.items() if name not in ("recent_scans", "watch_stats", "parse_server", "watches")})
     ask("GET", "/server/status", keep=lambda value: {"local": value["parse_server"]["local"], "remote": {**value["parse_server"]["remote"], "error_msg": ""}})
@@ -409,7 +453,7 @@ def swap(compare, first):
         name = receipt["sha256"]
         ask("GET", f"/docs/{name}/content?tier=flash")
         ask("GET", f"/docs/{name}/content?tier=flash&page_range=2-r1&limit=1500")
-        ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + '/flash/p1/b1')}")
+        ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + '/tier:flash/page:1/block:1')}")
     for word in ("the", "database", "whales", "birds"):
         ask("GET", f"/search?query={word}")
     ask("GET", "/files?limit=200", keep=lambda value: {**value, "files": sorted(({**item, "id": 0} for item in value["files"]), key=lambda item: item["path"])})
@@ -445,13 +489,13 @@ def commands(compare, folder):
     docs = [side.ask("GET", "/api/v1/docs?limit=200")[1]["docs"] for side in compare.sides][0]
     for doc in docs[:4]:
         run("show", "doc", doc["short_id"])
-        for place in ("/flash/p1", "/flash/p1/b1", ""):
+        for place in ("/tier:flash/page:1", "/tier:flash/page:1/block:1", "", "/tier:flash/page:99"):
             run("read", f"doc:{doc['short_id']}{place}")
             run("read", f"doc:{doc['short_id']}{place}", "--json", "--limit", "300")
             run("read", f"doc:{doc['short_id']}{place}", "--limit", "300")
-        run("read", f"doc:{doc['short_id']}/flash/p1", "-f", "image", "-o", str(folder / "x.gif"))
-        run("read", f"doc:{doc['short_id']}/flash/p1", "-f", "image", "-o", str(folder / "x.png"))
-        run("read", f"doc:{doc['short_id']}/flash/p1", "-o", str(folder / "x.md"))
+        run("read", f"doc:{doc['short_id']}/tier:flash/page:1", "-f", "image", "-o", str(folder / "x.gif"))
+        run("read", f"doc:{doc['short_id']}/tier:flash/page:1", "-f", "image", "-o", str(folder / "x.png"))
+        run("read", f"doc:{doc['short_id']}/tier:flash/page:1", "-o", str(folder / "x.md"))
     for number in ("1", "2", "99"):
         run("show", "parse", number)
         run("show", "scan", number)
@@ -465,14 +509,17 @@ def commands(compare, folder):
                   ["config", "exclude-rules", "add", "*.tmp", "--priority", "4"], ["config", "exclude-rules", "list"], ["config", "exclude-rules", "remove", "1"], ["config", "exclude-rules", "remove", "1"],
                   ["config", "parsing-rules", "list"], ["config", "parsing-rules", "add", "*.pdf", "--tier", "flash", "--pages", "1-2", "--name", "n"], ["config", "parsing-rules", "list"],
                   ["config", "parsing-rules", "add", "*.pdf", "--pages", "x"], ["config", "parsing-rules", "remove", "1"], ["watch", "list"], ["watch", "add", str(folder / "below"), "--label", "x"],
-                  ["watch", "list"], ["watch", "list", "--json"], ["watch", "rescan", "1"], ["watch", "rescan", str(folder)], ["watch", "remove", "9"], ["watch", "remove", str(folder / "below")],
+                  ["watch", "list"], ["watch", "list", "--json"], ["watch", "rescan", str(folder / "below")], ["watch", "rescan", "WATCH"], ["watch", "rescan", "1"], ["watch", "rescan", str(folder)], ["watch", "remove", "9"], ["watch", "remove", str(folder / "below")],
                   ["cleanup", "deleted-files"], ["cleanup", "deleted-files", "--no-dry-run"], ["cleanup", "orphan-docs"], ["cleanup", "orphan-docs", "--no-dry-run", "--json"], ["cleanup", "temp"],
                   ["forget", str(folder / "notes.txt")], ["forget", str(folder / "notes.txt"), "--no-dry-run"], ["forget", str(folder / "zz")],
                   # Wrong words
                   [], ["x"], ["parse"], ["parse", pdf, "--tier", "x"], ["parse", pdf, "--no"], ["list"], ["list", "files", "-n", "x"], ["show", "parse", "x"], ["--no"], ["config", "set", "x"]):
+        if "WATCH" in words:  # its number
+            words = [str(compare.sides[0].ask("GET", "/api/v1/watches")[1]["watches"][0]["id"]) if word == "WATCH" else word for word in words]
         shown = run(*words) if words and len(words) > 1 and words[-1] not in ("x", "--no") or words[:1] == ["config"] and words[-1] == "x" and words[1] == "get" else None
         if shown is None:
             codes = [subprocess.run([*side.command, *words], env=side.env, capture_output=True, timeout=60).returncode for side in compare.sides]
+            compare.expect("mineru " + " ".join(words), f"exit code {codes[0]}" if codes[0] else "")
             compare.note(f"code of mineru {' '.join(words)}", codes, lambda a, b: f"{a} / {b}")
     for side in compare.sides:
         side.env["MINERU_LANG"] = "zh"
@@ -511,7 +558,7 @@ def managed(compare, folder):
             print(f"{side.name}: the parse server is not healthy: {local}")
     ask("GET", "/server/status", keep=local_server)
     pdfs = [path for path in sorted(folder.glob("*.pdf")) if path.name != "broken.pdf"][:2]
-    others = [folder / "readme.md", *sorted(folder.glob("*.docx"))[:1], *sorted(folder.glob("below/*.png"))[:1]]
+    others = [folder / "readme.md", *sorted(folder.glob("*.docx"))[1:2], *sorted(folder.glob("below/*.png"))[:1]]
     for path in [*pdfs, *others]:
         for body in ({"path": str(path), "page_range": "1-2"} if path.suffix == ".pdf" else {"path": str(path)}, {"path": str(path)}):
             ask("POST", "/parses", body)
@@ -521,7 +568,7 @@ def managed(compare, folder):
                 receipt = answers[0][1]
                 ask("GET", f"/docs/{receipt['sha256']}/content?tier={receipt['tier']}")
                 ask("GET", f"/parses?doc_ref={receipt['sha256']}")
-                ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + '/' + receipt['tier'] + '/p1/b1')}")
+                ask("GET", f"/content?locator={quoted('doc:' + receipt['short_id'] + '/tier:' + receipt['tier'] + '/page:1/block:1')}")
     ask("GET", "/search?query=the&tier=basic")
     ask("GET", "/search?query=the")
     for side in compare.sides:
@@ -547,13 +594,13 @@ def main():
 
     def told(part, compare):
         nonlocal failed
-        failed += compare.differ
+        failed += compare.differ + compare.meant.finish()
         print(f"{part}: {compare.count - compare.differ} of {compare.count} equal", flush=True)
 
     if "api" in parts or "swap" in parts:
         folder = files(root / "files")
         sides = [side.start() for side in pair("api")]
-        compare = Compare(sides)
+        compare = Compare(sides, "api", root)
         try:
             first = requests(compare, folder)
         finally:
@@ -571,7 +618,7 @@ def main():
             for side in sides:
                 side.env["MINERU_HOME"] = str(side.home)
                 side.start()
-            compare = Compare(sides)
+            compare = Compare(sides, "swap", root)
             try:
                 swap(compare, first)
             finally:
@@ -581,7 +628,7 @@ def main():
             told("swap", compare)
     if "cli" in parts:
         folder = files(root / "commands")
-        compare = Compare(pair("cli"))
+        compare = Compare(pair("cli"), "cli", root)
         try:
             commands(compare, folder)
         finally:
@@ -590,7 +637,7 @@ def main():
         told("cli", compare)
     if "managed" in parts:
         folder = files(root / "managed-files")
-        compare = Compare([side.start() for side in pair("managed")])
+        compare = Compare([side.start() for side in pair("managed")], "managed", root)
         try:
             managed(compare, folder)
         finally:

@@ -27,6 +27,7 @@ mod marks;
 pub mod sys;
 pub mod watch;
 use copy::Copy;
+use cores::Content;
 pub use marks::Mark;
 use sys::Fns;
 pub use sys::RectF;
@@ -200,7 +201,8 @@ impl Lib {
         &self.0.fns
     }
 
-    pub fn open_bytes(&self, data: Vec<u8>, password: Option<&str>) -> Result<Document> {
+    pub fn open_bytes(&self, data: impl Into<Content>, password: Option<&str>) -> Result<Document> {
+        let data = data.into();
         let c_password = password.map(CString::new).transpose().map_err(|_| Error::new("password contains NUL"))?;
         let _working = watch::begin();
         // SAFETY: the data has this length, and is kept with the document.
@@ -214,7 +216,7 @@ impl Lib {
         self.finish_open(raw, Some(data))
     }
 
-    fn finish_open(&self, raw: *mut c_void, data: Option<Vec<u8>>) -> Result<Document> {
+    fn finish_open(&self, raw: *mut c_void, data: Option<Content>) -> Result<Document> {
         let fns = &self.0.fns;
         // SAFETY: PDFium takes a null handle for a document without pages.
         if unsafe { (fns.FPDF_GetPageCount)(raw) } < 1 {
@@ -251,7 +253,7 @@ struct DocInner {
     raw: *mut c_void,
     form: Cell<*mut c_void>,
     _form_info: Box<sys::FormFillInfo>,
-    _data: Option<Vec<u8>>,
+    _data: Option<Content>,
 }
 
 impl Drop for DocInner {

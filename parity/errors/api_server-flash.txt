@@ -1,0 +1,166 @@
+404 model_not_found	/v1/models/x: GET /v1/models/x
+404 file_not_found	/v1/files/x: GET /v1/files/x
+404 file_not_found	/v1/files/x/content: GET /v1/files/x/content
+404 task_not_found	/v1/tasks/x: GET /v1/tasks/x
+405	/v1/tasks: GET /v1/tasks
+404	/: GET /
+404	/v1: GET /v1
+404	/v1/nothing: GET /v1/nothing
+404	/v1/health/x: GET /v1/health/x
+404	/v2/health: GET /v2/health
+405	post health: POST /v1/health
+405	delete task: DELETE /v1/tasks/x
+404 task_not_found	no task to cancel: POST /v1/tasks/x/cancel
+404 task_not_found	no task to send to: PUT /v1/tasks/x/uploads/y
+400 invalid_request	bad null: POST /v1/tasks
+400 invalid_request	bad []: POST /v1/tasks
+400 invalid_request	bad {}: POST /v1/tasks
+400 invalid_request	bad {"files": []}: POST /v1/tasks
+400 invalid_request	bad {"files": null}: POST /v1/tasks
+400 invalid_request	bad {"files": [1]}: POST /v1/tasks
+400 invalid_request	bad {"files": {}}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}, {"file_name": "a.pdf", "bytes": 3}, {"file_: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "x": 1}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "tier": "x"}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "tier": 1}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "ocr_mode": null}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "ocr_mode": "x"}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "page_range": null}: POST /v1/tasks
+400 page_range_invalid	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "page_range": "3-1"}: POST /v1/tasks
+400 page_range_invalid	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "page_range": "0"}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "output_formats": []}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "output_formats": "default"}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "output_formats": ["html", "pdf"]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "output_formats": null}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"bytes": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}, {"file_name": "a/b.pdf", "bytes": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "..", "bytes": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "", "bytes": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a\tb", "bytes": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 0}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 1.0}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": "1"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": true}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 1, "sha256sum": "x"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 1, "sha256sum": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA: POST /v1/tasks
+400 page_range_invalid	bad {"files": [{"file_name": "a.pdf", "bytes": 1, "page_range": "1~2"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 1, "y": 1, "page_range": 3}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 1, "y": 1}], "z": 2}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a", "url": "x"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a", "url": "ftp://a/b"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a", "url": "https://"}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a", "url": 1}]}: POST /v1/tasks
+400 invalid_request	bad {"files": [{"file_name": "a.pdf", "bytes": 3}], "tier": "advanced"}: POST /v1/tasks
+400 invalid_request	no JSON: POST /v1/tasks
+400 invalid_request	no UTF-8: POST /v1/tasks
+415 invalid_request	a form: POST /v1/tasks
+400 invalid_request	a query: POST /v1/tasks?tier=flash
+400 invalid_request	lease -1: POST /v1/tasks
+400 invalid_request	lease 3601: POST /v1/tasks
+400 invalid_request	lease x: POST /v1/tasks
+400 invalid_request	lease 1.5: POST /v1/tasks
+416	a page: bytes=99999999-: GET /v1/files/file#1/content
+400	a page: bytes=3-2: GET /v1/files/file#1/content
+400	a page: bytes=x: GET /v1/files/file#1/content
+400	a page: lines=1: GET /v1/files/file#1/content
+400	a page: bytes: GET /v1/files/file#1/content
+409 task_already_terminal	a page: cancel: POST /v1/tasks/job#0/cancel
+409 task_already_terminal	formats: cancel: POST /v1/tasks/job#2/cancel
+409 task_already_terminal	Word: cancel: POST /v1/tasks/job#4/cancel
+409 task_already_terminal	known: cancel: POST /v1/tasks/job#6/cancel
+400 upload_size_mismatch	known, wrong size: POST /v1/tasks
+failed parse_failed file_type_unsupported parse_failed	some fail: end: GET /v1/tasks/job#8
+404 file_not_found	some fail: file: GET /v1/files/file#10
+404 file_not_found	some fail: result: GET /v1/files/file#10/content
+404 file_not_found	some fail: file: GET /v1/files/file#11
+404 file_not_found	some fail: result: GET /v1/files/file#11/content
+404 file_not_found	some fail: file: GET /v1/files/file#12
+404 file_not_found	some fail: result: GET /v1/files/file#12/content
+409 task_already_terminal	some fail: cancel: POST /v1/tasks/job#8/cancel
+409 task_already_terminal	flash: cancel: POST /v1/tasks/job#14/cancel
+failed page_range_invalid	pages: end: GET /v1/tasks/job#16
+404 file_not_found	pages: file: GET /v1/files/file#18
+404 file_not_found	pages: result: GET /v1/files/file#18/content
+409 task_already_terminal	pages: cancel: POST /v1/tasks/job#16/cancel
+failed page_range_invalid	pages of a page: end: GET /v1/tasks/job#19
+404 file_not_found	pages of a page: file: GET /v1/files/file#20
+404 file_not_found	pages of a page: result: GET /v1/files/file#20/content
+409 task_already_terminal	pages of a page: cancel: POST /v1/tasks/job#19/cancel
+failed None	pages of a page: once more: PUT /v1/tasks/job#19/uploads/file#20
+409 task_already_terminal	web /a.html {}: cancel: POST /v1/tasks/job#21/cancel
+400 invalid_request	web /a.html {}: once more: PUT /v1/tasks/job#21/uploads/file#22
+409 task_already_terminal	web /page {}: cancel: POST /v1/tasks/job#23/cancel
+400 invalid_request	web /page {}: once more: PUT /v1/tasks/job#23/uploads/file#24
+failed parse_failed	web /plain {}: end: GET /v1/tasks/job#25
+404 file_not_found	web /plain {}: file: GET /v1/files/file#26
+404 file_not_found	web /plain {}: result: GET /v1/files/file#26/content
+409 task_already_terminal	web /plain {}: cancel: POST /v1/tasks/job#25/cancel
+400 invalid_request	web /plain {}: once more: PUT /v1/tasks/job#25/uploads/file#26
+409 task_already_terminal	web /a.pdf {'bytes': 62022, 'sha256sum': '77f9207b9ee557e9b9cb6850d71f40d0113029bffdb0bf054d5815cf24ae372b'}: cancel: POST /v1/tasks/job#27/cancel
+400 invalid_request	web /a.pdf {'bytes': 62022, 'sha256sum': '77f9207b9ee557e9b9cb6850d71f40d0113029bffdb0bf054d5815cf24ae372b'}: once more: PUT /v1/tasks/job#27/uploads/file#28
+failed bytes_mismatch	web /a.pdf {'bytes': 5}: end: GET /v1/tasks/job#29
+404 file_not_found	web /a.pdf {'bytes': 5}: file: GET /v1/files/file#30
+404 file_not_found	web /a.pdf {'bytes': 5}: result: GET /v1/files/file#30/content
+409 task_already_terminal	web /a.pdf {'bytes': 5}: cancel: POST /v1/tasks/job#29/cancel
+400 invalid_request	web /a.pdf {'bytes': 5}: once more: PUT /v1/tasks/job#29/uploads/file#30
+failed file_hash_mismatch	web /a.pdf {'sha256sum': '0000000000000000000000000000000000000000000000000000000000000000'}: end: GET /v1/tasks/job#31
+404 file_not_found	web /a.pdf {'sha256sum': '0000000000000000000000000000000000000000000000000000000000000000'}: file: GET /v1/files/file#32
+404 file_not_found	web /a.pdf {'sha256sum': '0000000000000000000000000000000000000000000000000000000000000000'}: result: GET /v1/files/file#32/content
+409 task_already_terminal	web /a.pdf {'sha256sum': '0000000000000000000000000000000000000000000000000000000000000000'}: cancel: POST /v1/tasks/job#31/cancel
+400 invalid_request	web /a.pdf {'sha256sum': '0000000000000000000000000000000000000000000000000000000000000000'}: once more: PUT /v1/tasks/job#31/uploads/file#32
+failed invalid_request	web /empty.pdf {}: end: GET /v1/tasks/job#33
+404 file_not_found	web /empty.pdf {}: file: GET /v1/files/file#34
+404 file_not_found	web /empty.pdf {}: result: GET /v1/files/file#34/content
+409 task_already_terminal	web /empty.pdf {}: cancel: POST /v1/tasks/job#33/cancel
+400 invalid_request	web /empty.pdf {}: once more: PUT /v1/tasks/job#33/uploads/file#34
+failed parse_failed	web /moved.pdf {}: end: GET /v1/tasks/job#35
+404 file_not_found	web /moved.pdf {}: file: GET /v1/files/file#36
+404 file_not_found	web /moved.pdf {}: result: GET /v1/files/file#36/content
+409 task_already_terminal	web /moved.pdf {}: cancel: POST /v1/tasks/job#35/cancel
+400 invalid_request	web /moved.pdf {}: once more: PUT /v1/tasks/job#35/uploads/file#36
+failed parse_failed	web /gone.pdf {}: end: GET /v1/tasks/job#37
+404 file_not_found	web /gone.pdf {}: file: GET /v1/files/file#38
+404 file_not_found	web /gone.pdf {}: result: GET /v1/files/file#38/content
+409 task_already_terminal	web /gone.pdf {}: cancel: POST /v1/tasks/job#37/cancel
+400 invalid_request	web /gone.pdf {}: once more: PUT /v1/tasks/job#37/uploads/file#38
+failed unsupported_source	web http://127.0.0.1:9/a.pdf: end: GET /v1/tasks/job#39
+404 file_not_found	web http://127.0.0.1:9/a.pdf: file: GET /v1/files/file#40
+404 file_not_found	web http://127.0.0.1:9/a.pdf: result: GET /v1/files/file#40/content
+409 task_already_terminal	web http://127.0.0.1:9/a.pdf: cancel: POST /v1/tasks/job#39/cancel
+400 invalid_request	web http://127.0.0.1:9/a.pdf: once more: PUT /v1/tasks/job#39/uploads/file#40
+failed unsupported_source	web http://localhost/a.pdf: end: GET /v1/tasks/job#41
+404 file_not_found	web http://localhost/a.pdf: file: GET /v1/files/file#42
+404 file_not_found	web http://localhost/a.pdf: result: GET /v1/files/file#42/content
+409 task_already_terminal	web http://localhost/a.pdf: cancel: POST /v1/tasks/job#41/cancel
+400 invalid_request	web http://localhost/a.pdf: once more: PUT /v1/tasks/job#41/uploads/file#42
+failed unsupported_source	web http://[::1]/a.pdf: end: GET /v1/tasks/job#43
+404 file_not_found	web http://[::1]/a.pdf: file: GET /v1/files/file#44
+404 file_not_found	web http://[::1]/a.pdf: result: GET /v1/files/file#44/content
+409 task_already_terminal	web http://[::1]/a.pdf: cancel: POST /v1/tasks/job#43/cancel
+400 invalid_request	web http://[::1]/a.pdf: once more: PUT /v1/tasks/job#43/uploads/file#44
+failed unsupported_source	web http://10.0.0.1/a.pdf: end: GET /v1/tasks/job#45
+404 file_not_found	web http://10.0.0.1/a.pdf: file: GET /v1/files/file#46
+404 file_not_found	web http://10.0.0.1/a.pdf: result: GET /v1/files/file#46/content
+409 task_already_terminal	web http://10.0.0.1/a.pdf: cancel: POST /v1/tasks/job#45/cancel
+400 invalid_request	web http://10.0.0.1/a.pdf: once more: PUT /v1/tasks/job#45/uploads/file#46
+failed parse_failed	web http://no.such.host.invalid/a.pdf: end: GET /v1/tasks/job#47
+404 file_not_found	web http://no.such.host.invalid/a.pdf: file: GET /v1/files/file#48
+404 file_not_found	web http://no.such.host.invalid/a.pdf: result: GET /v1/files/file#48/content
+409 task_already_terminal	web http://no.such.host.invalid/a.pdf: cancel: POST /v1/tasks/job#47/cancel
+400 invalid_request	web http://no.such.host.invalid/a.pdf: once more: PUT /v1/tasks/job#47/uploads/file#48
+failed parse_failed	web http://93.184.216.34:9/a.pdf: end: GET /v1/tasks/job#49
+404 file_not_found	web http://93.184.216.34:9/a.pdf: file: GET /v1/files/file#50
+404 file_not_found	web http://93.184.216.34:9/a.pdf: result: GET /v1/files/file#50/content
+409 task_already_terminal	web http://93.184.216.34:9/a.pdf: cancel: POST /v1/tasks/job#49/cancel
+400 invalid_request	web http://93.184.216.34:9/a.pdf: once more: PUT /v1/tasks/job#49/uploads/file#50
+400 file_hash_mismatch	wrong hash: PUT /v1/tasks/job#51/uploads/file#52
+400 upload_size_mismatch	wrong size: PUT /v1/tasks/job#51/uploads/file#53
+400 upload_size_mismatch	empty: PUT /v1/tasks/job#51/uploads/file#53
+404 upload_not_found	unknown file: PUT /v1/tasks/job#51/uploads/file-x
+400 invalid_request	to a web file: PUT /v1/tasks/job#51/uploads/file#54
+405	post an upload: POST /v1/tasks/job#51/uploads/file#52
+400 invalid_request	wrong lease: PUT /v1/tasks/job#51/uploads/file#52
+409 task_already_terminal	too late: PUT /v1/tasks/job#51/uploads/file#52
+409 task_already_terminal	cancel again: POST /v1/tasks/job#51/cancel

@@ -9,6 +9,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from meant import Meant, fault
+
 PUBLIC = "93.184.216.34"
 CORPORA = Path(os.environ["MINERU_RS_CORPORA"])
 PDF = (CORPORA / "sub10/2503.04226_pg3.pdf").read_bytes()
@@ -132,6 +134,13 @@ def shape(server, answer, is_binary):
     return status, kept, clean(value)
 
 
+def as_json(body):
+    try:
+        return json.loads(body)
+    except ValueError:
+        return None
+
+
 def upload(body, name="a.pdf", **more):
     return {"file_name": name, "bytes": len(body)} | more
 
@@ -246,14 +255,15 @@ def kits(program):
     return [str(Path(sys.executable).parent / "mineru-kit")], [program]
 
 
-def compare(program, tier, options, run):
+def compare(program, tier, options, run, meant):
     """Runs the requests that `run` sends against both parse servers."""
-    return compare_servers([Server(kit, 18001 + at, ["--tier", tier, "--log-level", "error", *options], ENV) for at, kit in enumerate(kits(program))], run)
+    return compare_servers([Server(kit, 18001 + at, ["--tier", tier, "--log-level", "error", *options], ENV) for at, kit in enumerate(kits(program))], run, meant)
 
 
-def compare_servers(servers, run, known=lambda what, status, kept, value: (what, status, kept, value)):
-    """`known` takes away what is under "Deliberate differences" in docs/PORT.md."""
-    sides = []
+def compare_servers(servers, run, meant, known=lambda what, status, kept, value: (what, status, kept, value)):
+    """`meant` names the list of those that have to be errors. `known` takes away what is
+    under "Deliberate differences" in docs/PORT.md."""
+    sides, meant, broken = [], Meant(meant), 0
     for server in servers:
         found = []
 
@@ -262,6 +272,8 @@ def compare_servers(servers, run, known=lambda what, status, kept, value: (what,
             answer = server.ask(method, path, body, headers)
             if quiet:
                 return json.loads(answer[2])
+            if server is servers[0]:
+                meant.note(server.plain(f"{what}: {method} {path}"), fault(answer[0], as_json(answer[2])))
             status, kept, value = shape(server, answer, is_binary or is_part or is_packed)
             if is_part and status == 206:
                 # archives have the time in them; parts of a page are equal
@@ -283,7 +295,8 @@ def compare_servers(servers, run, known=lambda what, status, kept, value: (what,
         try:
             run(say)
         except Exception as e:
-            found.append((f"{type(e).__name__}: {e}", 0, {}, server.said()))
+            broken += 1
+            print(f"DIFFERS the requests end with {type(e).__name__}: {e}\n{server.said()}")
         sides.append(found)
     ends = [server.close() for server in servers]
     differ = 0
@@ -295,7 +308,7 @@ def compare_servers(servers, run, known=lambda what, status, kept, value: (what,
                     # only what differs
                     one, two = ((one[0], [item for item in a[3] if item not in b[3]]) for a, b in ((one, two), (two, one)))
                 print("DIFFERS", one[0], *(f"\n   {side}: {str(answer[1:])[:900]}" for side, answer in (("Python", one), ("port  ", two))))
-    differ += abs(len(sides[0]) - len(sides[1]))
+    differ += abs(len(sides[0]) - len(sides[1])) + broken + meant.finish()
     if any(server.has_read_twice() for server in servers):
         print("DIFFERS a file ended the process that read it")
         differ += 1
@@ -314,7 +327,7 @@ def open_web():
 def main(program, tier="flash"):
     """`tier` is the best one that the servers offer."""
     open_web()
-    differ = compare(program, tier, ["--allow-http-source"], lambda say: scenario(say, tier))
+    differ = compare(program, tier, ["--allow-http-source"], lambda say: scenario(say, tier), f"api_server-{tier}")
 
     def locked(say):
         for path in ("/v1/health", "/v1/models", "/v1/models/x", "/v1/tiers", "/v1/usage", "/v1/files/x", "/v1/tasks/x", "/nothing", "/openapi.json"):
@@ -324,7 +337,7 @@ def main(program, tier="flash"):
         say("key alone", "GET", "/v1/usage", None, {"Authorization": "secret"})
         say("no HTTP", "POST", "/v1/tasks", {"files": [{"file_name": "a.pdf", "url": "http://a.b/c"}]}, {"Authorization": "Bearer secret"})
         say("behind another", "POST", "/v1/tasks", {"files": [upload(b"abc")]}, {"Authorization": "Bearer secret", "Host": "a.b", "X-Forwarded-Proto": "https"})
-    differ += compare(program, "flash", ["--api-key", "secret", "--retention-seconds", "0"], locked)
+    differ += compare(program, "flash", ["--api-key", "secret", "--retention-seconds", "0"], locked, "api_server-locked")
     print("FAIL" if differ else "PASS")
     return differ > 0
 

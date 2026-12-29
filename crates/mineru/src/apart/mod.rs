@@ -13,16 +13,19 @@ mod parent;
 pub mod pdf;
 mod places;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use blocks::block::BBox;
 use config::LlmAided;
+use cores::Content;
 use pdfdoc::render::Options as Drawing;
 use wire::{Broken, Bytes, Wire, record};
 
+use crate::error::{Error, Result};
+use crate::input::Output;
 use crate::pdf::{Ocr, Options, Stop};
 use crate::selection::Selection;
+use crate::shots;
 
 pub use child::work;
 pub use parent::ask;
@@ -36,9 +39,11 @@ const TIMED_OUT: i32 = 75;
 
 /// What goes over the connection besides questions about models.
 mod kind {
-    /// To the new process: what it may use and has to do, and then the file.
+    /// To the new process: what it may use and has to do, and then where the
+    /// file is or what is in it.
     pub const TASK: u8 = 0;
     pub const FILE: u8 = 1;
+    pub const BYTES: u8 = 5;
     /// The answer to a question, or why there is none.
     pub const ANSWER: u8 = 2;
     pub const FAILURE: u8 = 3;
@@ -48,6 +53,8 @@ mod kind {
     pub const DONE: u8 = 255;
     /// A message for the log.
     pub const LOG: u8 = 254;
+    /// Says from time to time that the process is still there.
+    pub const ALIVE: u8 = 253;
 }
 
 /// Whether this program has called [`work`], so that it can be started again
@@ -60,10 +67,30 @@ pub fn is_possible() -> bool {
     IS_POSSIBLE.load(Ordering::Relaxed)
 }
 
+/// What another process is to read. It opens a file itself, so that nobody has
+/// it in memory before it is known what it is.
+#[derive(Clone, Copy)]
+pub enum Held<'a> {
+    File(&'a Path),
+    Bytes(&'a [u8]),
+}
+
+impl Held<'_> {
+    /// Its content, for work in this process.
+    pub fn content(self) -> Result<Content> {
+        match self {
+            Self::File(path) => Content::of(path).map_err(|e| Error::failed(format!("{}: {e}", path.display()))),
+            Self::Bytes(data) => Ok(data.to_vec().into()),
+        }
+    }
+}
+
 /// What a new process has to do with a file.
 pub enum Task {
-    /// Convert it: a document.
-    Convert { from: From, options: Box<Options> },
+    /// Convert it: a document, or a file that is written.
+    Convert { from: From, options: Box<Options>, to: Option<Output> },
+    /// Find out its kind.
+    Kind { path: PathBuf },
     /// Find out its kind and what it says about itself.
     Describe { path: PathBuf },
     /// What a PDF says about itself.
@@ -72,8 +99,17 @@ pub enum Task {
     Count,
     /// Divide long pages of a PDF: the new one and its plan, if there are any.
     Divide(paginate::Options),
-    /// Draw a page of a PDF, or a place on it in shares of the page.
-    Draw { page: usize, place: Option<BBox> },
+    /// Make a picture of a page.
+    Draw(shots::Spot),
+    /// Write a picture in another format.
+    Encode(shots::Format),
+}
+
+impl Task {
+    /// Whether it is done soon and somebody waits for it.
+    fn is_small(&self) -> bool {
+        !matches!(self, Self::Convert { .. } | Self::Divide(_))
+    }
 }
 
 /// What is known about a file besides its content.
@@ -95,24 +131,25 @@ record! { Means { cores, most, level } }
 
 impl Wire for From {
     fn put(&self, out: &mut Vec<u8>) {
-        let text = |path: &PathBuf| path.to_string_lossy().into_owned();
         match self {
-            Self::Path(path) => (0u8, text(path)).put(out),
+            Self::Path(path) => {
+                out.push(0);
+                path.put(out);
+            }
             Self::Sent { extension, page } => {
                 (1u8, extension.clone()).put(out);
-                (page.uri.clone(), page.folder.as_ref().map(text), page.encoding.clone()).put(out);
+                (page.uri.clone(), page.folder.clone(), page.encoding.clone()).put(out);
             }
         }
     }
 
     fn get(from: &mut Bytes) -> wire::Result<Self> {
-        let (kind, text): (u8, String) = from.get()?;
-        Ok(match kind {
-            0 => Self::Path(text.into()),
+        Ok(match from.get::<u8>()? {
+            0 => Self::Path(from.get()?),
             _ => {
-                let (uri, folder, encoding): (_, Option<String>, _) = from.get()?;
-                let page = markup::page::Source { uri, folder: folder.map(PathBuf::from), encoding };
-                Self::Sent { extension: text, page }
+                let extension = from.get()?;
+                let (uri, folder, encoding) = from.get()?;
+                Self::Sent { extension, page: markup::page::Source { uri, folder, encoding } }
             }
         })
     }
@@ -208,14 +245,15 @@ impl Wire for Options {
 impl Wire for Task {
     fn put(&self, out: &mut Vec<u8>) {
         match self {
-            Self::Convert { from, options } => {
+            Self::Convert { from, options, to } => {
                 out.push(0);
                 from.put(out);
                 options.put(out);
+                to.put(out);
             }
             Self::Describe { path } => {
                 out.push(1);
-                path.to_string_lossy().into_owned().put(out);
+                path.put(out);
             }
             Self::Properties => out.push(2),
             Self::Count => out.push(3),
@@ -223,24 +261,31 @@ impl Wire for Task {
                 out.push(4);
                 put_long(long, out);
             }
-            Self::Draw { page, place } => {
+            Self::Draw(spot) => {
                 out.push(5);
-                (*page, *place).put(out);
+                spot.put(out);
+            }
+            Self::Encode(format) => {
+                out.push(6);
+                format.put(out);
+            }
+            Self::Kind { path } => {
+                out.push(7);
+                path.put(out);
             }
         }
     }
 
     fn get(from: &mut Bytes) -> wire::Result<Self> {
         Ok(match from.get::<u8>()? {
-            0 => Self::Convert { from: from.get()?, options: from.get()? },
-            1 => Self::Describe { path: from.get::<String>()?.into() },
+            0 => Self::Convert { from: from.get()?, options: from.get()?, to: from.get()? },
+            1 => Self::Describe { path: from.get()? },
             2 => Self::Properties,
             3 => Self::Count,
             4 => Self::Divide(get_long(from)?),
-            5 => {
-                let (page, place) = from.get()?;
-                Self::Draw { page, place }
-            }
+            5 => Self::Draw(from.get()?),
+            6 => Self::Encode(from.get()?),
+            7 => Self::Kind { path: from.get()? },
             _ => return Err(Broken),
         })
     }

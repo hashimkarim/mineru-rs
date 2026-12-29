@@ -2,7 +2,8 @@ use std::io::{Cursor, Read};
 
 use blocks::block::Block;
 use blocks::document::Tier;
-use mineru::input;
+use mineru::apart::Held;
+use mineru::input::{self, Form, Origin, Output};
 use mineru::pdf::Options;
 use mineru::selection::Selection;
 use render::markdown;
@@ -12,8 +13,7 @@ use serde_json::{Value, json};
 /// the middle JSON.
 pub fn lines(path: &str, tier: Tier) -> Vec<Value> {
     let models = crate::models();
-    let data = std::fs::read(path).expect("a readable file");
-    let mut document = match input::convert(data, path.as_ref(), &models, &Options::new(tier)) {
+    let mut document = match input::convert(path.as_ref(), &models, &Options::new(tier)) {
         Ok(document) => document,
         Err(e) => {
             eprintln!("{e}");
@@ -39,9 +39,17 @@ pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
     for pages in ["", "1,3-4,r2"] {
         let mut options = Options::new(tier);
         options.pages = Selection::parse(pages).expect("a valid selection");
-        let data = std::fs::read(path).expect("a readable file");
-        let archive = match input::convert(data, path.as_ref(), &models, &options) {
-            Ok(document) => render::output::zip(document, &Default::default()).expect("an archive"),
+        // As the program does it.
+        let to = std::env::temp_dir().join(format!("archive-{}", std::process::id()));
+        let output = Output { to: to.clone(), form: Form::Zip, delimiters: Default::default() };
+        let (file, origin) = (Held::File(path.as_ref()), Origin::Path(path.as_ref()));
+        let archive = match input::write(file, origin, &models, &options, output) {
+            Ok(written) => {
+                written.ending.expect("an archive");
+                let archive = std::fs::read(&to).expect("the archive");
+                let _ = std::fs::remove_file(&to);
+                archive
+            }
             Err(e) => {
                 out.push(json!({"file": path, "pages": pages, "error": e.code.name()}));
                 continue;

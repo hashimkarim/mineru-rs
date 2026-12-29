@@ -1,5 +1,7 @@
 //! Words that stand in the database and in answers.
 
+pub use mineru::shots::Format as PictureFormat;
+
 /// An enum of words, which is written and read as such.
 macro_rules! names {
     ($($(#[$note:meta])* $kind:ident { $($(#[$about:meta])* $item:ident = $name:literal),* $(,)? })*) => {$(
@@ -72,8 +74,6 @@ names! {
     }
 
     WatchStatus { Active = "active", Unreachable = "unreachable" }
-
-    PictureFormat { Jpeg = "jpeg", Png = "png", Webp = "webp" }
 
     /// Where a parse server is.
     Local { Disabled = "disabled", Managed = "managed", SelfHosted = "self_hosted" }

@@ -167,7 +167,7 @@ impl Library {
         let mut out = Vec::new();
         if about.is_dir() {
             each_file(Path::new(&path), &mut |file| {
-                out.push(file.into());
+                out.extend(file.to_str().map(String::from));
                 Ok(())
             })?;
         }

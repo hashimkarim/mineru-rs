@@ -2,6 +2,7 @@
 `vlm-server` gives to llama.cpp's server, from Python and from the port."""
 import itertools, multiprocessing, os, stat, subprocess, sys, tempfile
 
+from meant import Meant
 from mineru.kit.vlm_server import llama_cpp_server as reference
 
 MODEL = os.path.join(os.environ["MINERU_HOME"], "models/MinerU2.5-Pro-2605-1.2B-GGUF/MinerU2.5-Pro-2605-1.2B-Q8_0.gguf")
@@ -44,6 +45,7 @@ def compare(case):
 
 def main(program):
     equal = failed = errors = on_card = 0
+    meant = Meant("vlm_server")
     with tempfile.TemporaryDirectory() as folder, multiprocessing.get_context("fork").Pool(5, maxtasksperchild=1) as pool:
         fake = os.path.join(folder, "llama-server")
         with open(fake, "w") as file:
@@ -52,6 +54,7 @@ def main(program):
         cases = [(program, fake, *case) for case in itertools.product(ARGS, VARIABLES)]
         for args, variables, expected, own, stderr in pool.imap(compare, cases, chunksize=1):
             errors += expected is None
+            meant.note(f"{' '.join(args)} with {variables}".replace(folder, "FOLDER"), "error" if expected is None else "")
             on_card += expected is not None and "MINERU_MODEL_ONNX_DEVICE" in variables and "99" in expected[0]
             equal += own == expected
             if own != expected:
@@ -59,6 +62,7 @@ def main(program):
                 if failed < 12:
                     print("DIFFERS", args, variables, "\n  ", expected and expected[1], "\n  ", own and own[1], stderr)
     print(f"{equal} of {equal + failed} equal, {errors} of them errors, {on_card} on the card as the other models are")
+    failed += meant.finish()
     print("FAIL" if failed or not on_card else "PASS")
     return failed > 0 or not on_card
 

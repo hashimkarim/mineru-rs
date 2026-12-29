@@ -2,22 +2,23 @@
 //! and `kit/batch_parse.py`.
 
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use blocks::document::{Document, Tier};
+use blocks::document::Tier;
 use client::{Failure, OFFICIAL, Order, Remote};
-use config::expand as expand_user;
+use mineru::apart::Held;
 use mineru::error::{Code, Error, Result};
-use mineru::input::{self, split_name};
+use mineru::input::{self, Form, Origin, Output, split_name};
 use mineru::models::Models;
 use mineru::pdf::{Ocr, Options};
 use mineru::selection::Selection;
 use mineru::settings;
-use render::{Delimiters, output};
 
-use crate::args::{Args, Opt};
+use crate::args::{Args, Opt, Word};
 use crate::say::say;
 use crate::{End, misuse, usage};
 
@@ -81,6 +82,14 @@ impl Format {
         }
     }
 
+    fn form(self) -> Form {
+        match self {
+            Self::Markdown => Form::Markdown,
+            Self::MiddleJson => Form::MiddleJson,
+            Self::Zip => Form::Zip,
+        }
+    }
+
     fn extension(self) -> &'static str {
         match self {
             Self::Markdown => ".md",
@@ -115,6 +124,15 @@ fn expand(inputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
     Ok(out)
 }
 
+/// The name without its extension, which need not be text.
+fn stem(path: &Path) -> &OsStr {
+    let name = path.file_name().unwrap_or_default();
+    match name.as_bytes().iter().rposition(|byte| *byte == b'.') {
+        Some(at) if at > 0 && at + 1 < name.len() => OsStr::from_bytes(&name.as_bytes()[..at]),
+        _ => name,
+    }
+}
+
 /// Where the result for each file goes.
 fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool) -> Result<Vec<PathBuf>> {
     if is_batch && output.exists() && !output.is_dir() {
@@ -131,7 +149,11 @@ fn destinations(paths: &[PathBuf], output: &Path, format: Format, is_batch: bool
     let mut seen: HashMap<PathBuf, &PathBuf> = HashMap::new();
     let mut out = Vec::new();
     for source in paths {
-        let own = || output.join(format!("{}{}", split_name(source).0, format.extension()));
+        let own = || {
+            let mut name = stem(source).to_os_string();
+            name.push(format.extension());
+            output.join(name)
+        };
         let to = if is_folder { own() } else { output.to_path_buf() };
         let place = real(&to);
         if sources.contains(&place) {
@@ -199,15 +221,15 @@ impl From<Failure> for Miss {
 }
 
 impl Converter {
-    fn convert(&self, path: &Path) -> std::result::Result<Document, Miss> {
+    /// Converts a file and writes the result. Within it is why it could not be
+    /// written.
+    fn convert(&self, path: &Path, to: Output) -> std::result::Result<std::result::Result<(), String>, Miss> {
         check(path)?;
-        match self {
-            Self::Here { models, options } => {
-                let data = fs::read(path).map_err(|e| Error::failed(format!("{}: {e}", path.display())))?;
-                Ok(input::convert(data, path, models, options)?)
-            }
-            Self::There { server, order } => Ok(server.convert(path, order, |_| {})?.document),
-        }
+        let written = match self {
+            Self::Here { models, options } => input::write(Held::File(path), Origin::Path(path), models, options, to)?,
+            Self::There { server, order } => to.write(server.convert(path, order, |_| {})?.document),
+        };
+        Ok(written.ending.map(drop))
     }
 }
 
@@ -232,15 +254,6 @@ fn check_tier(path: &Path, tier: Tier) -> Result<()> {
     Ok(())
 }
 
-fn save(document: Document, to: &Path, format: Format, delimiters: &Delimiters) -> Result<()> {
-    let content = match format {
-        Format::Markdown => output::markdown(&document, delimiters).into_bytes(),
-        Format::MiddleJson => output::middle_json(document).map_err(Error::failed)?.into_bytes(),
-        Format::Zip => output::zip(document, delimiters).map_err(Error::failed)?,
-    };
-    fs::write(to, content).map_err(|e| Error::failed(format!("{}: {e}", to.display())))
-}
-
 /// The errors after which the other files are still worth a try.
 const ABOUT_FILE: [&str; 6] = [
     "file_corrupted",
@@ -252,13 +265,13 @@ const ABOUT_FILE: [&str; 6] = [
     "file_permission_denied",
 ];
 
-pub fn run(words: &[&str]) -> Result<ExitCode, End> {
+pub fn run(words: &[OsString]) -> Result<ExitCode, End> {
     let args = Args::read(words, OPTIONS)?;
     if args.has("--help") {
         print!("{}", crate::say::help(HELP));
         return Ok(ExitCode::SUCCESS);
     }
-    let output = args.value("--output").ok_or_else(|| misuse("Missing option '-o' / '--output'.".into()))?;
+    let output = args.word("--output").ok_or_else(|| misuse("Missing option '-o' / '--output'.".into()))?;
     let config = settings::load()?;
     let given = args.value("--tier").map(tier).transpose()?;
     let mode = args.value("--ocr-mode").unwrap_or("auto");
@@ -283,13 +296,13 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
     if args.rest.is_empty() {
         return Err(usage(say!("At least one input path is required.")).into());
     }
-    let inputs: Vec<PathBuf> = args.rest.iter().map(|path| expand_user(path)).collect();
+    let inputs: Vec<PathBuf> = args.rest.iter().map(Word::path).collect();
     let is_batch = inputs.len() > 1 || inputs[0].is_dir();
     let paths = expand(&inputs)?;
     if paths.is_empty() {
         return Err(usage(say!("No input files found.")).into());
     }
-    let destinations = destinations(&paths, &expand_user(output), format, is_batch)?;
+    let destinations = destinations(&paths, &output.path(), format, is_batch)?;
     let folder = destinations[0].parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(folder).map_err(|e| usage(format!("{}: {e}", folder.display())))?;
     if let (false, Converter::Here { .. }, Some(tier)) = (is_batch, &converter, given) {
@@ -302,8 +315,9 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
             true => say!("Unsupported file type: {path}", path = path.display()),
             false => e.to_string(),
         };
-        let document = match converter.convert(path) {
-            Ok(document) => document,
+        let output = Output { to: to.clone(), form: format.form(), delimiters: delimiters.clone() };
+        let saved = match converter.convert(path, output) {
+            Ok(saved) => saved,
             Err(Miss { why: e, .. }) if !is_batch => {
                 return Err(Error::failed(say!(
                     "Failed to parse {path}: {error}",
@@ -338,9 +352,9 @@ pub fn run(words: &[&str]) -> Result<ExitCode, End> {
                 continue;
             }
         };
-        if let Err(e) = save(document, to, format, &delimiters) {
+        if let Err(e) = saved {
             if !is_batch {
-                return Err(e.into());
+                return Err(Error::failed(e).into());
             }
             failed += 1;
             is_stopped = true;
@@ -385,5 +399,8 @@ mod tests {
         assert_eq!(split("a/b.c.pdf"), ("b.c".into(), "pdf".into()));
         assert_eq!(split(".pdf"), (".pdf".into(), String::new()));
         assert_eq!(split("a."), ("a.".into(), String::new()));
+        for name in ["a/b.c.pdf", ".pdf", "a.", "a"] {
+            assert_eq!(stem(name.as_ref()), &*split(name).0);
+        }
     }
 }

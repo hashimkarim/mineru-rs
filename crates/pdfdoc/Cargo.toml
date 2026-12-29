@@ -12,6 +12,7 @@ docvortex-core.workspace = true
 docvortex-pdfium.workspace = true
 encoding_rs.workspace = true
 imgops.workspace = true
+memchr.workspace = true
 pdfium.workspace = true
 pdfobj.workspace = true
 pyext.workspace = true

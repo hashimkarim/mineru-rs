@@ -55,7 +55,7 @@ fn line_before(data: &[u8], end: usize) -> Read<(&[u8], usize)> {
 }
 
 fn find(data: &[u8], word: &[u8]) -> Option<usize> {
-    data.windows(word.len()).position(|w| w == word)
+    memchr::memmem::find(data, word)
 }
 
 /// Numbers and places of all that looks like the start of an object.

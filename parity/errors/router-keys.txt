@@ -1,0 +1,29 @@
+404 model_not_found	/v1/models/x: GET /v1/models/x
+404 file_not_found	/v1/files/x: GET /v1/files/x
+404 task_not_found	/v1/tasks/x: GET /v1/tasks/x
+401 invalid_api_key	no key: POST /v1/tasks
+401 invalid_api_key	wrong key: POST /v1/tasks
+404 task_not_found	of another: GET /v1/tasks/job#0
+404 file_not_found	file of another: GET /v1/files/file#1/content
+404 task_not_found	cancel of another: POST /v1/tasks/job#0/cancel
+404 task_not_found	of another: GET /v1/tasks/job#0 (time 2)
+404 file_not_found	file of another: GET /v1/files/file#1/content (time 2)
+404 task_not_found	cancel of another: POST /v1/tasks/job#0/cancel (time 2)
+401 invalid_api_key	workers for None: GET /v1/router/workers
+401 invalid_api_key	workers for {'Authorization': 'Bearer secret'}: GET /v1/router/workers
+401 invalid_api_key	workers for {'Authorization': 'manager'}: GET /v1/router/workers
+400 invalid_request	add 0: POST /v1/router/workers
+400 invalid_request	add 1: POST /v1/router/workers
+400 invalid_request	add 2: POST /v1/router/workers
+400 invalid_request	add 3: POST /v1/router/workers
+400 invalid_request	add 4: POST /v1/router/workers
+400 invalid_request	add 5: POST /v1/router/workers
+400 invalid_request	add 6: POST /v1/router/workers
+400 invalid_request	add 7: POST /v1/router/workers
+400 invalid_request	add no JSON: POST /v1/router/workers
+401 invalid_api_key	add without a key: POST /v1/router/workers
+405	put: PUT /v1/router/workers
+405	get one: GET /v1/router/workers/remote-1
+404 worker_not_found	remove remote-4: DELETE /v1/router/workers/remote-4 (time 2)
+404 worker_not_found	remove x: DELETE /v1/router/workers/x
+404 worker_not_found	remove local-cpu-1: DELETE /v1/router/workers/local-cpu-1

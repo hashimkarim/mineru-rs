@@ -80,8 +80,9 @@ fn run(given: &Given) -> Result<Answer> {
         let Some(path) = path else {
             return Ok(Answer { data: Some(data), ..Answer::text(asset.path.clone()) });
         };
-        let bytes = std::fs::read(&asset.path).map_err(own)?;
-        std::fs::write(&path, bytes).map_err(own)?;
+        let mut from = std::fs::File::open(&asset.path).map_err(own)?;
+        let mut to = std::fs::File::create(&path).map_err(own)?;
+        std::io::copy(&mut from, &mut to).map_err(own)?;
         data["content"] = Value::Null;
         data["output"] = json!({"status": "written", "path": path});
         return Ok(Answer { data: Some(data), ..Answer::text(say!("Written to {path}", path)) });

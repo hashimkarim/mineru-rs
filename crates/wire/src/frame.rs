@@ -25,8 +25,9 @@ pub fn send(to: &mut impl Write, number: u32, kind: u8, value: &[u8]) -> io::Res
     to.write_all(&value[sent.saturating_sub(HEAD)..])
 }
 
-/// The next message, or `None` at the end.
-pub fn receive(from: &mut impl Read) -> io::Result<Option<Frame>> {
+/// The next message, or `None` at the end. `check` says whether one of some
+/// length is taken.
+pub fn receive(from: &mut impl Read, check: impl FnOnce(u64) -> io::Result<()>) -> io::Result<Option<Frame>> {
     let mut head = [0; HEAD];
     let mut there = 0;
     while there < HEAD {
@@ -43,6 +44,7 @@ pub fn receive(from: &mut impl Read) -> io::Result<Option<Frame>> {
         bytes[..part.len()].copy_from_slice(&head[part]);
         u64::from_le_bytes(bytes)
     });
+    check(length)?;
     // Room is only made for what comes.
     let mut value = Vec::with_capacity(length.min(64 << 20) as usize);
     if from.take(length).read_to_end(&mut value)? as u64 != length {
@@ -61,9 +63,10 @@ mod tests {
         send(&mut line, 7, 2, b"abc").unwrap();
         send(&mut line, 8, 0, b"").unwrap();
         let mut from = &line[..];
-        assert_eq!(receive(&mut from).unwrap(), Some(Frame { number: 7, kind: 2, value: b"abc".into() }));
-        assert_eq!(receive(&mut from).unwrap(), Some(Frame { number: 8, kind: 0, value: Vec::new() }));
-        assert_eq!(receive(&mut from).unwrap(), None);
-        assert!(receive(&mut &line[..15]).is_err());
+        assert_eq!(receive(&mut from, |_| Ok(())).unwrap(), Some(Frame { number: 7, kind: 2, value: b"abc".into() }));
+        assert_eq!(receive(&mut from, |_| Ok(())).unwrap(), Some(Frame { number: 8, kind: 0, value: Vec::new() }));
+        assert_eq!(receive(&mut from, |_| Ok(())).unwrap(), None);
+        assert!(receive(&mut &line[..15], |_| Ok(())).is_err());
+        assert!(receive(&mut &line[..], |length| if length > 2 { Err(io::Error::other("")) } else { Ok(()) }).is_err());
     }
 }

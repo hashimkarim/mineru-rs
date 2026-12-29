@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use self::client::{Client, own};
 use self::show::{DIM, RED, Screen, Show};
-use crate::args::{Args, Opt};
+use crate::args::{Args, Opt, Word};
 use crate::say::say;
 
 /// What a command has to say.
@@ -276,7 +276,7 @@ fn given(command: &'static Command, words: &[&str]) -> std::result::Result<Given
         if name.ends_with("_id") {
             let number = text.trim().parse::<i64>();
             let refusal = |_| format!("Invalid value for '{}': '{text}' is not a valid integer.", name.to_uppercase());
-            *text = number.map_err(refusal)?.to_string();
+            *text = Word::new(number.map_err(refusal)?.to_string().as_ref());
         }
     }
     Ok(given)

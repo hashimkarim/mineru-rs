@@ -342,6 +342,11 @@ impl Document {
     pub fn draw(&self, index: usize, options: Options) -> Result<(Rgb, f64)> {
         draw(&self.pdf.page(index)?, options)
     }
+
+    /// The same as a viewer shows it.
+    pub fn draw_with_forms(&self, index: usize, options: Options) -> Result<Rgb> {
+        draw_with_forms(&self.pdf.page(index)?, options)
+    }
 }
 
 #[cfg(test)]

@@ -142,7 +142,7 @@ impl Selection {
     pub fn take(&self, document: &Document) -> Result<Option<Selected>> {
         let Some(pages) = self.pages(document.page_count())? else { return Ok(None) };
         // A copy without a form environment, as that changes pages.
-        let pdf = pdfdoc::library()?.open_bytes(document.data().to_vec(), None)?;
+        let pdf = pdfdoc::library()?.open_bytes(document.data().clone(), None)?;
         match pdf.copy_pages(&pages) {
             Ok(data) if !data.is_empty() => return Ok(Some(Selected { data, pages, broken: Vec::new() })),
             Ok(_) => LOG.warning("PDFium wrote an empty file; trying again without broken pages"),

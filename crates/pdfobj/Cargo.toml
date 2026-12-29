@@ -9,9 +9,11 @@ publish.workspace = true
 [dependencies]
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
+cores.workspace = true
 flate2.workspace = true
 indexmap = "2"
 md-5 = "0.10"
+memchr.workspace = true
 sha2.workspace = true
 
 [lints]

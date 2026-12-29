@@ -1,0 +1,102 @@
+exit code 1	mineru scan ROOT/commands/missing
+exit code 1	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier flash -p x
+exit code 1	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier flash -p 77
+exit code 2	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier flash -f html
+exit code 1	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier flash --remote --no-wait
+exit code 1	mineru parse ROOT/commands/mammoth.js-external-picture.docx --tier flash -p 1
+exit code 1	mineru parse ROOT/commands/mammoth.js-external-picture.docx --tier flash -p x
+exit code 1	mineru parse ROOT/commands/mammoth.js-external-picture.docx --tier flash -p 77
+exit code 2	mineru parse ROOT/commands/mammoth.js-external-picture.docx --tier flash -f html
+exit code 1	mineru parse ROOT/commands/mammoth.js-external-picture.docx --tier flash --remote --no-wait
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash --json
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash --limit 500
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash -p 1
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash --no-marker
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash -p x
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash -p 77
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash -o ROOT/commands/out/x.md
+exit code 2	mineru parse ROOT/commands/notes.txt --tier flash -f html
+exit code 1	mineru parse ROOT/commands/notes.txt --tier flash --remote --no-wait
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash --json
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash --limit 500
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash -p 1
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash --no-marker
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash -p x
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash -p 77
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash -o ROOT/commands/out/x.md
+exit code 2	mineru parse ROOT/commands/broken.pdf --tier flash -f html
+exit code 1	mineru parse ROOT/commands/broken.pdf --tier flash --remote --no-wait
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash --json
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash --limit 500
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash -p 1
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash --no-marker
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash -p x
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash -p 77
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash -o ROOT/commands/out/x.md
+exit code 2	mineru parse ROOT/commands/missing.pdf --tier flash -f html
+exit code 1	mineru parse ROOT/commands/missing.pdf --tier flash --remote --no-wait
+exit code 1	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf
+exit code 1	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier basic --json
+exit code 1	mineru invalidate ROOT/commands/notes.txt --tier flash
+exit code 1	mineru invalidate ROOT/commands/notes.txt
+exit code 1	mineru show file ROOT/commands/missing.pdf
+exit code 1	mineru show file ROOT/commands/missing.pdf --json
+exit code 1	mineru invalidate ROOT/commands/missing.pdf --tier flash
+exit code 1	mineru invalidate ROOT/commands/missing.pdf
+exit code 1	mineru read doc:26496ac
+exit code 1	mineru read doc:26496ac --json --limit 300
+exit code 1	mineru read doc:26496ac --limit 300
+exit code 1	mineru read doc:26496ac/tier:flash/page:99
+exit code 1	mineru read doc:26496ac/tier:flash/page:99 --json --limit 300
+exit code 1	mineru read doc:26496ac/tier:flash/page:99 --limit 300
+exit code 1	mineru read doc:26496ac/tier:flash/page:1 -f image -o ROOT/commands/x.gif
+exit code 1	mineru read doc:26496ac/tier:flash/page:1 -o ROOT/commands/x.md
+exit code 1	mineru read doc:86d90f5
+exit code 1	mineru read doc:86d90f5 --json --limit 300
+exit code 1	mineru read doc:86d90f5 --limit 300
+exit code 1	mineru read doc:86d90f5/tier:flash/page:99
+exit code 1	mineru read doc:86d90f5/tier:flash/page:99 --json --limit 300
+exit code 1	mineru read doc:86d90f5/tier:flash/page:99 --limit 300
+exit code 1	mineru read doc:86d90f5/tier:flash/page:1 -f image -o ROOT/commands/x.gif
+exit code 1	mineru read doc:86d90f5/tier:flash/page:1 -f image -o ROOT/commands/x.png
+exit code 1	mineru read doc:86d90f5/tier:flash/page:1 -o ROOT/commands/x.md
+exit code 1	mineru read doc:74d0d94
+exit code 1	mineru read doc:74d0d94 --json --limit 300
+exit code 1	mineru read doc:74d0d94 --limit 300
+exit code 1	mineru read doc:74d0d94/tier:flash/page:99
+exit code 1	mineru read doc:74d0d94/tier:flash/page:99 --json --limit 300
+exit code 1	mineru read doc:74d0d94/tier:flash/page:99 --limit 300
+exit code 1	mineru read doc:74d0d94/tier:flash/page:1 -f image -o ROOT/commands/x.gif
+exit code 1	mineru read doc:74d0d94/tier:flash/page:1 -f image -o ROOT/commands/x.png
+exit code 1	mineru read doc:74d0d94/tier:flash/page:1 -o ROOT/commands/x.md
+exit code 1	mineru read doc:1e0651b
+exit code 1	mineru read doc:1e0651b --json --limit 300
+exit code 1	mineru read doc:1e0651b --limit 300
+exit code 1	mineru read doc:1e0651b/tier:flash/page:99
+exit code 1	mineru read doc:1e0651b/tier:flash/page:99 --json --limit 300
+exit code 1	mineru read doc:1e0651b/tier:flash/page:99 --limit 300
+exit code 1	mineru read doc:1e0651b/tier:flash/page:1 -f image -o ROOT/commands/x.gif
+exit code 1	mineru read doc:1e0651b/tier:flash/page:1 -o ROOT/commands/x.md
+exit code 1	mineru show parse 99
+exit code 1	mineru show scan 99
+exit code 1	mineru config get x
+exit code 1	mineru config set x 1
+exit code 1	mineru config exclude-rules remove 1 (time 2)
+exit code 1	mineru config parsing-rules add *.pdf --pages x
+exit code 1	mineru watch rescan 1
+exit code 1	mineru watch rescan ROOT/commands
+exit code 1	mineru watch remove 9
+exit code 2	mineru
+exit code 2	mineru x
+exit code 2	mineru parse
+exit code 2	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --tier x
+exit code 2	mineru parse ROOT/commands/022b5843eb82c5e76fb3da69a0c432187f6c_pg1_pg1.pdf --no
+exit code 2	mineru list
+exit code 2	mineru list files -n x
+exit code 2	mineru show parse x
+exit code 2	mineru --no
+exit code 2	mineru config set x
+exit code 1	mineru list files (time 2)

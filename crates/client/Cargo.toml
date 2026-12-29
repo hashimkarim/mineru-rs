@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 private.workspace = true
 blocks.workspace = true
+cores.workspace = true
 getrandom.workspace = true
 httpdate.workspace = true
 media.workspace = true

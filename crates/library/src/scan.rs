@@ -236,6 +236,11 @@ impl Library {
     fn look_in(&self, folder: &Path, watch: Option<i64>, counts: &mut Counts) -> Result<()> {
         each_file(folder, &mut |path| {
             counts.seen += 1;
+            // The library holds paths as text, so it cannot say which file this is.
+            let Some(path) = path.to_str() else {
+                counts.error += 1;
+                return Ok(());
+            };
             if !kinds::is_looked_for(&kinds::extension(path)) || kinds::is_lock(path) {
                 counts.unsupported += 1;
             } else if self.store.is_excluded(path)? {

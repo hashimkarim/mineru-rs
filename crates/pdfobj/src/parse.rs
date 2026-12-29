@@ -2,6 +2,8 @@
 //! the classes in `pypdf/generic`. What a damaged object turns into, and
 //! whether its error reaches the caller, decides which files are read with OCR.
 
+use memchr::memmem;
+
 use crate::lexer::white;
 use crate::{Dict, File, Object, Stream};
 
@@ -408,7 +410,7 @@ impl<'a> Reader<'a> {
             Some(length) => length.clone(),
         };
         let start = self.at;
-        let end_word = |rest: &[u8]| rest.windows(9).position(|word| word == b"endstream");
+        let end_word = |rest: &[u8]| memmem::find(rest, b"endstream");
         let mut raw = match length {
             Object::Int(length @ 0..) => {
                 let length = usize::try_from(length).unwrap_or(usize::MAX);
@@ -445,7 +447,7 @@ impl<'a> Reader<'a> {
             return Err(Fault::Limit);
         }
         let read = &self.data[start..end];
-        let word = read.windows(9).position(|word| word == b"endstream").ok_or(Fault::Wrong)?;
+        let word = memmem::find(read, b"endstream").ok_or(Fault::Wrong)?;
         self.at = start + word + 9;
         Ok(&read[..word.checked_sub(1).unwrap_or(read.len() - 1)])
     }

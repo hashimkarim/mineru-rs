@@ -311,7 +311,7 @@ fn type1_names(file: &File, descriptor: &Dict) -> Option<HashSet<String>> {
 }
 
 fn find(data: &[u8], word: &[u8]) -> Option<usize> {
-    data.windows(word.len()).position(|w| w == word)
+    memchr::memmem::find(data, word)
 }
 
 /// The keys of the `CharStrings` in the encrypted part of a Type 1 font.

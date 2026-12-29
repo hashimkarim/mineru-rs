@@ -3,14 +3,14 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use blocks::block::{Block, Content, Kind};
 use blocks::document::{Divided, Document, Properties, Tier};
 use blocks::post::Page;
 use blocks::span::Span;
-use mineru::apart::pdf;
-use mineru::input;
+use cores::Content as Bytes;
+use mineru::apart::{Held, pdf};
+use mineru::input::{self, Origin};
 use pyext::log::Logger;
 use rusqlite::{OptionalExtension, Transaction, params};
 
@@ -41,16 +41,22 @@ fn stale<T>(message: &str) -> Result<T> {
 
 /// What is read for a batch.
 struct Input {
-    /// The file, or the divided one that stands for it.
-    data: Arc<[u8]>,
+    /// The divided file that stands for the one that is read.
+    divided: Option<Bytes>,
     /// How it is called, with the extension of what it is.
     path: PathBuf,
-    is_own_file: bool,
     pages: Pages,
     /// The plan of the divided file.
     plan: Option<String>,
     /// Whether it was found out that no page is to be divided.
     is_undividable: bool,
+}
+
+impl Input {
+    /// What is read. `path` is only a name if there is a divided file.
+    fn held(&self) -> Held<'_> {
+        self.divided.as_ref().map_or(Held::File(&self.path), |pdf| Held::Bytes(pdf))
+    }
 }
 
 /// What a batch is about.
@@ -209,19 +215,17 @@ impl Library {
         if kinds::is_lock(&file.path) {
             return fault("file_type_unsupported", "Office temporary lock files are not supported");
         }
-        let failed = |e: String| Fault::new("parse_failed", e);
-        let path = PathBuf::from(&file.path);
-        let data: Arc<[u8]> = fs::read(&path).map_err(|e| failed(e.to_string()))?.into();
-        let kind = input::kind(&data, &path, &self.models).map_err(|e| failed(e.message))?;
+        let kind = input::kind(Path::new(&file.path), &self.models).map_err(failed)?;
         let is_uncounted = kind == "pdf" && file.ext != "pdf" && batch.coordinate_page_count.is_none();
         let pages = if is_uncounted { Pages::default() } else { Pages::read(&batch.page_range)? };
         let task = Task { batch, file, kind, pages, is_uncounted };
-        let outcome = self.read_file(&task, data)?;
+        let outcome = self.read_file(&task)?;
         self.publish(&task, outcome)
     }
 
-    fn read_file(&self, task: &Task, data: Arc<[u8]>) -> Result<Outcome> {
-        let input = self.input_of(task, data.clone())?;
+    fn read_file(&self, task: &Task) -> Result<Outcome> {
+        let input = self.input_of(task)?;
+        let file = Held::File(Path::new(&task.file.path));
         let tier = task.batch.tier;
         let has_pages = input::split_name(&input.path).1.to_lowercase() == "pdf" || task.is_pdf();
         let pages = if has_pages { input.pages.clone() } else { Pages::default() };
@@ -235,23 +239,22 @@ impl Library {
             if input.is_undividable {
                 options.long_pages = None;
             }
-            let data = input.data.to_vec();
-            let document = input::convert(data, &input.path, &self.models, &options);
+            let document = input::convert_from(input.held(), Origin::Path(&input.path), &self.models, &options);
             (document.map_err(failed)?, "local")
         } else {
             self.read_elsewhere(task, &input, &pages)?
         };
-        if let Some(plan) = &input.plan {
+        if let (Some(plan), Some(pdf)) = (&input.plan, &input.divided) {
             if document.divided.is_some() {
                 return fault("invalid_pagination_sidecar", "Parser split an already frozen PDF");
             }
-            document.divided = Some(Divided { pdf: input.data.clone(), plan: plan.clone() });
+            document.divided = Some(Divided { pdf: pdf.clone(), plan: plan.clone() });
             document.properties = Properties::default();
             if !task.is_picture() {
-                document.properties = pdf::properties(&data).map_err(failed)?;
+                document.properties = pdf::properties(file).map_err(failed)?;
             }
         }
-        let plan = check(task, &input, &document, &data)?;
+        let plan = check(task, &input, &document, file)?;
         if document.pages.is_empty() {
             return fault("parse_empty", "Parse completed but returned no pages");
         }
@@ -260,11 +263,10 @@ impl Library {
 
     /// Finds out what to read: a file whose pages were divided before is read
     /// as it was divided then.
-    fn input_of(&self, task: &Task, data: Arc<[u8]>) -> Result<Input> {
+    fn input_of(&self, task: &Task) -> Result<Input> {
         let sha256 = &task.batch.sha256;
         let path = PathBuf::from(&task.file.path);
-        let mut out =
-            Input { data, path, is_own_file: true, pages: task.pages.clone(), plan: None, is_undividable: false };
+        let mut out = Input { divided: None, path, pages: task.pages.clone(), plan: None, is_undividable: false };
         let is_picture = task.is_picture();
         let count = self.store.find_doc(sha256)?.and_then(|doc| doc.page_count).filter(|count| *count > 0);
         let Some(count) = count.filter(|_| is_picture || task.is_pdf()) else { return Ok(out) };
@@ -286,8 +288,10 @@ impl Library {
             if plan.output_count != count {
                 continue;
             }
-            let pdf = fs::read(crate::batches::pdf_path(&path)).map_err(|e| e.to_string());
-            let Ok(pdf) = pdf.and_then(|pdf| plan.check_file(&pdf).map(|()| pdf)) else {
+            let pdf = crate::batches::pdf_path(&path);
+            let checked = plan.check_file(Held::File(&pdf));
+            // Nobody but this program writes it.
+            let Ok(pdf) = checked.and_then(|()| Bytes::of(&pdf).map_err(|e| e.to_string())) else {
                 is_damaged = true;
                 continue;
             };
@@ -298,9 +302,8 @@ impl Library {
             } else if task.batch.coordinate_page_count == Some(plan.source_count) {
                 out.pages = plan.translate(&task.pages);
             }
-            out.data = pdf.into();
+            out.divided = Some(pdf);
             out.path.set_extension("pdf");
-            out.is_own_file = false;
             out.plan = Some(plan.json);
             return Ok(out);
         }
@@ -310,7 +313,7 @@ impl Library {
         if is_picture {
             return stale("Multi-page image requires the missing frozen PDF");
         }
-        if !earlier.is_empty() && (pdf::count(&out.data).map_err(failed)? as i64) < count {
+        if !earlier.is_empty() && (pdf::count(out.held()).map_err(failed)? as i64) < count {
             return stale("Derived page range requires the missing frozen PDF");
         }
         if out.pages.is_empty() {
@@ -318,7 +321,7 @@ impl Library {
         }
         let Some(long) = input::long_pages()?.filter(|_| out.pages != Pages::range(1, count)) else { return Ok(out) };
         // Pages are divided in the same way whichever of them are read.
-        let Some((divided, plan)) = pdf::divide(&out.data, &long)? else {
+        let Some((divided, plan)) = pdf::divide(out.held(), &long)? else {
             out.is_undividable = true;
             return Ok(out);
         };
@@ -327,9 +330,8 @@ impl Library {
         if out.pages.is_empty() {
             return fault("page_range_invalid", format!("No source pages matched {}", task.pages));
         }
-        out.data = divided.into();
+        out.divided = Some(divided.into());
         out.path.set_extension("pdf");
-        out.is_own_file = false;
         out.plan = Some(plan.json);
         Ok(out)
     }
@@ -399,13 +401,14 @@ impl Library {
         remote.with_pictures = false;
         let order = client::Order { tier: Some(task.batch.tier), ocr: None, pages: pages.to_string() };
         let folder;
-        let path = if input.is_own_file {
-            input.path.clone()
-        } else {
-            folder = private::Folder::new("mineru-library-").map_err(Fault::internal)?;
-            let path = folder.path().join(input.path.file_name().unwrap_or_default());
-            fs::write(&path, &input.data)?;
-            path
+        let path = match &input.divided {
+            None => input.path.clone(),
+            Some(pdf) => {
+                folder = private::Folder::new("mineru-library-").map_err(Fault::internal)?;
+                let path = folder.path().join(input.path.file_name().unwrap_or_default());
+                fs::write(&path, pdf)?;
+                path
+            }
         };
         let outcome = remote.convert(&path, &order, |_| {}).map_err(|failure| {
             let mut fault = Fault::from(failure);
@@ -572,13 +575,13 @@ fn failed(e: mineru::error::Error) -> Fault {
 
 /// Checks that a result has the pages that it should have, and that a plan
 /// is for the file.
-fn check(task: &Task, input: &Input, document: &Document, data: &Arc<[u8]>) -> Result<Option<Plan>> {
+fn check(task: &Task, input: &Input, document: &Document, file: Held) -> Result<Option<Plan>> {
     let wrong = |why: String| Fault::new("invalid_pagination_sidecar", why);
     let is_bound = input.plan.is_some();
     let mut plan = None;
     if let Some(Divided { pdf, plan: text }) = &document.divided {
         let own = Plan::read(text).map_err(wrong)?;
-        own.check_file(pdf).map_err(wrong)?;
+        own.check_file(Held::Bytes(pdf)).map_err(wrong)?;
         let is_right = if own.is_picture { task.is_picture() } else { task.is_pdf() };
         if !own.is_whole || own.source_sha256 != task.batch.sha256 || !is_right {
             return Err(wrong("the plan is not for the whole file".into()));
@@ -587,7 +590,7 @@ fn check(task: &Task, input: &Input, document: &Document, data: &Arc<[u8]>) -> R
             if !task.pages.is_empty() && task.pages != Pages::range(1, own.source_count) {
                 return Err(wrong("the plan is only for some pages".into()));
             }
-            if pdf::count(data).map_err(|e| wrong(e.message))? as i64 != own.source_count {
+            if pdf::count(file).map_err(|e| wrong(e.message))? as i64 != own.source_count {
                 return Err(wrong("the plan is for another number of pages".into()));
             }
         }

@@ -1,0 +1,25 @@
+busy	busy
+busy	busy long
+quality_tier_unavailable	create refused
+upstream_unavailable	create lost
+task_submission_failed	login
+busy	upload busy
+file_hash_mismatch	upload refused
+upstream_unavailable	upload lost
+upstream_unavailable	upload lost but there
+pending, 404	no link
+invalid_upstream_response	other task
+failed, 404	failed
+file_corrupted	failed with code
+failed, 404	canceled
+completed, 302	redirect
+completed, 302	redirects
+completed, 302	redirect away
+completed, 503	download busy
+completed, 404	download gone
+invalid_upstream_response	two files
+invalid_upstream_response	result missing
+task_submission_failed	empty answer
+upstream_unavailable	half answer
+invalid_upstream_response	link away
+invalid_upstream_response	key away

@@ -24,6 +24,7 @@ mod review;
 pub mod seals;
 pub mod selection;
 pub mod settings;
+pub mod shots;
 pub mod transcribe;
 pub mod visuals;
 pub mod window;

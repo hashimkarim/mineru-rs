@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -258,14 +258,6 @@ impl Files {
         {
             LOG.warning(&format!("{} cannot be deleted: {e}", self.root.display()));
         }
-    }
-}
-
-impl Blob {
-    pub fn read(&self) -> io::Result<Vec<u8>> {
-        let mut out = Vec::with_capacity(self.bytes as usize);
-        File::open(&self.path)?.read_to_end(&mut out)?;
-        Ok(out)
     }
 }
 
