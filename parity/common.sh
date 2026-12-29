@@ -44,6 +44,7 @@ corpus() { # name: its files, one per line
     packages) find "$B/packages" -name '*.epub' ;;
     html) find "$D/files-src" "$B/html" -name '*.html' -type f ;;
     made-xlsx) find "$D/made/$1" -type f ;; # see parity/make_xlsx.py
+    entities) find "$D/made/$1" -type f ;; # see parity/make_entities.py
     made-pptx) find "$D/made/$1" -type f ;; # see parity/make_pptx.py
     made-odf) find "$D/made/$1" -type f ;; # see parity/make_odf.py
     made-rtf) find "$D/made/$1" -type f ;; # see parity/make_rtf.py

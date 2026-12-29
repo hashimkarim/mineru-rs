@@ -168,7 +168,7 @@ impl Library {
             Some(plan) => {
                 page_again(&data, plan).ok_or_else(|| stale("Source image no longer matches its cached plan."))
             }
-            None => Ok(single_page(&data).map_err(|e| Fault::internal(format!("{e:?}")))?.pages.to_pdf()),
+            None => Ok(single_page(&data).map_err(|e| Fault::internal(e))?.pages.to_pdf()),
         }
     }
 
