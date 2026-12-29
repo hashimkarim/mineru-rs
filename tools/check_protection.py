@@ -109,9 +109,9 @@ def available():
 
 def memory():
     """The file needs memory and stack. With much memory the stack is full first, so
-    all but 3 GB is taken before."""
+    all but 1.5 GB is taken before."""
     taken, block = [], os.urandom(64 << 20)
-    while available() > 3 << 30:
+    while available() > 3 << 29:
         taken.append(bytearray(block))
     begin = time.monotonic()
     done = run("parse", FILES / "d-loop.pdf", SAMPLE, "--tier", "flash", "-o", ROOT / "memory", limit=400, MINERU_PDF_RENDER_TIMEOUT="300")

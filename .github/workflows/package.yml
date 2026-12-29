@@ -126,6 +126,7 @@ jobs:
       - if: matrix.container
         run: apt-get update -q && apt-get install -qy --no-install-recommends curl
       - name: Use
+        timeout-minutes: 15
         run: tools/check_package.sh ${{ matrix.archive }} public/files out/${{ matrix.system }} ${{ matrix.part == 'standard' && 'standard' || 'flash basic' }}
       - name: The large model on Metal
         if: matrix.system == 'macos-arm64' && matrix.part == 'standard'
@@ -195,6 +196,7 @@ jobs:
           "ended with $LASTEXITCODE"
           exit 0
       - name: Files that crash, hang or want all memory fail alone
+        timeout-minutes: 12
         run: |
           mkdir unpacked && cd unpacked
           case ${{ matrix.archive }} in

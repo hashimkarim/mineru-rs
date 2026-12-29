@@ -11,6 +11,9 @@ fn main() -> ExitCode {
         let own = std::env::current_exe()?;
         let mut kit = std::process::Command::new(own.with_file_name("mineru-kit.exe"));
         kit.arg("run-as").arg(own.file_stem().unwrap_or_default()).args(std::env::args_os().skip(1));
+        // It gets copies of these. The originals would go on to a server that it
+        // starts, and who reads the output of this program would wait for that.
+        cores::children::keep_output();
         // Ctrl-C also reaches the other program, which decides what to do.
         // SAFETY: this only changes how the system treats this process.
         unsafe { SetConsoleCtrlHandler(Some(ignore), 1) };

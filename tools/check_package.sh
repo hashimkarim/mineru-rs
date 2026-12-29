@@ -13,7 +13,10 @@ tiers=("${@:4}")
 [[ -n ${tiers[*]-} ]] || tiers=(flash basic)
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
+# The library's socket needs a short path; the temporary folder of macOS is long.
+[[ $(uname -s) != Darwin ]] || export TMPDIR=/tmp
 work=$(mktemp -d)
+trap 'cd /; rm -rf "$work"' EXIT
 odd="$work/Über uns, 日本語 Ж"
 mkdir -p "$odd/temporary" "$odd/input"
 cd "$odd"
@@ -97,7 +100,13 @@ for tier in "${tiers[@]}"; do
   echo "$tier: $state, $(wc -c < answer.bin) bytes"
   [[ $state == completed ]] || { ask "$at/tasks/$task"; cat server.txt; fail "the server did not convert"; }
 done
-kill -INT $server
+if [[ -n $exe ]]; then
+  kill -QUIT $server # which is Ctrl-Break; Git Bash has Ctrl-C ignored here
+else
+  kill -INT $server
+fi
+for _ in $(seq 100); do kill -0 $server 2> /dev/null || break; sleep 0.2; done
+if kill -0 $server 2> /dev/null; then cat server.txt; kill -9 $server; fail "the server does not end"; fi
 wait $server || true
 
 part "the library"
@@ -111,9 +120,15 @@ library search "page to try"
 grep -q '文書' log.txt || fail "the search does not find the file"
 if [[ $best != flash ]]; then
   # with the parse server that the library starts
-  library config set parse_server.local.mode managed
   library config set parse_server.local.managed_tier "$best"
-  library parse "$file" --tier "$best" --wait 300
+  library config set parse_server.local.mode managed
+  for _ in $(seq 60); do
+    ! run mineru parse "$file" --tier "$best" --wait 300 > log.txt 2>&1 || break
+    grep -q 'not ready' log.txt || break
+    sleep 2
+  done
+  cat log.txt
+  grep -q 'A page to try' log.txt || fail "the parse server of the library"
 fi
 library server status
 library server stop
