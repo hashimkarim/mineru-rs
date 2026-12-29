@@ -5,7 +5,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [main, windows-macos]
+    branches: [main]
     paths: ["tools/*.sh", "tools/check_*", "**.rs", "**.toml", "Cargo.lock", "parity/systems.*", ".github/workflows/package.yml"]
 concurrency:
   group: package-${{ github.ref }}

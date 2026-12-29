@@ -176,7 +176,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Unseen files: not looked at while porting | equal but for the damaged files under "Deliberate differences" | `parity/stage.sh flash damaged`: 724 of 728 lines equal, and `basic damaged`: 726 of 729, in 400 PDF files with bytes changed, lost or doubled, passwords, turned pages, odd sizes and pages in another order (`make_damaged.py`), the other lines are of three files; `flash scripts` and `basic scripts`: 28 of 28 lines each for 14 articles in as many scripts, from Amharic to Thai; `flash upstream-pdfs`: 3,237 of 3,237 lines equal in DocVortex's 1,621 test PDFs; the writers on 2,000 new made documents (`documents-new`): `to_pdf` 6,000 of 6,000, `to_html` 12,000 of 12,000, `to_latex` 6,000, `to_lists` 8,000, `to_docx` and `to_epub` 4,000 each, all equal |
 | Workspace checks | pass | `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (90 suites), `tools/package.sh` with and without `--cpu`, `parity/package.sh` |
 | Files that crash, hang or take all memory, and what else the port promises as a program | done | `unshare -rn python parity/robust.py <mineru-kit>`, in 15 parts: 70 of 70 checks, among them files larger than the memory, what a reading process may send, how quick the library stays while it reads a slow file, and names that are no text. With the builds that were reviewed, these parts failed |
-| Packages for Windows (x64) and macOS (arm64) | done, on the processor | `.github/workflows/package.yml` on GitHub's machines (Windows Server 2025, macOS 26, Ubuntu 26.04), run 52628174346: `tools/check_package.sh` (files, folders, parse server, library, and one page with `standard`) and `tools/check_protection.py` (files that crash, hang or take all memory) pass on all three; `tools/check_events.ps1`: ONNX Runtime alone sends 3 events to Windows, the port none. `parity/systems.py` compares the outputs with those of the Linux package, see "Between systems". All tests of the workspace pass on the three: `ci.yml`, run 52628174334 |
+| Packages for Windows (x64) and macOS (arm64) | done, on the processor | `.github/workflows/package.yml` on GitHub's machines (Windows Server 2025, macOS 26, Ubuntu 26.04), run 52629968201: `tools/check_package.sh` (files, folders, parse server, library, and one page with `standard`) and `tools/check_protection.py` (files that crash, hang or take all memory) pass on all three; `tools/check_events.ps1`: ONNX Runtime alone sends 3 events to Windows, the port none. `parity/systems.py` compares the outputs with those of the Linux package, see "Between systems". All tests of the workspace pass on the three: `ci.yml`, run 52628174334 |
 | Entities in Word files, and where libxml2 refuses them | done | `parity/stage.sh flash entities` (200 made by `make_entities.py`): 296 of 296 lines equal, 104 files refused by both |
 | Odd pictures: TIFF in all packings, wide numbers, planes | equal but for one damaged JPEG, see below | `parity/stage.sh flash odd-images`: 532 of 533 lines in 309 files; `parity/planes.py`: 18 of 18 files |
 | Independent reviews against the Python source | done, for `58e2d96` with 14 findings and for `42019d2` with 10; all are settled | Its files and its fresh Python results were compared again after that: in `flash` 2,399 of 2,429 files equal, 18 of the others odd pictures and 2 damaged PDFs that are under "Deliberate differences", and 10 without a result from Python; in `basic` 40 of 40 |
@@ -246,13 +246,13 @@ What the port writes does not depend on the number of cores:
 
 The packages convert the same 6 files on each system with `flash` and `basic`: arXiv
 1512.03385, a picture of text in several scripts, a web page, a Word file, a
-PowerPoint file and a book (EPUB). `parity/systems.py` compares Markdown, middle
+PowerPoint file and a book (EPUB); and one page with `standard`. `parity/systems.py` compares Markdown, middle
 JSON, structured content and pictures; `parity/systems.known` lists what may differ.
-Run 52628174346, against the Linux package:
+Run 52629968201, against the Linux package:
 
 | | Windows | macOS |
 | --- | --- | --- |
-| Files that are the same | 76 of 92 | 74 of 92 |
+| Files that are the same | 77 of 93 | 75 of 93 |
 | Text that differs | none | none |
 | Positions that differ | 9 in middle JSON, by 0.001 of the page | 11 in middle JSON, by 0.001 of the page |
 | Pictures that differ | figures on 3 pages of the arXiv paper | the same, and one more figure |
