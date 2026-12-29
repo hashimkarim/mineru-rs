@@ -1,4 +1,4 @@
-"""parity/planes.py <parity of the port> < files: TIFF files that Pillow itself reads wrongly
+"""parity/planes.py <parity of the port> [<file>…] (or a list as input): TIFF files that Pillow itself reads wrongly
 or not at all, as docs/PORT.md says: with a plane for each colour, or with packed 32 bit
 numbers whose higher byte comes first. Each is written again in the usual order without
 packing, sample by sample, which both programs can read. What the port draws from the file
@@ -57,11 +57,14 @@ def usual(data):
 def drawn(lines):
     """The pages without the name of the file and what only tells how it was packed."""
     found = [json.loads(line) for line in lines.splitlines()]
-    return [[line.get(key) for key in ("options", "error", "pages", "page", "size", "shape", "digest")] for line in found if "kind" not in line]
+    for line in found:
+        for key in [key for key in line.get("plan") or () if key.endswith("sha256")]:
+            del line["plan"][key]
+    return [[line.get(key) for key in ("options", "error", "plan", "pages", "page", "size", "shape", "digest")] for line in found if "kind" not in line]
 
 
-def main(program):
-    files, equal = sys.stdin.read().split("\n")[:-1], 0
+def main(program, *files):
+    files, equal = files or sys.stdin.read().split("\n")[:-1], 0
     with tempfile.TemporaryDirectory() as folder:
         for file in files:
             new = Path(folder, Path(file).name)

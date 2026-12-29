@@ -31,6 +31,8 @@ declare -A commands=(
   [file_parse]="$PY $here/file_parse.py $kit"
   [router]="$alone $PY $here/router.py $kit keys"
   [library]="$alone $PY $here/library.py $kit cli"
+  [robust]="$alone $PY $here/robust.py $kit batch signals"
+  [planes]="$PY $here/planes.py $work/bin/parity $(corpus odd-planes | head -n 2 | tr '\n' ' ')"
   [cost]="$PY $here/cost.py 1 0-3 flash -- $B/sub10/12.pdf"
 )
 declare -A faults=(
@@ -50,6 +52,8 @@ declare -A faults=(
   [file_parse]="crash silent text"
   [router]="crash silent text"
   [library]="crash silent text"
+  [robust]="crash silent"
+  [planes]="crash silent late number extra missing"
   [cost]="crash silent late missing"
 )
 one() { # script
