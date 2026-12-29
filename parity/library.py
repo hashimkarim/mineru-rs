@@ -131,8 +131,10 @@ class Compare:
         self.meant, self.root = Meant(f"library-{part}"), str(root)
 
     def expect(self, what, error):
-        """Notes whether Python's answer is an error, under a name without this run's folder."""
-        self.meant.note(what.replace(self.root, "ROOT").replace(quoted(self.root), "ROOT"), error)
+        """Notes whether Python's answer is an error, under a name without what is new in each run."""
+        what = what.replace(self.root, "ROOT").replace(quoted(self.root), "ROOT")
+        # The number of a folder that is followed is made from its path.
+        self.meant.note(re.sub(r"\b\d{15,}\b", "NUMBER", what), error)
 
     def note(self, what, results, shown):
         self.count += 1

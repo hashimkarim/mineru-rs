@@ -1127,7 +1127,7 @@
 400 invalid_request	POST /watches {"path": ""}
 422	POST /watches {}
 404 file_not_found	GET /files/by-path?path=ROOT%2Ffiles%2Fsame.txt (time 2)
-404 watch_not_found	DELETE /watches/6179304863450545283 (time 2)
+404 watch_not_found	DELETE /watches/NUMBER (time 2)
 404 watch_not_found	DELETE /watches/1
 422	DELETE /watches/x
 422	POST /telemetry/actions/x {}
