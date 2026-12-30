@@ -182,6 +182,7 @@ mod tests {
             is_full: false,
             image_plan: Some(serde_json::json!({"b": 0.1, "a": [1]})),
             divided: Some(Divided { pdf: vec![9].into(), plan: "{}".into() }),
+            markdown: Some("# a".into()),
         };
         let back: Document = wire::value_of(&wire::bytes_of(&document)).unwrap();
         assert_eq!(format!("{back:?}"), format!("{document:?}"));

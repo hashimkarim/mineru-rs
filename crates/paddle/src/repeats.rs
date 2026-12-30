@@ -17,7 +17,8 @@ fn repeated_end(text: &[char]) -> Option<(usize, usize)> {
 
 /// The shortest part that makes up the whole text if it is repeated.
 fn repeated_part(text: &[char]) -> Option<usize> {
-    let is_part = |size: &usize| text.len() % size == 0 && text.chunks_exact(*size).all(|part| *part == text[..*size]);
+    let is_part =
+        |size: &usize| text.len().is_multiple_of(*size) && text.chunks_exact(*size).all(|part| *part == text[..*size]);
     (1..=text.len() / 2).find(is_part)
 }
 

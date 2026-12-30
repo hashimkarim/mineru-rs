@@ -314,3 +314,23 @@ impl Engine for Client {
         done.into_iter().map(|(_, answer)| answer).collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Task;
+
+    #[test]
+    fn what_paddle_is_asked() {
+        let request = Request { task: Task::PaddleTable, image: Rgb::new(30, 30, [255; 3]) };
+        let mut body = body(Dialect::Llama, "m", &request).unwrap();
+        let picture = body["messages"][0]["content"][0]["image_url"]["url"].take();
+        assert!(picture.as_str().is_some_and(|url| url.starts_with("data:image/png;base64,")));
+        let content = json!([
+            {"type": "image_url", "image_url": {"url": null}},
+            {"type": "text", "text": "Table Recognition:"},
+        ]);
+        let messages = json!([{"role": "user", "content": content}]);
+        assert_eq!(body, json!({"model": "m", "messages": messages, "temperature": 0, "max_tokens": 4096}));
+    }
+}

@@ -46,7 +46,8 @@ fn window() -> Option<usize> {
 
 pub fn options(config: &Config, tier: Tier) -> Result<Options> {
     let mut options = Options::new(tier);
-    options.long_pages = input::long_pages()?;
+    // PaddleOCR reads every page as a whole.
+    options.long_pages = if tier == Tier::PaddleOcrVl { None } else { input::long_pages()? };
     options.least_confidence = config.flash.layout_confidence_threshold;
     options.straightens = config.model.page_rectification;
     options.drawing = Drawing::from_environment();

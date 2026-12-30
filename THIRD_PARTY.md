@@ -9,7 +9,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | marker-rs | 2.2.1 | Apache-2.0 | crates copied from it: `cores`, `ftfy`, `imgops`, `pdfium`, `pictures`, `pyext`, `soup`, `xml`; the sessions in `vision` |
 | mineru-vl-utils | 2.1.2 | Apache-2.0 | `crates/vlm` |
 | Aileron, as in Pillow's `ImageFont` | 1.102 | CC0-1.0 | `crates/vlm/assets/aileron.ttf`, `crates/glyphs/src/aileron.ttf`, part of the program |
-| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the tables of encodings in `crates/codec`; the rules of `email` in `crates/markup/src/mime.rs` |
+| CPython | 3.12 | PSF-2.0 | `crates/pyext`, `crates/soup`; the order of `random.shuffle` in `crates/paddle/src/figures.rs`; the tables of encodings in `crates/codec`; the rules of `email` in `crates/markup/src/mime.rs` |
 | json_repair | 0.64.11 | MIT ([text](licenses/json_repair-0.64.11.txt)) | `crates/assist/src/answer.rs`: what damaged JSON means |
 | openai (Python package) | 2.54.0 | Apache-2.0 | `crates/assist/src/ask.rs`: when a request is sent again |
 | ftfy | 6.3.1 | Apache-2.0 | `crates/ftfy` |
@@ -20,6 +20,8 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | pypdfium2 | 5.16.1 | Apache-2.0 or BSD-3-Clause | `crates/pdfium` |
 | PDFium, as built for pypdfium2 5.16.1 | 8216 | BSD-3-Clause and Apache-2.0; its parts in the [texts](licenses/pdfium-8216.txt) | loaded by `crates/pdfium` when it runs; packages bring it unchanged |
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
+| OpenCV | 4.10.0 | Apache-2.0 (the same [text](licenses/opencv_python_headless-5.1.0.95.txt)) | `crates/paddle/src/polygon.rs`, `resize_cubic` in `crates/imgops`: what PaddleOCR gets from it |
+| PaddleX and PaddleOCR | 3.8.0 | Apache-2.0 ([text](licenses/paddlex-3.8.0.txt)) | `crates/paddle`, `crates/vision/src/layout/paddle.rs`: the tier `paddleocr-vl` |
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | ONNX Runtime, through the crate `ort` 2.0.0-rc.15 (MIT or Apache-2.0) | 1.32.0 | MIT | loaded by `crates/vision` when it runs |
 | WebGPU part of ONNX Runtime (`onnxruntime-ep-webgpu`), with Dawn | 0.6.0 | MIT; Dawn BSD-3-Clause; more in its notices ([texts](licenses/onnxruntime_ep_webgpu-0.6.0.txt)) | loaded by `crates/vision` when it runs on a graphics card |

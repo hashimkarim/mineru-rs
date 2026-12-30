@@ -3,7 +3,8 @@
 Collects the licence texts that THIRD_PARTY.md refers to in licenses/: those of
 the Python packages that the port follows, and those of the Rust crates in
 Cargo.lock, whatever system they are for. Without arguments only the latter.
-jieba's package has no licence text; that file is from its repository.
+jieba's package has no licence text; that file is from its repository. That of
+paddlex 3.8.0 is from its package, which is not in MinerU's environment.
 """
 
 import json
