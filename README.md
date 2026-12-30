@@ -57,7 +57,7 @@ To build it yourself, with a current Rust (and Git Bash on Windows):
 | `basic` | most files: scans, tables, formulas | any processor, 8 GB of memory | 73.3 | 0.4 GB |
 | `standard` | the best result | a graphics card, in practice | 80.0 | 1.6 GB |
 | `advanced` | a second look by the large model | a graphics card, in practice | 79.0 | 1.6 GB |
-| `paddleocr-vl` | an alternative to `standard`, as Markdown only | a graphics card, in practice | 81.9 | 2.2 GB |
+| `paddleocr-vl` | an alternative to `standard`, as `markdown` or `zip` | a graphics card, in practice | 81.9 | 2.2 GB |
 
 The score is out of 100, on 210 pages of the
 [olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench). MinerU in

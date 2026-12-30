@@ -151,6 +151,7 @@ that its reading model gave, which `parity/paddleocr_vl_reference.py` keeps.
 | --- | --- |
 | `parity/stage.sh paddleocr_vl olmocr` | 208 of 210 pages equal in every step, letter by letter and pixel by pixel. The other two name fonts that they do not contain, see "Deliberate differences"; the command fails for these |
 | `parity/stage.sh paddleocr_vl docs-small` (two documents, 24 pages) | equal in every step. With both real models, one of them is the same and the other differs in one formula |
+| `KNOWN=2 parity/paddleocr_vl_zip.sh olmocr` and `parity/paddleocr_vl_zip.sh docs-small`: archives, from the same recorded results | 210 files (232 pages) good, the two that name fonts have no answers. The Markdown is PaddleOCR's and the plain one but for the addresses of pictures, all pictures are there, and the blocks have the kinds, order, places and texts of PaddleOCR's regions |
 | `KNOWN=2 parity/paddleocr_vl_layout.sh`: the port's own layout model instead of kept numbers | the same regions in the same order on 208 of 210 pages, on 201 with the same pixels in every block. Corners differ by at most 0.771 pixels and scores by 0.036 |
 | `parity/paddleocr_vl_real.sh`: both real models, on a graphics card | the same Markdown as PaddleOCR on 196 of 210 pages. 13 differ in a few characters, and one has a wrong table |
 | `parity/score.sh port paddleocr_vl_real` | 81.9, where PaddleOCR has 82.2; the error of the sample is about 2.0 |
@@ -249,7 +250,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
 | `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off | with the row below |
 | `mineru::{high,review}`: the tiers `standard` and `advanced` | done | `parity/stage.sh high …` and `xhigh …`, with the answers that the large model gave to Python (`parity/answers.py`): middle JSON and Markdown equal for both tiers on sub10 (20 of 20 lines), docs-small (4 of 4), hostile (10 of 10), docs (10 of 10, 292 pages), seals (16 of 16) and olmocr (420 of 420); `high images`: 230 of 230 |
-| `paddle`, `vision::layout::paddle`, `mineru::paddleocr_vl`: the tier `paddleocr-vl`, which follows PaddleOCR | done for PDF files and pictures on this computer, with Markdown as the only output | see "An addition" above; `parity/selftest.sh paddleocr_vl` passes as it is and fails with 8 faults. Tried with graphics card and processor on Linux only |
+| `paddle`, `vision::layout::paddle`, `mineru::paddleocr_vl`: the tier `paddleocr-vl`, which follows PaddleOCR | done for PDF files and pictures on this computer, with the formats `markdown` and `zip` | see "An addition" above; `parity/selftest.sh paddleocr_vl paddleocr_vl_zip`: both pass as they are and fail with 8 and 7 faults. Tried with graphics card and processor on Linux only |
 | `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done, also on graphics cards when the other models are on one | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
@@ -618,6 +619,7 @@ Of the tier `paddleocr-vl`, against PaddleOCR:
 - Where the sides of a region cross, the larger half counts for what it covers.
   shapely is not read here, as its GEOS is under the LGPL. None of the 6,127
   regions of the 210 pages is like that.
-- Pictures are in the Markdown itself, as data; PaddleOCR writes them next to it.
+- Pictures are in the Markdown itself, as data, or files in the archive with other
+  names; PaddleOCR writes them next to it.
 - A server for the large model in the settings is ignored, as it runs another
-  model. `--remote` and formats other than Markdown are refused.
+  model. `--remote` and `--format middle_json` are refused.

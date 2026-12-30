@@ -1,5 +1,5 @@
 """paddleocr_vl_zip.py REFERENCE PORT KNOWN < files: see paddleocr_vl_zip.sh."""
-import collections, hashlib, html, json, os, re, sys
+import base64, collections, hashlib, html, json, os, re, sys
 
 KINDS = {
     "text": "text", "vertical_text": "text", "abstract": "text", "figure_title": "text", "vision_footnote": "text",
@@ -45,7 +45,6 @@ def check(ref, port):
         yield f"pictures {sorted(set(linked) ^ set(pictures))}"
         return
     for address, data in zip(linked, embedded):
-        import base64
         data = base64.b64decode(data.removeprefix("data:image/jpeg;base64,"))
         if pictures[address] != {"size": len(data), "digest": hashlib.sha256(data).hexdigest()[: len(pictures[address]["digest"])]}:
             yield f"another picture: {address}"
@@ -53,7 +52,24 @@ def check(ref, port):
     if [page["page_idx"] for page in pages] != sorted({page for page, _ in steps}):
         yield "other pages"
         return
-    shown, places = [], [page["blocks"] for page in files["middle_json.json"]["pages"]]
+    drawn = [steps[page, "drawn"]["size"] for page in sorted({page for page, _ in steps})]
+    for name in ("structured_content.json", "middle_json.json"):
+        content = files[name]
+        layout = content["extensions"]["docvortex_layout"]["pages"]
+        if content["metadata"]["document"]["page_count"] != len(pages) or content["is_full_document"] is not True:
+            yield f"{name}: another number of pages"
+        if [page["page_idx"] for page in layout] != list(range(len(pages))) or any(
+            abs(page[side] - pixels * 72 / 200) > 1
+            for page, size in zip(layout, drawn)
+            for side, pixels in zip(("width_pt", "height_pt"), size)
+        ):
+            yield f"{name}: pages of another size"
+    middle = files["middle_json.json"]["pages"]
+    if any(b["index"] != at for page in middle for at, b in enumerate(page["blocks"])) or [
+        page["page_idx"] for page in middle
+    ] != list(range(len(pages))):
+        yield "middle_json.json: other numbers of blocks or pages"
+    shown, places = [], [page["blocks"] for page in middle]
     for page, blocks in enumerate(places):
         if [(b["type"], b["bbox"], b.get("level")) for b in blocks] != [
             (b["type"], b["bbox"], b.get("level")) for b in pages[page]["blocks"]
