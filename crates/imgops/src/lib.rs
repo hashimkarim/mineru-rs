@@ -1,7 +1,7 @@
 //! OpenCV 5.1 (with Intel IPP, as the PyPI wheels ship it) and Pillow
 //! operations, reproduced to the last bit. `parity/ops.sh` compares every
 //! function here with the Python packages on random images. `resize_cubic` is
-//! that of OpenCV 4.10, which only the tier `paddleocr-vl` uses.
+//! that of OpenCV 4.10, which only the tier `paddle` uses.
 
 mod components;
 mod ink;

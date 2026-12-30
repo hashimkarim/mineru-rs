@@ -1,4 +1,4 @@
-//! Stage `paddleocr_vl`: the steps of the tier `paddleocr-vl` with the numbers
+//! Stage `paddleocr_vl`: the steps of the tier `paddle` with the numbers
 //! and answers that its two models gave to Python. With `OWN=1` the layout
 //! model runs here. See `parity/paddleocr_vl.py`.
 

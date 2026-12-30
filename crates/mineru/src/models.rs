@@ -180,12 +180,12 @@ impl Models {
         Ok(self.paddle.get_or_init(|| engine).as_ref())
     }
 
-    /// The same with other answers for the tier `paddleocr-vl`.
+    /// The same with other answers for the tier `paddle`.
     pub fn with_paddle(self, finder: Finder, engine: Box<dyn vlm::Engine>) -> Self {
         Self { paddle: engine.into(), finder: Some(finder), ..self }
     }
 
-    /// What the layout model says about a page for the tier `paddleocr-vl`.
+    /// What the layout model says about a page for the tier `paddle`.
     pub fn find_for_paddle(&self, page: &Rgb) -> Result<Answer> {
         Ok(match &self.finder {
             Some(find) => find(page)?,
@@ -202,7 +202,7 @@ impl Models {
         Ok(())
     }
 
-    /// Fails if a model is missing that the tier `paddleocr-vl` needs.
+    /// Fails if a model is missing that the tier `paddle` needs.
     pub fn check_paddle(&self) -> Result<()> {
         self.layout()?;
         self.paddle()?;

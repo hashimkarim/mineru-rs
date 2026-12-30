@@ -70,7 +70,7 @@ pub static LARGE: Repo = Repo {
     release: None,
     revisions: None,
 };
-/// The large model of the tier `paddleocr-vl`, which is not one of MinerU's.
+/// The large model of the tier `paddle`, which is not one of MinerU's.
 pub static PADDLE: Repo = Repo {
     name: "PaddleOCR-VL-1.8-GGUF",
     sites: ["PaddlePaddle/PaddleOCR-VL-1.8-GGUF", "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"],

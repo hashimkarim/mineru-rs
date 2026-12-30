@@ -1,4 +1,4 @@
-//! Reads pages for the tier `paddleocr-vl`: the layout model finds the regions
+//! Reads pages for the tier `paddle`: the layout model finds the regions
 //! of each page, and PaddleOCR-VL reads them.
 
 use std::sync::mpsc;

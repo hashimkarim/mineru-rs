@@ -57,18 +57,18 @@ To build it yourself, with a current Rust (and Git Bash on Windows):
 | `basic` | most files: scans, tables, formulas | any processor, 8 GB of memory | 73.3 | 0.4 GB |
 | `standard` | the best result | a graphics card, in practice | 80.0 | 1.6 GB |
 | `advanced` | a second look by the large model | a graphics card, in practice | 79.0 | 1.6 GB |
-| `paddleocr-vl` | an alternative to `standard`, as `markdown` or `zip` | a graphics card, in practice | 81.9 | 2.2 GB |
+| `paddle` | an alternative to `standard`, as `markdown` or `zip` | a graphics card, in practice | 81.9 | 2.2 GB |
 
 The score is out of 100, on 210 pages of the
 [olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench). MinerU in
 Python gets the same in every tier. On four cores `basic` needed 2.7 to 4.5 GB of
 memory, where Python needs 4.3 to 6.6.
 
-`paddleocr-vl` is not part of MinerU. It follows the pipeline
+`paddle` is not part of MinerU. It follows the pipeline
 [PaddleOCR-VL 1.8](https://github.com/PaddlePaddle/PaddleOCR), which gets 82.2 in
 Python; differences of about 2 are within the error of this sample. Only
 `mineru-kit parse` has it, and only if you name it. What it leaves out is in
-[docs/PORT.md](docs/PORT.md#an-addition-the-tier-paddleocr-vl).
+[docs/PORT.md](docs/PORT.md#an-addition-the-tier-paddle).
 
 ## More than one file
 

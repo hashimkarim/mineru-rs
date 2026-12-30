@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # parity/paddleocr_vl_real.sh [CORPUS]: converts a corpus with the tier
-# `paddleocr-vl` and its real model, as a user would, says how long a page takes,
+# `paddle` and its real model, as a user would, says how long a page takes,
 # and leaves the Markdown for `parity/score.sh port paddleocr_vl_real`. Goes on
 # where it was stopped; REF=1 starts anew. In a network of its own:
 # unshare -rn sh -c 'ip link set lo up; parity/paddleocr_vl_real.sh'
@@ -14,7 +14,7 @@ while read -r folder; do
   to=$out/$(printf %s "$folder" | md5sum | cut -c1-12)
   [[ -f $to/done ]] && continue
   mkdir -p "$to"
-  corpus "$name" | grep -E "^$folder/[^/]*$" | nice xargs -d '\n' "$PROGRAMS/mineru-kit" parse --tier paddleocr-vl -v -o "$to" 2> "$to/log" |
+  corpus "$name" | grep -E "^$folder/[^/]*$" | nice xargs -d '\n' "$PROGRAMS/mineru-kit" parse --tier paddle -v -o "$to" 2> "$to/log" |
     while read -r line; do echo "$(date +%s.%N) $line"; done > "$to/times"
   (( PIPESTATUS[2] == 0 )) && touch "$to/done" || { echo "stopped or failed: $folder, see $to/log"; status=1; }
 done < <(corpus "$name" | xargs -d '\n' dirname | sort -u)

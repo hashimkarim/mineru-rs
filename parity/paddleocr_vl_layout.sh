@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# parity/paddleocr_vl_layout.sh [CORPUS]: the regions that the tier `paddleocr-vl`
+# parity/paddleocr_vl_layout.sh [CORPUS]: the regions that the tier `paddle`
 # finds with its layout model, against those that the same model gives with
 # PaddlePaddle. The numbers of the two engines and of the smaller pictures differ
 # in their last digits, so this says how far apart they are. It fails if a page

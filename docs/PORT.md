@@ -68,7 +68,7 @@ not used; logic in it that MinerU reaches becomes ordinary Rust.
 traced on the corpora and through every option, so behaviour is ported and not
 whole packages. pypdf, Pillow and pydantic are not ported as packages.
 
-## An addition: the tier `paddleocr-vl`
+## An addition: the tier `paddle`
 
 MinerU has no such tier. Its specification is not MinerU but PaddleOCR's
 pipeline PaddleOCR-VL 1.8 (class `PaddleOCRVL`, `pipeline_version="v1.8"`), as it
@@ -76,8 +76,8 @@ runs with its default options: PP-DocLayoutV4 finds the regions of a page, a
 model with 0.9 billion parameters reads each region by itself, and the answers
 become Markdown. All else in this document is about MinerU.
 
-It is only used if it is named (`mineru-kit parse --tier paddleocr-vl`,
-`mineru-kit models download --tier paddleocr-vl`). It is not in `Tier::ALL`, so the parse server,
+It is only used if it is named (`mineru-kit parse --tier paddle`,
+`mineru-kit models download --tier paddle`). It is not in `Tier::ALL`, so the parse server,
 router and library neither offer nor choose it, and what they answer stays that
 of MinerU.
 
@@ -250,7 +250,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
 | `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off | with the row below |
 | `mineru::{high,review}`: the tiers `standard` and `advanced` | done | `parity/stage.sh high …` and `xhigh …`, with the answers that the large model gave to Python (`parity/answers.py`): middle JSON and Markdown equal for both tiers on sub10 (20 of 20 lines), docs-small (4 of 4), hostile (10 of 10), docs (10 of 10, 292 pages), seals (16 of 16) and olmocr (420 of 420); `high images`: 230 of 230 |
-| `paddle`, `vision::layout::paddle`, `mineru::paddleocr_vl`: the tier `paddleocr-vl`, which follows PaddleOCR | done for PDF files and pictures on this computer, with the formats `markdown` and `zip` | see "An addition" above; `parity/selftest.sh paddleocr_vl paddleocr_vl_zip`: both pass as they are and fail with 8 faults each. Tried with graphics card and processor on Linux only |
+| `paddle`, `vision::layout::paddle`, `mineru::paddleocr_vl`: the tier `paddle`, which follows PaddleOCR | done for PDF files and pictures on this computer, with the formats `markdown` and `zip` | see "An addition" above; `parity/selftest.sh paddleocr_vl paddleocr_vl_zip`: both pass as they are and fail with 8 faults each. Tried with graphics card and processor on Linux only |
 | `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done, also on graphics cards when the other models are on one | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
@@ -595,7 +595,7 @@ Run 52629968201, against the Linux package:
   earlier of the two. The port numbers them as on all other pages. This can only
   matter where two lines claim that character.
 
-Of the tier `paddleocr-vl`, against PaddleOCR:
+Of the tier `paddle`, against PaddleOCR:
 
 - Fonts that a PDF names and does not contain are replaced by the one that
   MinerU has for that, on every computer. PaddleOCR leaves this to PDFium, which

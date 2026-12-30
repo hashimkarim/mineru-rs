@@ -34,7 +34,7 @@ Options:
                             [default: markdown]
   -v, --verbose             Verbose output
   --tier TEXT               Parse tier: flash, basic, standard, advanced, or
-                            paddleocr-vl, which writes markdown and zip
+                            paddle, which writes markdown and zip
   --remote                  Use mineru.net official remote parse service
   --remote-url TEXT         Use a custom remote parse service URL
   --api-key TEXT            API key for remote parse service

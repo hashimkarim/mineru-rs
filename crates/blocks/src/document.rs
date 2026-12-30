@@ -195,7 +195,7 @@ pub enum Tier {
     Standard,
     Advanced,
     /// Not one of MinerU's: it does what PaddleOCR-VL 1.8 does.
-    #[serde(rename = "paddleocr-vl")]
+    #[serde(rename = "paddle")]
     PaddleOcrVl,
 }
 
@@ -209,7 +209,7 @@ impl Tier {
             Self::Basic => "basic",
             Self::Standard => "standard",
             Self::Advanced => "advanced",
-            Self::PaddleOcrVl => "paddleocr-vl",
+            Self::PaddleOcrVl => "paddle",
         }
     }
 
@@ -252,7 +252,7 @@ pub struct Document {
     /// How a picture was made a page, if it is one page.
     pub image_plan: Option<serde_json::Value>,
     pub divided: Option<Divided>,
-    /// What the tier `paddleocr-vl` writes, in place of Markdown from the blocks.
+    /// What the tier `paddle` writes, in place of Markdown from the blocks.
     pub markdown: Option<String>,
 }
 

@@ -1,4 +1,4 @@
-"""Stage `paddleocr_vl`: each step of the tier `paddleocr-vl` for each page, with kept
+"""Stage `paddleocr_vl`: each step of the tier `paddle` for each page, with kept
 results of both models (see `paddleocr_vl_reference.py`): the picture of the page, regions, those that are kept, blocks with their
 pictures, questions, what the answers become, and the Markdown."""
 import json, os, sys

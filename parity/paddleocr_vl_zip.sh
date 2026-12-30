@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# parity/paddleocr_vl_zip.sh [CORPUS]: the archives of the tier `paddleocr-vl`, made
+# parity/paddleocr_vl_zip.sh [CORPUS]: the archives of the tier `paddle`, made
 # with the recorded results of both models. Their Markdown has to be PaddleOCR's and
 # the plain one, but for the addresses of pictures. Every picture has to be there,
 # and the blocks have to follow the regions that PaddleOCR keeps, on all pages.

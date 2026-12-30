@@ -41,7 +41,7 @@ Arguments:
         repo
 
 Options:
-  --tier TEXT           Model tier to prepare: basic, standard or paddleocr-vl
+  --tier TEXT           Model tier to prepare: basic, standard or paddle
   --small-backend TEXT  Small model backend: auto, onnx, torch. Ignored when
                         REPO is given.
   --vlm-engine TEXT     Local VLM engine: auto, llama-cpp, vllm, lmdeploy, mlx.
@@ -72,7 +72,7 @@ Arguments:
   REPO  Optional model repo name
 
 Options:
-  --tier TEXT           Optional model tier: basic, standard or paddleocr-vl
+  --tier TEXT           Optional model tier: basic, standard or paddle
   --small-backend TEXT  Small model backend: auto, onnx, torch. Ignored when
                         REPO is given.
   --vlm-engine TEXT     Local VLM engine: auto, llama-cpp, vllm, lmdeploy, mlx.

@@ -21,7 +21,7 @@ mineru-rs is a derivative of MinerU and under its licence ([LICENSE.md](LICENSE.
 | PDFium, as built for pypdfium2 5.16.1 | 8216 | BSD-3-Clause and Apache-2.0; its parts in the [texts](licenses/pdfium-8216.txt) | loaded by `crates/pdfium` when it runs; packages bring it unchanged |
 | OpenCV | 5.1.0.95 (Python package) | Apache-2.0 | `crates/imgops` |
 | OpenCV | 4.10.0 | Apache-2.0 (the same [text](licenses/opencv_python_headless-5.1.0.95.txt)) | `crates/paddle/src/polygon.rs`, `resize_cubic` in `crates/imgops`: what PaddleOCR gets from it |
-| PaddleX and PaddleOCR | 3.8.0 | Apache-2.0 ([text](licenses/paddlex-3.8.0.txt)) | `crates/paddle`, `crates/vision/src/layout/paddle.rs`: the tier `paddleocr-vl` |
+| PaddleX and PaddleOCR | 3.8.0 | Apache-2.0 ([text](licenses/paddlex-3.8.0.txt)) | `crates/paddle`, `crates/vision/src/layout/paddle.rs`: the tier `paddle` |
 | Pillow, with libjpeg-turbo, libtiff, libavif and libyuv | 13.0.0 | MIT-CMU; IJG, BSD-3-Clause, libtiff, BSD-2-Clause | `crates/imgops`, `crates/pictures` |
 | ONNX Runtime, through the crate `ort` 2.0.0-rc.15 (MIT or Apache-2.0) | 1.32.0 | MIT | loaded by `crates/vision` when it runs |
 | WebGPU part of ONNX Runtime (`onnxruntime-ep-webgpu`), with Dawn | 0.6.0 | MIT; Dawn BSD-3-Clause; more in its notices ([texts](licenses/onnxruntime_ep_webgpu-0.6.0.txt)) | loaded by `crates/vision` when it runs on a graphics card |
