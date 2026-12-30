@@ -68,6 +68,54 @@ not used; logic in it that MinerU reaches becomes ordinary Rust.
 traced on the corpora and through every option, so behaviour is ported and not
 whole packages. pypdf, Pillow and pydantic are not ported as packages.
 
+## An addition: the tier `paddleocr-vl`
+
+MinerU has no such tier. Its specification is not MinerU but PaddleOCR's
+pipeline PaddleOCR-VL 1.8 (class `PaddleOCRVL`, `pipeline_version="v1.8"`), as it
+runs with its default options: PP-DocLayoutV4 finds the regions of a page, a
+model with 0.9 billion parameters reads each region by itself, and the answers
+become Markdown. All else in this document is about MinerU.
+
+It is only used if it is named (`mineru-kit parse --tier paddleocr-vl`,
+`mineru-kit models download --tier paddleocr-vl`). It is not in `Tier::ALL`, so the parse server,
+router and library neither offer nor choose it, and what they answer stays that
+of MinerU.
+
+**Pinned:**
+
+| What | Version |
+| --- | --- |
+| paddleocr, paddlex | 3.8.0, 3.8.0 (Apache-2.0) |
+| what they run on | paddlepaddle 3.3.1, opencv-contrib-python 4.10.0.84, numpy 2.3.5, Pillow 13.0.0, shapely 2.2.0, Python 3.13 |
+| pictures of pages | pypdfium2 5.16.1 at 200 dpi, without the changes of size that MinerU makes |
+| PP-DocLayoutV4 | `PaddlePaddle/PP-DocLayoutV4`, revision `d77d29861881a39d6ca2585a586c34d8e0caffb1` |
+| the reading model | `PaddlePaddle/PaddleOCR-VL-1.8-GGUF`, revision `160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2` (Apache-2.0) |
+| what runs it in the reference | llama.cpp b13721 (`llama-server -c 32768 -np 4 --temp 0`); here the build that is in use for the other tiers, b12503 |
+
+**The layout model is the one that is there.** MinerU's ONNX file has the same
+weights: the same three pages gave the same labels, corners within 0.003
+pixels, scores within 0.000003 and the same queries, and between the queries that
+count, all relations within 0.0005. PaddlePaddle and ONNX Runtime round
+differently in the last digits. What comes before and after the model is
+another matter: PaddleOCR shrinks pages in another way, uses one threshold (0.3)
+and has rules of its own for regions that overlap. These are ported and are
+apart from MinerU's.
+
+**Taken over** is what the default options reach. **Left out:** straightening of
+regions (`use_layout_deform`), the direction of pages and unwarping
+(`use_doc_preprocessor`), reading of charts and seals and of text in pictures,
+text with places (`spotting`), a whole page without layout
+(`use_layout_detection=False`, `prompt_label`), division of formulas
+(`layout_split_formula`), other thresholds, shapes and merge modes, joining of
+tables and levels of titles across pages (`restructure_pages`,
+`use_doc_postprocess`), numbers of formulas in Markdown, Markdown that is not
+`pretty`, results as JSON, HTML, Word, Excel or pictures, and all other servers
+and engines.
+
+**Compared** by `parity/stage.sh paddleocr_vl` with PaddleOCR's own results
+after each step, on the numbers that its layout model gave and with the answers
+that its reading model gave, which `parity/paddleocr_vl_reference.py` keeps.
+
 ## Licences of the dependencies that do work
 
 | Package | Licence | What it is | Use here |
