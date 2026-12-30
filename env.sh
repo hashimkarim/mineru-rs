@@ -24,6 +24,8 @@ export PDFIUM_LIB="${PDFIUM_LIB:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site
 export ORT_DYLIB_PATH="${ORT_DYLIB_PATH:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.so.1.32.0}"
 export MINERU_WEBGPU_LIBRARY="${MINERU_WEBGPU_LIBRARY:-$MINERU_RS_DATA/envs/mineru/lib/python3.12/site-packages/onnxruntime_ep_webgpu/libonnxruntime_providers_webgpu.so}"
 export MINERU_UPDATE_CHECK_ENABLED=false
+# PaddleOCR 3.8.0 in an environment of its own, the reference of one tier.
+export MINERU_RS_PADDLE="${MINERU_RS_PADDLE:-/mnt/mir-project/cache/paddlevl}"
 # Test documents, shared with marker-rs and read-only.
 export MINERU_RS_CORPORA="${MINERU_RS_CORPORA:-/mnt/mir-project/cache/marker-rs/bench}"
 # The scorer of the olmOCR-Bench with its browser, also of marker-rs.

@@ -23,11 +23,13 @@ pub struct Options {
     pub dpi: u32,
     /// Draw small pages larger.
     pub upscale: bool,
+    /// The longest side in pixels. Pages that would be larger are drawn smaller.
+    pub longest: u32,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { dpi: DEFAULT_DPI, upscale: true }
+        Self { dpi: DEFAULT_DPI, upscale: true, longest: MAX_EDGE as u32 }
     }
 }
 
@@ -40,13 +42,13 @@ impl Options {
             "0" | "false" | "no" | "off" => false,
             _ => own.upscale,
         };
-        Self { dpi: positive("MINERU_PDF_RENDER_DPI").unwrap_or(own.dpi), upscale }
+        Self { dpi: positive("MINERU_PDF_RENDER_DPI").unwrap_or(own.dpi), upscale, ..own }
     }
 
     /// For what DocVortex draws by itself.
     pub fn of_docvortex() -> Self {
         let is_off = matches!(word("DOCVORTEX_PDF_AUTO_UPSCALE").as_str(), "0" | "false" | "no" | "off");
-        Self { dpi: positive("DOCVORTEX_PDF_RENDER_DPI").unwrap_or(DEFAULT_DPI), upscale: !is_off }
+        Self { dpi: positive("DOCVORTEX_PDF_RENDER_DPI").unwrap_or(DEFAULT_DPI), upscale: !is_off, ..Self::default() }
     }
 }
 
@@ -106,7 +108,7 @@ pub fn scale(page: &Page, options: Options) -> f64 {
     } else {
         regular
     };
-    clamp(scale, size[0].max(size[1]), MAX_EDGE)
+    clamp(scale, size[0].max(size[1]), f64::from(options.longest))
 }
 
 /// The picture of a page without its form fields.

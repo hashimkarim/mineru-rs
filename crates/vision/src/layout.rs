@@ -3,10 +3,12 @@
 
 mod clean;
 mod decode;
+pub mod paddle;
+mod quads;
 
 use std::path::Path;
 
-use imgops::{Rgb, resize_lanczos};
+use imgops::{Rgb, resize_cubic, resize_lanczos};
 
 use crate::{Input, Result, Session, Tensor};
 use decode::{Candidate, Found, Order};
@@ -107,13 +109,30 @@ impl Model {
     /// The same with the corners of the regions and how the page is bent. The
     /// last digits depend on how many pages are read at once.
     pub fn read_shapes(&self, pages: &[&Rgb]) -> Result<Vec<Shape>> {
+        let answers = self.run(pages, |page| resize_lanczos(page, SIDE, SIDE))?;
+        let shape = |(answer, bend): (Answer, Option<[f64; 5]>)| {
+            let Answer { candidates, relative, successor, n } = answer;
+            let found = decode::decode(&candidates, &Order { relative: &relative, successor: &successor, n });
+            Shape { found, candidates, relative, successor, n, bend }
+        };
+        Ok(answers.into_iter().map(shape).collect())
+    }
+
+    /// What the model says about a page that is made smaller in the way of
+    /// PaddleOCR.
+    pub fn read_for_paddle(&self, page: &Rgb) -> Result<Answer> {
+        Ok(self.run(&[page], small_for_paddle)?.remove(0).0)
+    }
+
+    /// What the model says about each page, and how the pages are bent.
+    fn run(&self, pages: &[&Rgb], shrink: impl Fn(&Rgb) -> Rgb) -> Result<Vec<(Answer, Option<[f64; 5]>)>> {
         let n = pages.len();
         if n == 0 {
             return Ok(Vec::new());
         }
         let mut image = Tensor::zeros(&[n, 3, SIDE, SIDE]);
         for (page, slot) in pages.iter().zip(image.data.as_chunks_mut::<{ 3 * SIDE * SIDE }>().0) {
-            let small = resize_lanczos(page, SIDE, SIDE);
+            let small = shrink(page);
             for (channel, plane) in slot.as_chunks_mut::<{ SIDE * SIDE }>().0.iter_mut().enumerate() {
                 for (out, pixel) in plane.iter_mut().zip(&small.data) {
                     *out = f32::from(pixel[channel]) * (1.0 / 255.0) as f32;
@@ -139,18 +158,38 @@ impl Model {
                 let rows = &boxes.data[at * 10..(at + count) * 10];
                 at += count;
                 let n = relative.shape[1];
-                let candidates = decode::candidates(rows, &queries.at(page)[..count], n)?;
                 let bend = <[f32; 5]>::try_from(bends.at(page)).ok().map(|b| b.map(f64::from));
                 let (relative, successor) = (relative.at(page).to_vec(), successor.at(page).to_vec());
-                let found = decode::decode(&candidates, &Order { relative: &relative, successor: &successor, n });
                 let bend = bend.filter(|b| b.iter().all(|v| v.is_finite()));
-                Ok(Shape { found, candidates, relative, successor, n, bend })
+                Ok((Answer::new(rows, &queries.at(page)[..count], relative, successor, n)?, bend))
             })
             .collect()
     }
 }
 
+/// A page as the model sees it in PaddleOCR.
+fn small_for_paddle(page: &Rgb) -> Rgb {
+    resize_cubic(page, SIDE, SIDE)
+}
+
 /// What the model says about one page.
+pub struct Answer {
+    candidates: Vec<Candidate>,
+    relative: Vec<f32>,
+    successor: Vec<f32>,
+    /// How many queries there are.
+    n: usize,
+}
+
+impl Answer {
+    /// `rows` has ten numbers for each region: kind, score and four corners.
+    /// `relative` and `successor` have `n` by `n`.
+    pub fn new(rows: &[f32], queries: &[i64], relative: Vec<f32>, successor: Vec<f32>, n: usize) -> Result<Self> {
+        Ok(Self { candidates: decode::candidates(rows, queries, n)?, relative, successor, n })
+    }
+}
+
+/// The regions of one page, and what they were found from.
 pub struct Shape {
     found: Vec<Found>,
     candidates: Vec<Candidate>,

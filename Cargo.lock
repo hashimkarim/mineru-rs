@@ -1490,6 +1490,7 @@ name = "mineru"
 version = "4.5.6"
 dependencies = [
  "assist",
+ "base64 0.22.1",
  "blocks",
  "config",
  "cores",
@@ -1504,6 +1505,7 @@ dependencies = [
  "ofd",
  "office",
  "pack",
+ "paddle",
  "paginate",
  "pdfdoc",
  "pdfium",
@@ -1832,6 +1834,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "paddle"
+version = "4.5.6"
+dependencies = [
+ "imgops",
+ "pdfdoc",
+ "pyext",
+ "vision",
+ "vlm",
+]
+
+[[package]]
 name = "paginate"
 version = "4.5.6"
 dependencies = [
@@ -1871,6 +1884,7 @@ dependencies = [
  "mineru",
  "native",
  "pack",
+ "paddle",
  "paginate",
  "pdfdoc",
  "pdfobj",

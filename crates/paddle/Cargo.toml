@@ -1,0 +1,17 @@
+[package]
+name = "paddle"
+description = "The tier that follows PaddleOCR-VL: from regions to questions, and from answers to Markdown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+imgops.workspace = true
+pdfdoc.workspace = true
+pyext.workspace = true
+vision.workspace = true
+vlm.workspace = true
+
+[lints]
+workspace = true

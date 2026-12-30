@@ -17,6 +17,9 @@ use crate::{Engine, Request, Result};
 
 const LOG: Logger = Logger("vlm");
 
+/// How long an answer of PaddleOCR-VL may get.
+pub const PADDLE_TOKENS: u32 = 4096;
+
 /// How a server wants to be asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Dialect {
@@ -94,6 +97,18 @@ fn png(image: &Rgb) -> Result<Vec<u8>> {
 /// What is sent about a picture.
 fn body(dialect: Dialect, model: &str, Request { task, image }: &Request) -> Result<Value> {
     let picture = format!("data:image/png;base64,{}", BASE64_STANDARD.encode(png(image)?));
+    if task.is_paddle() {
+        let question = json!([
+            {"type": "image_url", "image_url": {"url": picture}},
+            {"type": "text", "text": task.prompt()},
+        ]);
+        return Ok(json!({
+            "model": model,
+            "messages": [{"role": "user", "content": question}],
+            "temperature": 0,
+            "max_tokens": PADDLE_TOKENS,
+        }));
+    }
     let [presence, frequency] = task.penalties();
     let mut body = json!({
         "model": model,

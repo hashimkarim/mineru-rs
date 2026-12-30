@@ -1,4 +1,4 @@
-use crate::{Image, fma};
+use crate::{Image, Rgb, fma};
 
 struct Decimate {
     source: usize,
@@ -215,6 +215,65 @@ pub fn widen_linear_f32(image: &Image<f32>, w: usize) -> Image<f32> {
         for (o, &(i, f)) in out.row_mut(y).iter_mut().zip(&table) {
             let (p, q) = (row[i], row[(i + 1).min(image.w - 1)]);
             *o = fma::<false>(f, q - p, p);
+        }
+    }
+    out
+}
+
+/// For every output position the first of four places in the source, which may
+/// lie outside of it, and their weights.
+fn cubic_table(source: usize, dest: usize) -> Vec<(i64, [f32; 4])> {
+    const A: f64 = -0.75;
+    let scale = source as f64 / dest as f64;
+    let entry = |d: usize| {
+        let at = (d as f64 + 0.5) * scale - 0.5;
+        let x = at - at.floor();
+        let y = 1.0 - x;
+        let near = |t: f64| ((A + 2.0) * t - (A + 3.0)) * t * t + 1.0;
+        (at.floor() as i64 - 1, [A * x * y * y, near(x), near(y), A * y * x * x].map(|v| v as f32))
+    };
+    (0..dest).map(entry).collect()
+}
+
+/// `cv2.resize(image, (w, h), interpolation=cv2.INTER_CUBIC)` as OpenCV 4.10
+/// has Intel IPP compute it: in `f32`, along the rows first. A value in some
+/// million that lies between two whole numbers is rounded the other way.
+pub fn resize_cubic(image: &Rgb, w: usize, h: usize) -> Rgb {
+    if (w, h) == (image.w, image.h) {
+        return image.clone();
+    }
+    let within = |at: i64, size: usize| at.clamp(0, size as i64 - 1) as usize;
+    let columns: Vec<([usize; 4], [f32; 4])> = cubic_table(image.w, w)
+        .into_iter()
+        .map(|(at, weights)| (std::array::from_fn(|i| within(at + i as i64, image.w)), weights))
+        .collect();
+    let horizontal = |y: usize| -> Vec<[f32; 3]> {
+        let row = image.row(y);
+        let sum = |(at, k): &([usize; 4], [f32; 4])| {
+            let p = at.map(|x| row[x].map(f32::from));
+            std::array::from_fn(|c| p[0][c] * k[0] + p[1][c] * k[1] + p[2][c] * k[2] + p[3][c] * k[3])
+        };
+        columns.iter().map(sum).collect()
+    };
+    let mut out = Rgb::new(w, h, [0; 3]);
+    // The rows of the source that are in use.
+    let mut rows: Vec<(usize, Vec<[f32; 3]>)> = Vec::new();
+    for (y, (at, k)) in cubic_table(image.h, h).into_iter().enumerate() {
+        let wanted: [usize; 4] = std::array::from_fn(|i| within(at + i as i64, image.h));
+        rows.retain(|(own, _)| wanted.contains(own));
+        for own in wanted {
+            if !rows.iter().any(|(known, _)| *known == own) {
+                rows.push((own, horizontal(own)));
+            }
+        }
+        let place = |own: usize| rows.iter().position(|(known, _)| *known == own).unwrap_or_default();
+        let [a, b, c, d] = wanted.map(|own| &rows[place(own)].1);
+        for (x, pixel) in out.row_mut(y).iter_mut().enumerate() {
+            for (channel, value) in pixel.iter_mut().enumerate() {
+                let p = [a, b, c, d].map(|row| row[x][channel]);
+                let sum = fma::<false>(p[0], k[0], p[1] * k[1]) + fma::<false>(p[2], k[2], p[3] * k[3]);
+                *value = sum.round_ties_even().clamp(0.0, 255.0) as u8;
+            }
         }
     }
     out

@@ -20,9 +20,13 @@ pub enum Task {
     Table,
     Formula,
     Figure,
+    // for PaddleOCR-VL
+    PaddleText,
+    PaddleTable,
+    PaddleFormula,
 }
 
-wire::choice! { Task { Layout, Text, Table, Formula, Figure } }
+wire::choice! { Task { Layout, Text, Table, Formula, Figure, PaddleText, PaddleTable, PaddleFormula } }
 wire::record! { Request { task, image } }
 
 impl Task {
@@ -35,6 +39,11 @@ impl Task {
         }
     }
 
+    /// Whether it is one for PaddleOCR-VL, which is asked in another way.
+    pub fn is_paddle(self) -> bool {
+        matches!(self, Self::PaddleText | Self::PaddleTable | Self::PaddleFormula)
+    }
+
     pub fn prompt(self) -> &'static str {
         match self {
             Self::Layout => "\nLayout Detection:",
@@ -42,6 +51,9 @@ impl Task {
             Self::Table => "\nTable Recognition:",
             Self::Formula => "\nFormula Recognition:",
             Self::Figure => "\nImage Analysis:",
+            Self::PaddleText => "OCR:",
+            Self::PaddleTable => "Table Recognition:",
+            Self::PaddleFormula => "Formula Recognition:",
         }
     }
 
@@ -49,7 +61,7 @@ impl Task {
     /// there, and once for each time.
     pub fn penalties(self) -> [f64; 2] {
         match self {
-            Self::Layout => [0.0, 0.0],
+            Self::Layout | Self::PaddleText | Self::PaddleTable | Self::PaddleFormula => [0.0, 0.0],
             Self::Table => [1.0, 0.005],
             Self::Text | Self::Formula | Self::Figure => [1.0, 0.05],
         }
@@ -58,7 +70,7 @@ impl Task {
     /// How many of the last words these count, where the engine is asked to
     /// look at fewer or more than it does by itself.
     pub fn window(self) -> Option<u32> {
-        (!matches!(self, Self::Layout | Self::Table)).then_some(512)
+        (!matches!(self, Self::Layout | Self::Table) && !self.is_paddle()).then_some(512)
     }
 }
 

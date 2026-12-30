@@ -1,6 +1,7 @@
 //! OpenCV 5.1 (with Intel IPP, as the PyPI wheels ship it) and Pillow
 //! operations, reproduced to the last bit. `parity/ops.sh` compares every
-//! function here with the Python packages on random images.
+//! function here with the Python packages on random images. `resize_cubic` is
+//! that of OpenCV 4.10, which only the tier `paddleocr-vl` uses.
 
 mod components;
 mod ink;
@@ -18,7 +19,7 @@ pub use jpeg::{encode_cmyk_jpeg, encode_full_jpeg, encode_gray_jpeg, encode_jpeg
 pub use lanczos::{Filter, Sample, resize, resize_lanczos, thumbnail};
 pub use morph::{dilate, open, otsu_level};
 pub use plain::{encode_bmp, encode_tiff};
-pub use resize::{resize_area, resize_linear, shrink_area, widen_linear_f32};
+pub use resize::{resize_area, resize_cubic, resize_linear, shrink_area, widen_linear_f32};
 pub use warp::{Border, Matrix, invert_affine, rotation_matrix, warp_affine};
 pub use webp::{encode_webp, encode_webp_alpha};
 

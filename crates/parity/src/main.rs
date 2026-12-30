@@ -25,6 +25,7 @@ mod materialize;
 mod merge;
 mod mfr;
 mod native;
+mod paddleocr_vl;
 mod page;
 mod pages;
 mod paragraphs;
@@ -74,6 +75,7 @@ fn main() {
             "recover_made" => recover::made(&path),
             "pages" => pages::lines(&path),
             "repair" => pages::repaired(&path),
+            "paddleocr_vl" => paddleocr_vl::lines(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
             "judged" => judged::lines(&path),

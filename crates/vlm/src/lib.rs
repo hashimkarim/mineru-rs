@@ -12,7 +12,8 @@ mod tables;
 
 use blocks::block::{BBox, Kind};
 
-pub use client::{Client, Remote};
+pub use client::{Client, PADDLE_TOKENS, Remote};
+pub use code::write as write_code;
 pub use local::{Local, PAUSES, Place, Setup, Unavailable, program};
 pub use reader::{Ask, Engine, Error, Reader, Request, Result, Task};
 

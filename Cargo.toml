@@ -62,6 +62,7 @@ markup = { path = "crates/markup" }
 office = { path = "crates/office" }
 ofd = { path = "crates/ofd" }
 pack = { path = "crates/pack" }
+paddle = { path = "crates/paddle" }
 paginate = { path = "crates/paginate" }
 pdfobj = { path = "crates/pdfobj" }
 mineru = { path = "crates/mineru" }

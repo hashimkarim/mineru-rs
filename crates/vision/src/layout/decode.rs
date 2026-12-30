@@ -31,8 +31,8 @@ pub struct Candidate {
     pub score: f32,
     pub quad: Quad,
     /// The size over the corners as they are given.
-    bbox: BBox,
-    query: usize,
+    pub(super) bbox: BBox,
+    pub(super) query: usize,
 }
 
 fn around(quad: &Quad) -> [f64; 4] {
@@ -97,7 +97,7 @@ pub fn decode(candidates: &[Candidate], order: &Order) -> Vec<Found> {
     let selected: Vec<usize> = (0..candidates.len()).filter(|&i| candidates[i].score >= lowest || keep[i]).collect();
     let ids: Vec<usize> = selected.iter().map(|&i| candidates[i].query).collect::<BTreeSet<_>>().into_iter().collect();
     let part = |all: &[f32]| ids.iter().flat_map(|&i| ids.iter().map(move |&j| all[i * n + j])).collect::<Vec<f32>>();
-    let ranks = ranks(&part(order.relative), &part(order.successor), ids.len());
+    let ranks = ranks(&part(order.relative), &part(order.successor), ids.len(), pairwise_sum_f32);
     let rank = |i: usize| ranks[ids.binary_search(&candidates[i].query).expect("a selected query")];
     let mut selected = selected;
     selected.sort_by_key(|&i| rank(i));
@@ -217,7 +217,8 @@ fn cycle(graph: &Graph) -> Option<Vec<usize>> {
 
 /// The place of each query in the reading order. Chains of direct successors
 /// stay together, and votes on what comes before what put the chains in order.
-fn ranks(relative: &[f32], successor: &[f32], n: usize) -> Vec<usize> {
+/// `total` adds votes up, whose last digits depend on how that is done.
+pub(super) fn ranks(relative: &[f32], successor: &[f32], n: usize, total: impl Fn(&[f32]) -> f32) -> Vec<usize> {
     let mut graph: Graph = (0..n).map(|i| (0..n).filter(|&j| i != j && successor[i * n + j] > 0.0).collect()).collect();
     while let Some(path) = cycle(&graph) {
         let edges = path.iter().copied().zip(path.iter().copied().cycle().skip(1));
@@ -266,7 +267,7 @@ fn ranks(relative: &[f32], successor: &[f32], n: usize) -> Vec<usize> {
     for (_, chain) in chains {
         let mut available: Vec<usize> = chain.into_iter().filter(|&i| degree[i] == 0).collect();
         while !available.is_empty() {
-            let lead = |i: usize| pairwise_sum_f32(&available.iter().map(|&j| scores[i * n + j]).collect::<Vec<_>>());
+            let lead = |i: usize| total(&available.iter().map(|&j| scores[i * n + j]).collect::<Vec<_>>());
             // With equal votes the first query wins.
             let best = (0..available.len())
                 .map(|at| (lead(available[at]), available[at], at))
@@ -295,13 +296,13 @@ mod tests {
         // 2 → 0 → 1 → 2, where the last is the weakest.
         let mut successor = vec![-1.0; 9];
         (successor[6], successor[1], successor[5]) = (3.0, 2.0, 1.0);
-        assert_eq!(ranks(&[0.0; 9], &successor, 3), [1, 2, 0]);
+        assert_eq!(ranks(&[0.0; 9], &successor, 3, pairwise_sum_f32), [1, 2, 0]);
     }
 
     #[test]
     fn votes_put_free_queries_in_order() {
         // 1 comes before 0, and 0 before 2.
         let relative = [0.0, -5.0, 5.0, 5.0, 0.0, 5.0, -5.0, -5.0, 0.0];
-        assert_eq!(ranks(&relative, &[-1.0; 9], 3), [1, 0, 2]);
+        assert_eq!(ranks(&relative, &[-1.0; 9], 3, pairwise_sum_f32), [1, 0, 2]);
     }
 }

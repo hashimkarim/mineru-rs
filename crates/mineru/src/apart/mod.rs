@@ -204,7 +204,8 @@ impl Wire for Options {
             stop: _,
         } = self;
         (*tier, String::from(ocr.name()), pages.given().to_owned()).put(out);
-        (*least_confidence, drawing.dpi, drawing.upscale).put(out);
+        (*least_confidence, drawing.dpi).put(out);
+        (drawing.upscale, drawing.longest).put(out);
         (*straightens, *window, *describes_pictures).put(out);
         long_pages.is_some().put(out);
         if let Some(long) = long_pages {
@@ -217,7 +218,8 @@ impl Wire for Options {
 
     fn get(from: &mut Bytes) -> wire::Result<Self> {
         let (tier, ocr, pages): (_, String, String) = from.get()?;
-        let (least_confidence, dpi, upscale) = from.get()?;
+        let (least_confidence, dpi) = from.get()?;
+        let (upscale, longest) = from.get()?;
         let (straightens, window, describes_pictures) = from.get()?;
         let long_pages = if from.get()? { Some(get_long(from)?) } else { None };
         let helper: Option<(String, String)> = from.get()?;
@@ -229,7 +231,7 @@ impl Wire for Options {
             ocr: Ocr::named(&ocr).ok_or(Broken)?,
             pages: Selection::parse(&pages).map_err(|_| Broken)?,
             least_confidence,
-            drawing: Drawing { dpi, upscale },
+            drawing: Drawing { dpi, upscale, longest },
             straightens,
             window,
             long_pages,

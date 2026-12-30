@@ -5,7 +5,9 @@
 source "$(dirname "$0")/common.sh"
 stage=$1 status=0; shift
 [[ $# -gt 0 ]] || set -- sub10 docs olmocr hostile
-export stage PY PROGRAMS here
+PYTHON=$PY
+[[ $stage == paddleocr_vl ]] && PYTHON=$MINERU_RS_PADDLE/env/bin/python
+export stage PROGRAMS here
 # The points and lines of a table, which nothing shows, are whole numbers in Python now and then.
 [[ $stage == tables || $stage == recover || $stage == recover_made ]] && export NUMBERS=1
 
@@ -13,7 +15,7 @@ run() { # SIDE OUTPUT-DIR < files: one result per file, or none if it stopped
   export side=$1 dir=$2
   if [[ $side == python ]]; then
     # Many files per process, as importing takes longer than most files do.
-    nice xargs -d '\n' -P "${JOBS:-8}" -n "${BATCH:-8}" "$PY" -I "$here/run_stage.py" "$stage" "$dir"
+    nice xargs -d '\n' -P "${JOBS:-8}" -n "${BATCH:-8}" "$PYTHON" -I "$here/run_stage.py" "$stage" "$dir"
     return
   fi
   xargs -d '\n' -P "${JOBS:-8}" -I{} bash -c '
