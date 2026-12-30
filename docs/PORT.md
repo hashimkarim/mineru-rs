@@ -119,10 +119,11 @@ that its reading model gave, which `parity/paddleocr_vl_reference.py` keeps.
 | Comparison | Result |
 | --- | --- |
 | `parity/stage.sh paddleocr_vl olmocr` | 208 of 210 pages equal in every step, letter by letter and pixel by pixel. The other two name fonts that they do not contain, see "Deliberate differences"; the command fails for these |
-| `KNOWN=2 parity/paddleocr_vl_layout.sh`: the port's own layout model instead of kept numbers | the same regions in the same order on 208 of 210 pages, on 201 with the same pixels in every block. Corners differ by at most 0.772 pixels and scores by 0.036 |
+| `parity/stage.sh paddleocr_vl docs-small` (two documents, 24 pages) | equal in every step. With both real models, one of them is the same and the other differs in one formula |
+| `KNOWN=2 parity/paddleocr_vl_layout.sh`: the port's own layout model instead of kept numbers | the same regions in the same order on 208 of 210 pages, on 201 with the same pixels in every block. Corners differ by at most 0.771 pixels and scores by 0.036 |
 | `parity/paddleocr_vl_real.sh`: both real models, on a graphics card | the same Markdown as PaddleOCR on 196 of 210 pages. 13 differ in a few characters, and one has a wrong table |
 | `parity/score.sh port paddleocr_vl_real` | 81.9, where PaddleOCR has 82.2; the error of the sample is about 2.0 |
-| 10 made pages with 35 pictures in tables, which the 210 lack; both programs with the same `llama-server` | the same Markdown, each picture in its cell |
+| Once, without a script here: 10 made pages with 35 pictures in tables, which the 210 lack; both programs with the same `llama-server` | the same Markdown, each picture in its cell |
 
 | Tests | PaddleOCR | Port |
 | --- | --- | --- |
@@ -135,9 +136,9 @@ that its reading model gave, which `parity/paddleocr_vl_reference.py` keeps.
 | old_scans_math | 80.3 | 80.3 |
 | table_tests | 87.8 | 85.4 |
 
-**Cost** on a Ryzen 7 3700X with a GeForce RTX 2080: a page takes 3.2 seconds
-in the median, 3.9 on average and 16.2 at most (203 pages, without loading).
-The peak on 10 pages was 1.7 GB of memory and 3.1 GB on the card. On the
+**Cost** on a Ryzen 7 3700X with a GeForce RTX 2080: a page takes 3.3 seconds
+in the median, 4.0 on average and 16.2 at most (203 pages, without loading).
+The peak on the 210 pages was 3.7 GB of memory and 3.1 GB on the card. On the
 processor alone, 5 pages took 288 seconds with loading, 64 in the median, and
 4.4 GB of memory.
 
