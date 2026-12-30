@@ -116,6 +116,31 @@ and engines.
 after each step, on the numbers that its layout model gave and with the answers
 that its reading model gave, which `parity/paddleocr_vl_reference.py` keeps.
 
+| Comparison | Result |
+| --- | --- |
+| `parity/stage.sh paddleocr_vl olmocr` | 208 of 210 pages equal in every step, letter by letter and pixel by pixel. The other two name fonts that they do not contain, see "Deliberate differences"; the command fails for these |
+| `KNOWN=2 parity/paddleocr_vl_layout.sh`: the port's own layout model instead of kept numbers | the same regions in the same order on 208 of 210 pages, on 201 with the same pixels in every block. Corners differ by at most 0.772 pixels and scores by 0.036 |
+| `parity/paddleocr_vl_real.sh`: both real models, on a graphics card | the same Markdown as PaddleOCR on 196 of 210 pages. 13 differ in a few characters, and one has a wrong table |
+| `parity/score.sh port paddleocr_vl_real` | 81.9, where PaddleOCR has 82.2; the error of the sample is about 2.0 |
+| 10 made pages with 35 pictures in tables, which the 210 lack; both programs with the same `llama-server` | the same Markdown, each picture in its cell |
+
+| Tests | PaddleOCR | Port |
+| --- | --- | --- |
+| arxiv_math | 81.8 | 81.8 |
+| baseline | 99.5 | 99.5 |
+| headers_footers | 93.2 | 93.2 |
+| long_tiny_text | 91.6 | 91.6 |
+| multi_column | 76.5 | 76.5 |
+| old_scans | 47.1 | 47.1 |
+| old_scans_math | 80.3 | 80.3 |
+| table_tests | 87.8 | 85.4 |
+
+**Cost** on a Ryzen 7 3700X with a GeForce RTX 2080: a page takes 3.2 seconds
+in the median, 3.9 on average and 16.2 at most (203 pages, without loading).
+The peak on 10 pages was 1.7 GB of memory and 3.1 GB on the card. On the
+processor alone, 5 pages took 288 seconds with loading, 64 in the median, and
+4.4 GB of memory.
+
 ## Licences of the dependencies that do work
 
 | Package | Licence | What it is | Use here |
@@ -192,6 +217,7 @@ All other packages have MIT, BSD, Apache-2.0, MPL-2.0 or similar licences.
 | Bent lines on seals (`seal_crop.py`, `seal_det_warp.py`) | done | `parity/stage.sh bent bent`: all pixels of about 20,000 cut lines equal (`make_bent.py`) |
 | `vlm`: what the large model is asked and what its answers mean (`mineru_vl_utils`: `mineru_client.py`, `post_process`) | done but for joining tables across pages, which MinerU leaves off | with the row below |
 | `mineru::{high,review}`: the tiers `standard` and `advanced` | done | `parity/stage.sh high …` and `xhigh …`, with the answers that the large model gave to Python (`parity/answers.py`): middle JSON and Markdown equal for both tiers on sub10 (20 of 20 lines), docs-small (4 of 4), hostile (10 of 10), docs (10 of 10, 292 pages), seals (16 of 16) and olmocr (420 of 420); `high images`: 230 of 230 |
+| `paddle`, `vision::layout::paddle`, `mineru::paddleocr_vl`: the tier `paddleocr-vl`, which follows PaddleOCR | done for PDF files and pictures on this computer, with Markdown as the only output | see "An addition" above; `parity/selftest.sh paddleocr_vl` passes as it is and fails with 8 faults. Tried with graphics card and processor on Linux only |
 | `vlm::{client,local}`: the large model on this computer (llama.cpp's `llama-server`, the build that Python loads) or on a server | done, also on graphics cards when the other models are on one | on sub10 with the real model (Vulkan, tier `standard`) nine of ten middle JSON files are equal to Python's; in the tenth one word differs, which also changes in both programs with the questions that share a batch, and is equal when the file is converted alone. Server: `parity/http_client.py` with recorded answers, ten cases with names, keys, failures and cut-off answers: same questions, same results |
 | `config`: `config.yaml` and `MINERU_…` variables (`config.py`) | done for reading | `parity/config.py`: 2,967 of 2,967 combinations equal |
 | `fetch`, `mineru-kit models`: models from Hugging Face or ModelScope (`model/{registry,download,_release,_download_manifest}.py`) | done | `models show` and `models verify` print what Python prints; files fetched from both sites pass Python's `models verify`; a cut-off download goes on (unit test) |
@@ -535,3 +561,31 @@ Run 52629968201, against the Linux package:
   slower path that gives a letter joined with its accent the index of the
   earlier of the two. The port numbers them as on all other pages. This can only
   matter where two lines claim that character.
+
+Of the tier `paddleocr-vl`, against PaddleOCR:
+
+- Fonts that a PDF names and does not contain are replaced by the one that
+  MinerU has for that, on every computer. PaddleOCR leaves this to PDFium, which
+  takes what the system has. Two of the 210 pages (Japanese and Chinese) are
+  drawn differently for that.
+- `llama-server` is the build of the other tiers (b12503), not b13721. One long
+  table of the 210 pages (`863c470240a40ad162e052484aaf68601f9a_pg4_pg1`) breaks
+  off with b12503 and comes out right with b13721, from the same question. That
+  is the whole gap in `table_tests`: with PaddleOCR's text for that page alone, all
+  scores are the same.
+- ONNX Runtime runs the layout model, not PaddlePaddle, and rounds differently.
+  The shrunk page that it sees differs from OpenCV's by 1 of 255 in at most 19 of
+  1.92 million numbers.
+- Pages are drawn with at most 14,400 pixels on the longer side, so that a file
+  cannot ask for any amount of memory. PaddleOCR has no limit.
+- A picture in a table is covered by a code while the model reads the table. The
+  code is drawn with the font of the tier `standard`, not with OpenCV's.
+- A picture as input is put into a PDF file and drawn from it, as in the other
+  tiers. It can become one pixel wider and higher and change a little;
+  PaddleOCR takes it as it is.
+- Where the sides of a region cross, the larger half counts for what it covers.
+  shapely is not read here, as its GEOS is under the LGPL. None of the 6,127
+  regions of the 210 pages is like that.
+- Pictures are in the Markdown itself, as data; PaddleOCR writes them next to it.
+- A server for the large model in the settings is ignored, as it runs another
+  model. `--remote` and formats other than Markdown are refused.
