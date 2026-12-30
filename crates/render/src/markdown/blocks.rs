@@ -159,8 +159,7 @@ impl Writer<'_> {
                 if content.is_empty() {
                     return content;
                 }
-                table::render(&content, &self.options.base, &self.options.delimiters)
-                    .unwrap_or_else(|| escape::fenced(&content, ""))
+                table::render(&content, self.options).unwrap_or_else(|| escape::fenced(&content, ""))
             }
             Kind::AlgorithmBody => self.algorithm(body.spans(), inline::render),
             _ => {
@@ -215,7 +214,7 @@ impl Writer<'_> {
     fn chart(&self, content: &str) -> String {
         let content = self.without_pictures(content.to_string());
         let content = pyext::strip(&content);
-        table::render(content, &self.options.base, &self.options.delimiters)
+        table::render(content, self.options)
             .unwrap_or_else(|| table::with_formulas(content, &self.options.base, &self.options.delimiters))
     }
 

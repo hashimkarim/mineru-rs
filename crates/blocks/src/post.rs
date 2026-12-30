@@ -122,7 +122,7 @@ fn fill_list(mut list: Block, mut items: Vec<Block>) -> Block {
 }
 
 /// The entries of a table of contents, one per line.
-fn split_index(index: &mut Block) {
+pub fn split_index(index: &mut Block) {
     let mut entries = Vec::new();
     if let Content::Spans(spans) = &index.content {
         let spans = span::normalize(spans.clone());

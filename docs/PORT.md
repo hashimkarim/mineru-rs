@@ -81,6 +81,37 @@ It is only used if it is named (`mineru-kit parse --tier paddleocr-vl`,
 router and library neither offer nor choose it, and what they answer stays that
 of MinerU.
 
+It writes Markdown, or with `--format zip` an archive with the files that the
+tier `standard` has in it. `markdown.md` is PaddleOCR's Markdown there too, only
+that it names the pictures, which are files in `images/`. `structured_content.json`
+and `middle_json.json` are written as for the other tiers, from the regions that
+PaddleOCR keeps, in the order of the Markdown. Every page of the document is in
+them. `--format middle_json` is refused.
+
+| Region of PaddleOCR | Kind in the archive | In the Markdown |
+| --- | --- | --- |
+| `text`, `vertical_text`, `abstract` | `text` | yes |
+| `figure_title`, `vision_footnote` | `text`, as `standard` has captions and notes that belong to no figure. PaddleOCR does not say to which one they belong | yes |
+| `doc_title` | `doc_title`, level 1 | yes |
+| `paragraph_title` | `paragraph_title`, with the level of the Markdown, at most 6 | yes |
+| `reference_content` | `ref_text` | yes |
+| `content` | `index`, with an entry for each line | yes |
+| `algorithm` | `code` | yes |
+| `table` | `table`, as HTML. `standard` writes simple tables in the way of Markdown | yes |
+| `display_formula`, `inline_formula` | `equation`, as LaTeX | yes |
+| `image`, `chart`, `seal` | `image`, `chart`, `image` with the `sub_type` `seal` | yes |
+| `header`, `header_image` | `header` | no |
+| `footer`, `footer_image` | `footer` | no |
+| `number` | `page_number` | no |
+| `aside_text` | `aside_text` | no |
+| `footnote` | `page_footnote` | no |
+| `formula_number` | none. `standard` has no block for it either | no |
+
+- A text that PaddleOCR reads together with others is in the block of the first.
+  The others are there with their places, without text and with `continues_prev`.
+- `header_image` and `footer_image` have no text and no picture, as they are not read.
+- A picture in a table is in the HTML of the table, not in a block of its own.
+
 **Pinned:**
 
 | What | Version |

@@ -16,7 +16,16 @@ pub fn cut(page: &Rgb, region: &Region) -> Block {
         *pixel = [255; 3];
     }
     let Region { label, bbox, quad, .. } = *region;
-    Block { label, bbox, quad, image: Some(image), group: None, content: String::new(), picture: None }
+    Block {
+        label,
+        bbox,
+        quad,
+        image: Some(image),
+        group: None,
+        content: String::new(),
+        answer: String::new(),
+        picture: None,
+    }
 }
 
 /// On which side pictures that are put together are in line.
@@ -151,7 +160,16 @@ mod tests {
     fn block(label: Label, bbox: Pixels) -> Block {
         let [x0, y0, x1, y1] = bbox;
         let image = Some(Rgb::new((x1 - x0) as usize, (y1 - y0) as usize, [0; 3]));
-        Block { label, bbox, quad: [[0.0; 2]; 4], image, group: None, content: String::new(), picture: None }
+        Block {
+            label,
+            bbox,
+            quad: [[0.0; 2]; 4],
+            image,
+            group: None,
+            content: String::new(),
+            answer: String::new(),
+            picture: None,
+        }
     }
 
     #[test]

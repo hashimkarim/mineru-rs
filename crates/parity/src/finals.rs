@@ -55,19 +55,28 @@ pub fn archives(path: &str, tier: Tier) -> Vec<Value> {
                 continue;
             }
         };
-        let mut archive = zip::ZipArchive::new(Cursor::new(archive)).expect("a readable archive");
-        for index in 0..archive.len() {
-            let mut file = archive.by_index(index).expect("a file in it");
-            let name = file.name().to_string();
-            let mut data = Vec::new();
-            file.read_to_end(&mut data).expect("a readable file in it");
-            let content = match name.rsplit('.').next() {
-                Some("json") => serde_json::from_slice(&data).expect("JSON"),
-                Some("md") => json!(String::from_utf8(data).expect("UTF-8")),
-                _ => json!({"size": data.len(), "digest": crate::digest(&data)}),
-            };
+        for (name, content) in entries(archive) {
             out.push(json!({"file": path, "pages": pages, "name": name, "content": content}));
         }
     }
     out
+}
+
+/// The names and contents of the files in an archive.
+pub fn entries(archive: Vec<u8>) -> Vec<(String, Value)> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(archive)).expect("a readable archive");
+    let count = archive.len();
+    let entry = |index| {
+        let mut file = archive.by_index(index).expect("a file in it");
+        let name = file.name().to_string();
+        let mut data = Vec::new();
+        file.read_to_end(&mut data).expect("a readable file in it");
+        let content = match name.rsplit('.').next() {
+            Some("json") => serde_json::from_slice(&data).expect("JSON"),
+            Some("md") => json!(String::from_utf8(data).expect("UTF-8")),
+            _ => json!({"size": data.len(), "digest": crate::digest(&data)}),
+        };
+        (name, content)
+    };
+    (0..count).map(entry).collect()
 }

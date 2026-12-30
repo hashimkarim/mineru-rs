@@ -37,6 +37,17 @@ pub fn move_pictures(document: &mut Document) -> Result<Files, String> {
             return Err(format!("not a picture: {path}"));
         }
     }
+    if let Some(markdown) = document.markdown.take() {
+        // The same pictures in the same order. Two may look the same.
+        let mut left = Vec::new();
+        document.pages.iter().flat_map(|page| &page.blocks).for_each(|block| shown(block, &mut left));
+        let link = |source: &str, _| {
+            let Some(picture) = Picture::from_uri(source) else { return Ok(None) };
+            let at = left.iter().position(|path| files.get(path).is_some_and(|data| *data == picture.data));
+            Ok(at.map(|at| left.remove(at)))
+        };
+        document.markdown = Some(change_sources(&markdown, link)?);
+    }
     Ok(files)
 }
 
@@ -56,6 +67,19 @@ fn check(block: &Block, files: &Files) -> Result<(), String> {
         }
     }
     block.children().iter().try_for_each(|child| check(child, files))
+}
+
+/// The addresses of the pictures in a block.
+fn shown(block: &Block, out: &mut Vec<String>) {
+    out.extend(block.image.path.clone());
+    if let (Kind::TableBody, Content::Plain(html)) = (block.kind, &block.content) {
+        let note = |source: &str, _| {
+            out.push(source.into());
+            Ok(None)
+        };
+        change_sources(html, note).expect("nothing is refused");
+    }
+    block.children().iter().for_each(|child| shown(child, out));
 }
 
 fn extension(format: &str) -> String {

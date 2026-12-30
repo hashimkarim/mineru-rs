@@ -64,7 +64,7 @@ pub(crate) struct Page {
 }
 
 /// `None` for formulas in text and whole lists of references.
-fn kind_of(label: Label) -> Option<Kind> {
+pub(crate) fn kind_of(label: Label) -> Option<Kind> {
     Some(match label {
         Label::Abstract | Label::Text | Label::VerticalText => Kind::Text,
         Label::Algorithm => Kind::Code,

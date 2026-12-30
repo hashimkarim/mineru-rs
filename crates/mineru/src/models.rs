@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 use crate::apart::answers;
 use crate::device;
 use fetch::{LARGE, LARGE_FILES, PADDLE, PADDLE_FILES, Repo, SMALL, Store};
+use imgops::Rgb;
 use vision::card::Card;
+use vision::layout::Answer;
 use vision::{Result, detect, formula, layout, text};
 
 use crate::language::Guesser;
@@ -25,12 +27,17 @@ pub struct Models {
     reader: OnceLock<vlm::Reader>,
     /// PaddleOCR-VL.
     paddle: OnceLock<Box<dyn vlm::Engine>>,
+    /// What finds regions for it, if not the layout model.
+    finder: Option<Finder>,
     /// Where the large model is, if not here.
     server: Option<vlm::Remote>,
     /// Whether they may run on a graphics card.
     uses_card: bool,
     pub languages: Guesser,
 }
+
+/// Stands in for the layout model.
+pub type Finder = Box<dyn Fn(&Rgb) -> vision::Result<Answer> + Send + Sync>;
 
 impl Models {
     pub fn new(store: Store) -> Self {
@@ -45,6 +52,7 @@ impl Models {
             tables: OnceLock::new(),
             reader: OnceLock::new(),
             paddle: OnceLock::new(),
+            finder: None,
             server: None,
             uses_card: false,
             languages: Guesser::default(),
@@ -172,9 +180,17 @@ impl Models {
         Ok(self.paddle.get_or_init(|| engine).as_ref())
     }
 
-    /// The same with another way to PaddleOCR-VL.
-    pub fn with_paddle(self, engine: Box<dyn vlm::Engine>) -> Self {
-        Self { paddle: engine.into(), ..self }
+    /// The same with other answers for the tier `paddleocr-vl`.
+    pub fn with_paddle(self, finder: Finder, engine: Box<dyn vlm::Engine>) -> Self {
+        Self { paddle: engine.into(), finder: Some(finder), ..self }
+    }
+
+    /// What the layout model says about a page for the tier `paddleocr-vl`.
+    pub fn find_for_paddle(&self, page: &Rgb) -> Result<Answer> {
+        Ok(match &self.finder {
+            Some(find) => find(page)?,
+            None => self.layout()?.read_for_paddle(page)?,
+        })
     }
 
     /// Fails if a model is missing that scans need in the tier `flash`.

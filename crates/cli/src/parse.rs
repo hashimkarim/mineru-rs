@@ -34,7 +34,7 @@ Options:
                             [default: markdown]
   -v, --verbose             Verbose output
   --tier TEXT               Parse tier: flash, basic, standard, advanced, or
-                            paddleocr-vl, which only writes markdown
+                            paddleocr-vl, which writes markdown and zip
   --remote                  Use mineru.net official remote parse service
   --remote-url TEXT         Use a custom remote parse service URL
   --api-key TEXT            API key for remote parse service
@@ -279,9 +279,9 @@ pub fn run(words: &[OsString]) -> Result<ExitCode, End> {
     let mode = args.value("--ocr-mode").unwrap_or("auto");
     let ocr = Ocr::named(mode).ok_or_else(|| usage(say!("Unsupported OCR mode: {mode}", mode)))?;
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
-    if given == Some(Tier::PaddleOcrVl) && (format != Format::Markdown || server_url(&args)?.is_some()) {
+    if given == Some(Tier::PaddleOcrVl) && (format == Format::MiddleJson || server_url(&args)?.is_some()) {
         let name = Tier::PaddleOcrVl.name();
-        return Err(usage(format!("The tier '{name}' runs on this computer and only writes markdown.")).into());
+        return Err(usage(format!("The tier '{name}' runs on this computer and only writes markdown and zip.")).into());
     }
     let pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
     let delimiters = settings::delimiters(&config);

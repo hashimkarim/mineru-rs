@@ -252,7 +252,7 @@ pub struct Document {
     /// How a picture was made a page, if it is one page.
     pub image_plan: Option<serde_json::Value>,
     pub divided: Option<Divided>,
-    /// What the tier `paddleocr-vl` writes, whose pages have no blocks.
+    /// What the tier `paddleocr-vl` writes, in place of Markdown from the blocks.
     pub markdown: Option<String>,
 }
 

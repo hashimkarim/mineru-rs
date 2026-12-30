@@ -23,6 +23,8 @@ pub struct Options<'a> {
     /// Stands before the paths of pictures.
     pub base: String,
     pub picture: Option<WritePicture<'a>>,
+    /// Simple tables stay HTML too.
+    pub keeps_tables: bool,
 }
 
 pub fn render(pages: &[Page], options: &Options) -> String {

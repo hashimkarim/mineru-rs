@@ -4,7 +4,9 @@
 
 use std::path::PathBuf;
 
+use blocks::document::Tier;
 use imgops::Rgb;
+use mineru::pdf::Options;
 use pdfdoc::Document;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -124,5 +126,33 @@ pub fn lines(path: &str) -> Vec<Value> {
         texts.push(written.markdown);
     }
     lines.push(json!({"file": path, "markdown": texts.join("\n\n")}));
+    lines
+}
+
+/// Gives the answers of the reading model.
+struct Kept;
+
+impl vlm::Engine for Kept {
+    fn answer(&self, requests: Vec<Request>) -> vlm::Result<Vec<String>> {
+        requests.iter().map(|request| Ok(answer(request)?)).collect()
+    }
+}
+
+/// What the program writes for a file: the plain Markdown, and each file in the
+/// archive.
+pub fn archive(path: &str) -> Vec<Value> {
+    let find = |page: &Rgb| Ok(said(&digest(page))?);
+    let models = crate::models().with_paddle(Box::new(find), Box::new(Kept));
+    let data = std::fs::read(path).expect("a readable file");
+    let options = Options { long_pages: None, ..Options::new(Tier::PaddleOcrVl) };
+    let document = match mineru::pdf::convert(data.into(), &models, &options) {
+        Ok(document) => document,
+        Err(e) => return vec![json!({"file": path, "error": e.to_string()})],
+    };
+    let delimiters = Default::default();
+    let mut lines = vec![json!({"file": path, "markdown": render::output::markdown(&document, &delimiters)})];
+    let archive = render::output::zip(document, &delimiters).expect("an archive");
+    let line = |(name, content)| json!({"file": path, "name": name, "content": content});
+    lines.extend(crate::finals::entries(archive).into_iter().map(line));
     lines
 }

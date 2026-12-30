@@ -10,6 +10,7 @@ mod polygon;
 mod repeats;
 
 use imgops::Rgb;
+pub use markdown::on_one_line;
 use pdfdoc::render::Options;
 use vision::layout::paddle::{Region, without_overlaps};
 use vision::layout::{Label, Pixels, Quad};
@@ -30,13 +31,17 @@ pub struct Block {
     /// high for that.
     pub group: Option<usize>,
     pub content: String,
+    /// The answer that `content` was made of, with the formulas marked as the
+    /// model does it.
+    pub answer: String,
     /// The name of its picture, if it is shown as one.
     pub picture: Option<String>,
 }
 
 /// A page whose blocks are to be read.
 pub struct Page {
-    width: usize,
+    /// Width and height.
+    pub size: [usize; 2],
     pub blocks: Vec<Block>,
     figures: Vec<figures::Figure>,
     /// The block of each question, with the codes in its picture.
@@ -67,11 +72,22 @@ pub fn is_blank(page: &Rgb) -> bool {
     page.data.windows(2).all(|pair| pair[0] == pair[1])
 }
 
+impl Block {
+    /// How deep a title stands. The title of the document has 1.
+    pub fn level(&self) -> Option<usize> {
+        match self.label {
+            Label::DocTitle => Some(1),
+            Label::ParagraphTitle => Some(markdown::level(&self.content)),
+            _ => None,
+        }
+    }
+}
+
 impl Page {
     pub fn new(image: &Rgb, regions: &[Region]) -> Self {
         let figures = figures::find(image, regions);
         let blocks = crops::merge(without_overlaps(regions).iter().map(|region| crops::cut(image, region)).collect());
-        Self { width: image.w, blocks, figures, asked: Vec::new(), placed: Vec::new() }
+        Self { size: [image.w, image.h], blocks, figures, asked: Vec::new(), placed: Vec::new() }
     }
 
     /// What the model is asked about the page.
@@ -102,7 +118,8 @@ impl Page {
     pub fn answer(&mut self, answers: Vec<String>) {
         for ((at, _), answer) in self.asked.iter().zip(answers) {
             let block = &mut self.blocks[*at];
-            block.content = content(block.label, answer);
+            block.answer = repeats::cut(answer, if block.label == Label::Table { 5000 } else { 50 });
+            block.content = content(block.label, block.answer.clone());
         }
         for block in self.blocks.iter_mut().filter(|b| is_picture(b.label) && b.image.is_some()) {
             block.picture = Some(name(block.label, block.bbox));
@@ -120,7 +137,7 @@ impl Page {
 
     /// The page after its questions were answered.
     pub fn finish(self) -> Written {
-        let markdown = markdown::write(&self.blocks, self.width);
+        let markdown = markdown::write(&self.blocks, self.size[0]);
         let mut pictures: Vec<(String, Rgb)> = Vec::new();
         let own = self.blocks.into_iter().filter_map(|b| Some((b.picture?, b.image?)));
         for (name, image) in own.chain(self.figures.into_iter().map(|f| (f.name, f.image))) {
@@ -134,8 +151,7 @@ impl Page {
 }
 
 /// What an answer says.
-fn content(label: Label, answer: String) -> String {
-    let mut text = repeats::cut(answer, if label == Label::Table { 5000 } else { 50 });
+fn content(label: Label, mut text: String) -> String {
     let has = |open: &str, close: &str| text.contains(open) && text.contains(close);
     if has(r"\(", r"\)") || has(r"\[", r"\]") {
         text = text.replace('$', "").replace(r"\(", " $ ").replace(r"\)", " $");

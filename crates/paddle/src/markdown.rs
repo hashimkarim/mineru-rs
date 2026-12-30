@@ -6,7 +6,7 @@ use vision::layout::Label;
 
 use crate::Block;
 
-fn on_one_line(text: &str) -> String {
+pub fn on_one_line(text: &str) -> String {
     text.replace("-\n", "").replace('\n', " ")
 }
 
@@ -28,6 +28,11 @@ fn title(text: &str) -> String {
     };
     let text = text.trim_end_matches('.');
     on_one_line(&format!("{} {text}", "#".repeat(text.matches('.').count() + 2)))
+}
+
+/// The level of a title.
+pub fn level(text: &str) -> usize {
+    title(text).bytes().take_while(|b| *b == b'#').count()
 }
 
 /// A text whose first word may be its title.
@@ -93,6 +98,7 @@ mod tests {
         assert_eq!(title("4.Results"), "### 4. Results");
         assert_eq!(title("二、方法"), "## 二、 方法");
         assert_eq!(title("Summary"), "## Summary");
+        assert_eq!(level("2.1.3 Data"), 4);
     }
 
     #[test]

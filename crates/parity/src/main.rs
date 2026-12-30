@@ -76,6 +76,7 @@ fn main() {
             "pages" => pages::lines(&path),
             "repair" => pages::repaired(&path),
             "paddleocr_vl" => paddleocr_vl::lines(&path),
+            "paddleocr_vl_zip" => paddleocr_vl::archive(&path),
             "mfr" => mfr::lines(&path),
             "latex" => mfr::repairs(&path),
             "judged" => judged::lines(&path),

@@ -256,8 +256,9 @@ fn read(
         let (markdown, pages) = paddleocr_vl::read(&document, models, &options.stop)?;
         let mut layout = page_layouts(&document, &[], vec![Vec::new(); pages.len()]);
         layout.iter_mut().for_each(|page| page.index = numbers[page.index]);
-        let pages = numbers.into_iter().chain(broken).map(|index| Page { index, blocks: Vec::new() });
-        let mut pages: Vec<Page> = pages.collect();
+        let found = numbers.into_iter().zip(pages);
+        let missing = broken.into_iter().map(|index| (index, Vec::new()));
+        let mut pages: Vec<Page> = found.chain(missing).map(|(index, blocks)| Page { index, blocks }).collect();
         pages.sort_by_key(|page| page.index);
         return Ok(Parsed {
             suffix: "pdf",

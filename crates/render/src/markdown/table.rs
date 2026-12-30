@@ -5,7 +5,7 @@ use blocks::span::Styles;
 use pyext::re;
 use soup::{Id, Soup};
 
-use super::{escape, inline};
+use super::{Options, escape, inline};
 use crate::{Delimiters, assets};
 
 /// What may stand in a cell of a table in Markdown.
@@ -42,7 +42,7 @@ pub fn with_formulas(html: &str, base: &str, delimiters: &Delimiters) -> String 
 }
 
 /// `None` if there is no table in it.
-pub fn render(content: &str, base: &str, delimiters: &Delimiters) -> Option<String> {
+pub fn render(content: &str, Options { base, delimiters, keeps_tables, .. }: &Options) -> Option<String> {
     let html = assets::with_base(content, base);
     if !re!(r"(?i)<table(?=[\s/>])").is_match(&html) {
         return None;
@@ -50,7 +50,9 @@ pub fn render(content: &str, base: &str, delimiters: &Delimiters) -> Option<Stri
     let soup = Soup::parse(&html);
     let tables = soup.find_all(0, &["table"]);
     let table = *tables.first()?;
-    let simple = (tables.len() == 1 && !is_complex(&soup, table)).then(|| simple(&soup, table, delimiters)).flatten();
+    let simple = (!keeps_tables && tables.len() == 1 && !is_complex(&soup, table))
+        .then(|| simple(&soup, table, delimiters))
+        .flatten();
     simple.or_else(|| Some(pyext::strip(&with_formulas(&html, "", delimiters)).to_string()))
 }
 
@@ -196,7 +198,7 @@ mod tests {
     use super::*;
 
     fn show(html: &str) -> Option<String> {
-        render(html, "", &Delimiters::default())
+        render(html, &Options::default())
     }
 
     #[test]

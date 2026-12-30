@@ -86,7 +86,8 @@ pub fn markdown(document: &Document, delimiters: &Delimiters) -> String {
 
 /// The three files of the format `default`. The document has no pictures left.
 fn default_files(document: Document, delimiters: &Delimiters) -> io::Result<[(&'static str, Vec<u8>); 3]> {
-    let options = md::Options { delimiters: delimiters.clone(), ..Default::default() };
+    let keeps_tables = document.markdown.is_some();
+    let options = md::Options { delimiters: delimiters.clone(), keeps_tables, ..Default::default() };
     Ok([
         ("markdown.md", markdown(&document, delimiters).into_bytes()),
         ("structured_content.json", python_json(&Structured { document: &document, options: &options })?.into_bytes()),
