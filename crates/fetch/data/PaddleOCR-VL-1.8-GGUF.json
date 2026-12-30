@@ -1,0 +1,15 @@
+{
+  "repository": "PaddleOCR-VL-1.8-GGUF",
+  "files": [
+    {
+      "path": "PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
+      "size": 881770560,
+      "sha256": "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567"
+    },
+    {
+      "path": "PaddleOCR-VL-1.8-GGUF.gguf",
+      "size": 935768736,
+      "sha256": "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac"
+    }
+  ]
+}

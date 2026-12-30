@@ -292,6 +292,7 @@ pub fn describe_tiers(tiers: &[Tier]) -> Value {
             Tier::Basic => "Basic parsing with local lightweight models.",
             Tier::Standard => "Standard parsing for most documents.",
             Tier::Advanced => "Advanced parsing for difficult documents.",
+            Tier::PaddleOcrVl => "Parsing as PaddleOCR-VL does it.",
         };
         json!({"id": tier.name(), "description": description, "current_model": format!("mineru-{VERSION}")})
     };

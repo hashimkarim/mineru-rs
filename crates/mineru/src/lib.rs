@@ -17,6 +17,7 @@ pub mod models;
 pub mod native_text;
 pub mod ocr;
 pub mod orientation;
+mod paddleocr_vl;
 pub mod pdf;
 pub mod properties;
 pub mod rectify;

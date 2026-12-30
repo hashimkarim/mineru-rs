@@ -149,6 +149,7 @@ impl Local {
             Tier::Flash => return,
             Tier::Basic => self.models.check_all(),
             Tier::Standard | Tier::Advanced => self.models.reader().map(drop).and_then(|()| self.models.check_all()),
+            Tier::PaddleOcrVl => self.models.check_paddle(),
         };
         match result {
             Ok(()) => LOG.info(&format!("the models for the tier {} are ready", tier.name())),

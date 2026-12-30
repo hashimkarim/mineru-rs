@@ -40,34 +40,50 @@ pub struct Repo {
     sites: [&'static str; 2],
     /// The files with their digests, if they belong to this version.
     release: Option<&'static str>,
+    /// The commits on the two sites that are used. `None` for the newest.
+    revisions: Option<[&'static str; 2]>,
 }
 
 pub static SMALL_TORCH: Repo = Repo {
     name: "MinerU-4.5_models_torch",
     sites: ["opendatalab/MinerU-4.5_models_torch", "OpenDataLab/MinerU-4.5_models_torch"],
     release: Some(include_str!("../data/MinerU-4.5_models_torch.json")),
+    revisions: None,
 };
 /// The small models, as the port uses them.
 pub static SMALL: Repo = Repo {
     name: "MinerU-4.5_models_onnx",
     sites: ["opendatalab/MinerU-4.5_models_onnx", "OpenDataLab/MinerU-4.5_models_onnx"],
     release: Some(include_str!("../data/MinerU-4.5_models_onnx.json")),
+    revisions: None,
 };
 pub static LARGE_TORCH: Repo = Repo {
     name: "MinerU2.5-Pro-2605-1.2B",
     sites: ["opendatalab/MinerU2.5-Pro-2605-1.2B", "OpenDataLab/MinerU2.5-Pro-2605-1.2B"],
     release: None,
+    revisions: None,
 };
 /// The large model for llama.cpp.
 pub static LARGE: Repo = Repo {
     name: "MinerU2.5-Pro-2605-1.2B-GGUF",
     sites: ["jinzhenj/MinerU2.5-Pro-2605-1.2B-GGUF", "jinzhenj/MinerU2.5-Pro-2605-1.2B-GGUF"],
     release: None,
+    revisions: None,
 };
+/// The large model of the tier `paddleocr-vl`, which is not one of MinerU's.
+pub static PADDLE: Repo = Repo {
+    name: "PaddleOCR-VL-1.8-GGUF",
+    sites: ["PaddlePaddle/PaddleOCR-VL-1.8-GGUF", "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"],
+    release: Some(include_str!("../data/PaddleOCR-VL-1.8-GGUF.json")),
+    revisions: Some(["160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2", "c4d04eb93b9ddd7f36bac9343710b4419affeb23"]),
+};
+/// Those of MinerU.
 pub static REPOS: [&Repo; 4] = [&SMALL_TORCH, &SMALL, &LARGE_TORCH, &LARGE];
 
 /// The file of the large model, and that of the part that looks at pictures.
 pub const LARGE_FILES: [&str; 2] = ["MinerU2.5-Pro-2605-1.2B-Q8_0.gguf", "mmproj-MinerU2.5-Pro-2605-1.2B-Q8_0.gguf"];
+/// The same of [`PADDLE`].
+pub const PADDLE_FILES: [&str; 2] = ["PaddleOCR-VL-1.8-GGUF.gguf", "PaddleOCR-VL-1.8-GGUF-mmproj.gguf"];
 
 /// Where models are taken from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +115,14 @@ pub struct Store {
 }
 
 pub fn repo(name: &str) -> Option<&'static Repo> {
-    REPOS.into_iter().find(|repo| repo.name == name)
+    REPOS.into_iter().chain([&PADDLE]).find(|repo| repo.name == name)
+}
+
+impl Repo {
+    /// Its files on a site.
+    fn on(&self, site: Site) -> Result<remote::Remote> {
+        remote::list(site, self.sites[site as usize], self.revisions.map(|both| both[site as usize]))
+    }
 }
 
 /// Whether a file is `path` or in the folder `path`.
@@ -162,7 +185,7 @@ impl Store {
             return Ok(());
         }
         let site = self.site(repo, &missing)?;
-        let remote = remote::list(site, repo.sites[site as usize])?;
+        let remote = repo.on(site)?;
         self.load(repo, &remote, &files.only(&missing))
     }
 
@@ -178,7 +201,7 @@ impl Store {
             return Ok(());
         }
         let site = self.site(repo, &missing)?;
-        let remote = remote::list(site, repo.sites[site as usize])?;
+        let remote = repo.on(site)?;
         let missing = state::missing(&place, &remote.files, checks_all);
         self.load(repo, &remote, &remote.files.only(&missing))?;
         state::write(&place, &remote.files)?;

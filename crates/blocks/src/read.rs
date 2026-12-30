@@ -170,6 +170,7 @@ pub fn value(value: Value) -> Result<Document> {
         is_full: raw.is_full_document,
         image_plan: extensions.remove("mineru_single_page_image_plan"),
         divided: None,
+        markdown: None,
     })
 }
 

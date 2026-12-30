@@ -241,6 +241,7 @@ fn convert_plain(
         is_full: true,
         image_plan: None,
         divided: None,
+        markdown: None,
     })
 }
 

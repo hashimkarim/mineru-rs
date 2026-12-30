@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use crate::apart::answers;
 use crate::device;
-use fetch::{LARGE, LARGE_FILES, SMALL, Store};
+use fetch::{LARGE, LARGE_FILES, PADDLE, PADDLE_FILES, Repo, SMALL, Store};
 use vision::card::Card;
 use vision::{Result, detect, formula, layout, text};
 
@@ -23,6 +23,8 @@ pub struct Models {
     formulas: OnceLock<formula::Model>,
     tables: OnceLock<tables::Models>,
     reader: OnceLock<vlm::Reader>,
+    /// PaddleOCR-VL.
+    paddle: OnceLock<Box<dyn vlm::Engine>>,
     /// Where the large model is, if not here.
     server: Option<vlm::Remote>,
     /// Whether they may run on a graphics card.
@@ -42,6 +44,7 @@ impl Models {
             formulas: OnceLock::new(),
             tables: OnceLock::new(),
             reader: OnceLock::new(),
+            paddle: OnceLock::new(),
             server: None,
             uses_card: false,
             languages: Guesser::default(),
@@ -142,16 +145,36 @@ impl Models {
         }
         let engine: Box<dyn vlm::Engine> = match &self.server {
             Some(server) => Box::new(vlm::Client::connect(server)?),
-            None => {
-                let place = vlm::Place::named(std::env::var("MINERU_LLAMA_CPP_BACKEND").ok().as_deref())?;
-                let place = place.unwrap_or_else(|| self.card().map_or(vlm::Place::Processor, device::of_large_model));
-                let program = vlm::program()?;
-                let folder = self.store.need(&LARGE, "")?;
-                let [model, eyes] = LARGE_FILES.map(|name| folder.join(name));
-                Box::new(vlm::Local::new(vlm::Setup { program, model, eyes, place }))
-            }
+            None => Box::new(self.local(&LARGE, LARGE_FILES, vlm::Style::MinerU)?),
         };
         Ok(self.reader.get_or_init(|| vlm::Reader::new(engine)))
+    }
+
+    /// A model that llama.cpp runs on this computer.
+    fn local(&self, repo: &Repo, files: [&str; 2], style: vlm::Style) -> Result<vlm::Local> {
+        let place = vlm::Place::named(std::env::var("MINERU_LLAMA_CPP_BACKEND").ok().as_deref())?;
+        let place = place.unwrap_or_else(|| self.card().map_or(vlm::Place::Processor, device::of_large_model));
+        let program = vlm::program()?;
+        let folder = self.store.need(repo, "")?;
+        let [model, eyes] = files.map(|name| folder.join(name));
+        Ok(vlm::Local::new(vlm::Setup { program, model, eyes, place, style }))
+    }
+
+    /// PaddleOCR-VL, which is run on this computer.
+    pub fn paddle(&self) -> Result<&dyn vlm::Engine> {
+        if let Some(engine) = self.paddle.get() {
+            return Ok(engine.as_ref());
+        }
+        let engine: Box<dyn vlm::Engine> = match answers::paddle() {
+            Some(engine) => Box::new(engine?),
+            None => Box::new(self.local(&PADDLE, PADDLE_FILES, vlm::Style::PaddleOcr)?),
+        };
+        Ok(self.paddle.get_or_init(|| engine).as_ref())
+    }
+
+    /// The same with another way to PaddleOCR-VL.
+    pub fn with_paddle(self, engine: Box<dyn vlm::Engine>) -> Self {
+        Self { paddle: engine.into(), ..self }
     }
 
     /// Fails if a model is missing that scans need in the tier `flash`.
@@ -160,6 +183,13 @@ impl Models {
         self.lines()?;
         self.cells()?;
         self.text()?;
+        Ok(())
+    }
+
+    /// Fails if a model is missing that the tier `paddleocr-vl` needs.
+    pub fn check_paddle(&self) -> Result<()> {
+        self.layout()?;
+        self.paddle()?;
         Ok(())
     }
 

@@ -90,6 +90,10 @@ pub fn models(config: &Config, tier: Tier) -> Result<Models> {
         let name = model.vlm.engine.name();
         return Err(usage(format!("model.vlm.engine '{name}' is not supported; use llama-cpp or a server")));
     }
+    if tier == Tier::PaddleOcrVl {
+        // The server in the settings has another model.
+        return Ok(Models::new(store(config)).with_card());
+    }
     Ok(Models::new(store(config)).with_server(server).with_card())
 }
 

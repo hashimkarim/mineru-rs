@@ -77,6 +77,9 @@ pub fn middle_json(mut document: Document) -> serde_json::Result<String> {
 }
 
 pub fn markdown(document: &Document, delimiters: &Delimiters) -> String {
+    if let Some(markdown) = &document.markdown {
+        return markdown.clone();
+    }
     let options = md::Options { delimiters: delimiters.clone(), ..Default::default() };
     md::render(&document.pages, &options)
 }

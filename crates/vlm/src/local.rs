@@ -19,7 +19,7 @@ const LOG: Logger = Logger("vlm");
 
 /// How many questions the server works on at the same time.
 pub const SLOTS: u32 = 4;
-/// What the model ends its answers with.
+/// What MinerU's model ends its answers with.
 const END: &str = "<|im_end|>";
 
 /// The model on this computer does not run (any more).
@@ -42,6 +42,15 @@ pub struct Setup {
     /// The part that looks at pictures.
     pub eyes: PathBuf,
     pub place: Place,
+    pub style: Style,
+}
+
+/// How a model wants to be run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    MinerU,
+    /// As PaddleOCR-VL gave the results that are compared.
+    PaddleOcr,
 }
 
 /// The variable that makes llama.cpp wait between its orders to a card.
@@ -113,10 +122,17 @@ impl Setup {
         command.env("LLAMA_API_KEY", key);
         command.arg("--model").arg(&self.model).arg("--mmproj").arg(&self.eyes);
         command.args(["--host", "127.0.0.1", "--port", &port.to_string(), "--offline", "--no-webui", "--no-slots"]);
-        // the marks in answers, and nothing taken out of them
-        command.args(["--special", "--skip-chat-parsing"]);
-        // each question has the whole length for itself
-        let length = gguf::context_length(&self.model).unwrap_or(0);
+        // nothing is taken out of answers
+        command.arg("--skip-chat-parsing");
+        // how long a question may be with its answer
+        let length = match self.style {
+            Style::MinerU => {
+                // with the marks in answers
+                command.arg("--special");
+                gguf::context_length(&self.model).unwrap_or(0)
+            }
+            Style::PaddleOcr => 8192,
+        };
         command.args(["--parallel", &SLOTS.to_string(), "--no-kv-unified", "--cache-ram", "0"]);
         command.args(["--ctx-size", &(length * SLOTS).to_string()]);
         let threads = if let Place::Card { needs_pauses } = self.place {
@@ -184,7 +200,8 @@ impl Setup {
         })?;
         let child = take.recv()??;
         let base = format!("http://127.0.0.1:{port}");
-        let client = Client::local(format!("{base}/v1"), key, END.into(), SLOTS as usize + 1);
+        let end = if self.style == Style::MinerU { END } else { "" };
+        let client = Client::local(format!("{base}/v1"), key, end.into(), SLOTS as usize + 1);
         let tie = Some(cores::children::tie(&child));
         let server = Server { child: Mutex::new(child), tie, said, client };
         let quick = agent(Duration::from_secs(1), Duration::from_secs(1));

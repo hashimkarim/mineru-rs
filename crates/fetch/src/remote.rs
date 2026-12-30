@@ -103,11 +103,28 @@ fn is_revision(text: &str) -> bool {
     (7..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-pub fn list(site: Site, repo: &str) -> Result<Remote> {
+/// The newest commit on ModelScope, by the address of its files.
+fn newest(files: &str, repo: &str) -> Result<String> {
+    let answer = ask(Site::ModelScope, &format!("{files}?Revision=master&Recursive=False"))?;
+    let commit = &answer["Data"]["LatestCommitter"];
+    let given = ["Id", "ShortId"].iter().filter_map(|name| commit[name].as_str());
+    let short = given.into_iter().find(|id| !id.is_empty()).unwrap_or_default();
+    // a file may tell the whole of a short one
+    let of_files = answer["Data"]["Files"].as_array().into_iter().flatten().filter_map(|f| f["Revision"].as_str());
+    let revision = of_files.into_iter().find(|id| id.len() >= 40 && id.starts_with(short)).unwrap_or(short);
+    if !is_revision(revision) {
+        return Err(format!("ModelScope did not return a fixed commit for {repo}").into());
+    }
+    Ok(revision.to_owned())
+}
+
+/// The files of a commit, or those of the newest.
+pub fn list(site: Site, repo: &str, wanted: Option<&str>) -> Result<Remote> {
     let address = site.address();
     let (revision, found): (Option<String>, Vec<_>) = match site {
         Site::HuggingFace => {
-            let answer = ask(site, &format!("{address}/api/models/{repo}?blobs=true"))?;
+            let at = wanted.map(|commit| format!("/revision/{commit}"));
+            let answer = ask(site, &format!("{address}/api/models/{repo}{}?blobs=true", at.unwrap_or_default()))?;
             let file = |file: &Value| {
                 let digest = file["lfs"]["sha256"].as_str().map(String::from);
                 Some((file["rfilename"].as_str()?.to_owned(), file["size"].as_u64(), digest))
@@ -117,17 +134,7 @@ pub fn list(site: Site, repo: &str) -> Result<Remote> {
         }
         Site::ModelScope => {
             let files = format!("{address}/api/v1/models/{repo}/repo/files");
-            let answer = ask(site, &format!("{files}?Revision=master&Recursive=False"))?;
-            let commit = &answer["Data"]["LatestCommitter"];
-            let given = ["Id", "ShortId"].iter().filter_map(|name| commit[name].as_str());
-            let short = given.into_iter().find(|id| !id.is_empty()).unwrap_or_default();
-            // a file may tell the whole of a short one
-            let of_files =
-                answer["Data"]["Files"].as_array().into_iter().flatten().filter_map(|f| f["Revision"].as_str());
-            let revision = of_files.into_iter().find(|id| id.len() >= 40 && id.starts_with(short)).unwrap_or(short);
-            if !is_revision(revision) {
-                return Err(format!("ModelScope did not return a fixed commit for {repo}").into());
-            }
+            let revision = wanted.map_or_else(|| newest(&files, repo), |commit| Ok(commit.into()))?;
             let answer = ask(site, &format!("{files}?Revision={revision}&Recursive=True"))?;
             let file = |file: &Value| {
                 let digest = file["Sha256"].as_str().filter(|d| d.len() == 64).map(String::from);
@@ -135,7 +142,7 @@ pub fn list(site: Site, repo: &str) -> Result<Remote> {
                 Some((file["Path"].as_str().filter(|_| is_file)?.to_owned(), file["Size"].as_u64(), digest))
             };
             let files = answer["Data"]["Files"].as_array().into_iter().flatten().filter_map(file).collect();
-            (Some(revision.to_owned()), files)
+            (Some(revision), files)
         }
     };
     let revision = revision.filter(|r| is_revision(r)).ok_or_else(|| format!("{repo} has no revision"))?;

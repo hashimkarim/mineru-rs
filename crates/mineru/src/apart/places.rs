@@ -62,7 +62,7 @@ fn models(tier: Tier) -> u64 {
     match tier {
         Tier::Flash => 512 << 20,
         Tier::Basic => 1536 << 20,
-        Tier::Standard | Tier::Advanced => 4 << 30,
+        Tier::Standard | Tier::Advanced | Tier::PaddleOcrVl => 4 << 30,
     }
 }
 

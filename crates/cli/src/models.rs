@@ -2,8 +2,9 @@
 
 use std::process::ExitCode;
 
+use blocks::document::Tier;
 use config::{LargeEngine, SmallBackend};
-use fetch::{LARGE, LARGE_TORCH, REPOS, Repo, SMALL, SMALL_TORCH, Source};
+use fetch::{LARGE, LARGE_TORCH, PADDLE, REPOS, Repo, SMALL, SMALL_TORCH, Source};
 use mineru::error::{Error, Result};
 
 use crate::args::{Args, Opt};
@@ -40,7 +41,7 @@ Arguments:
         repo
 
 Options:
-  --tier TEXT           Model tier to prepare: basic or standard
+  --tier TEXT           Model tier to prepare: basic, standard or paddleocr-vl
   --small-backend TEXT  Small model backend: auto, onnx, torch. Ignored when
                         REPO is given.
   --vlm-engine TEXT     Local VLM engine: auto, llama-cpp, vllm, lmdeploy, mlx.
@@ -71,7 +72,7 @@ Arguments:
   REPO  Optional model repo name
 
 Options:
-  --tier TEXT           Optional model tier: basic or standard
+  --tier TEXT           Optional model tier: basic, standard or paddleocr-vl
   --small-backend TEXT  Small model backend: auto, onnx, torch. Ignored when
                         REPO is given.
   --vlm-engine TEXT     Local VLM engine: auto, llama-cpp, vllm, lmdeploy, mlx.
@@ -123,6 +124,9 @@ impl Backends {
     /// The models for a tier.
     fn repos(&self, tier: &str) -> Result<Vec<&'static Repo>> {
         let name = pyext::strip(tier).to_lowercase();
+        if name == Tier::PaddleOcrVl.name() {
+            return Ok(vec![&SMALL, &PADDLE]);
+        }
         if !TIERS.contains(&name.as_str()) {
             let known = TIERS.join(", ");
             return Err(usage(format!("Unsupported model tier '{tier}'. Supported model tiers: {known}.")));

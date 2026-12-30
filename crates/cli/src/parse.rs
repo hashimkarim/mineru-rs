@@ -33,7 +33,8 @@ Options:
   -f, --format TEXT         Output format: markdown, middle_json, zip
                             [default: markdown]
   -v, --verbose             Verbose output
-  --tier TEXT               Parse tier: flash, basic, standard, advanced
+  --tier TEXT               Parse tier: flash, basic, standard, advanced, or
+                            paddleocr-vl, which only writes markdown
   --remote                  Use mineru.net official remote parse service
   --remote-url TEXT         Use a custom remote parse service URL
   --api-key TEXT            API key for remote parse service
@@ -99,7 +100,9 @@ impl Format {
 }
 
 fn tier(name: &str) -> Result<Tier> {
-    Tier::named(name).ok_or_else(|| usage(format!("Unsupported tier: {name}")))
+    // This one is only for this command.
+    let own = Some(Tier::PaddleOcrVl).filter(|tier| tier.name() == name);
+    Tier::named(name).or(own).ok_or_else(|| usage(format!("Unsupported tier: {name}")))
 }
 
 /// The files, and those in the folders that can be converted.
@@ -276,6 +279,10 @@ pub fn run(words: &[OsString]) -> Result<ExitCode, End> {
     let mode = args.value("--ocr-mode").unwrap_or("auto");
     let ocr = Ocr::named(mode).ok_or_else(|| usage(say!("Unsupported OCR mode: {mode}", mode)))?;
     let format = Format::named(args.value("--format").unwrap_or("markdown"))?;
+    if given == Some(Tier::PaddleOcrVl) && (format != Format::Markdown || server_url(&args)?.is_some()) {
+        let name = Tier::PaddleOcrVl.name();
+        return Err(usage(format!("The tier '{name}' runs on this computer and only writes markdown.")).into());
+    }
     let pages = Selection::parse(args.value("--pages").unwrap_or_default())?;
     let delimiters = settings::delimiters(&config);
     let converter = match server_url(&args)? {

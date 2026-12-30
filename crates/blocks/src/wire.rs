@@ -8,7 +8,7 @@ use crate::post::Page;
 use crate::span::{Span, Styles};
 
 choice! {
-    Tier { Flash, Basic, Standard, Advanced }
+    Tier { Flash, Basic, Standard, Advanced, PaddleOcrVl }
     TextSource { Txt, Ocr }
 }
 
@@ -113,7 +113,19 @@ impl Wire for Span {
 
 impl Wire for Document {
     fn put(&self, out: &mut Vec<u8>) {
-        let Self { suffix, properties, tier, source, layout, transforms, pages, is_full, image_plan, divided } = self;
+        let Self {
+            suffix,
+            properties,
+            tier,
+            source,
+            layout,
+            transforms,
+            pages,
+            is_full,
+            image_plan,
+            divided,
+            markdown,
+        } = self;
         suffix.put(out);
         properties.put(out);
         (*tier, *source).put(out);
@@ -123,6 +135,7 @@ impl Wire for Document {
         is_full.put(out);
         image_plan.as_ref().map(|plan| plan.to_string()).put(out);
         divided.put(out);
+        markdown.put(out);
     }
 
     fn get(from: &mut Bytes) -> Result<Self> {
@@ -136,7 +149,8 @@ impl Wire for Document {
         let plan: Option<String> = from.get()?;
         let image_plan = plan.map(|plan| serde_json::from_str(&plan)).transpose().map_err(|_| Broken)?;
         let divided = from.get()?;
-        Ok(Self { suffix, properties, tier, source, layout, transforms, pages, is_full, image_plan, divided })
+        let markdown = from.get()?;
+        Ok(Self { suffix, properties, tier, source, layout, transforms, pages, is_full, image_plan, divided, markdown })
     }
 }
 

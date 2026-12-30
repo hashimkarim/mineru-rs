@@ -194,10 +194,13 @@ pub enum Tier {
     Basic,
     Standard,
     Advanced,
+    /// Not one of MinerU's: it does what PaddleOCR-VL 1.8 does.
+    #[serde(rename = "paddleocr-vl")]
+    PaddleOcrVl,
 }
 
 impl Tier {
-    /// From the fastest to the most thorough.
+    /// Those of MinerU, from the fastest to the most thorough.
     pub const ALL: [Self; 4] = [Self::Flash, Self::Basic, Self::Standard, Self::Advanced];
 
     pub fn name(self) -> &'static str {
@@ -206,6 +209,7 @@ impl Tier {
             Self::Basic => "basic",
             Self::Standard => "standard",
             Self::Advanced => "advanced",
+            Self::PaddleOcrVl => "paddleocr-vl",
         }
     }
 
@@ -248,6 +252,8 @@ pub struct Document {
     /// How a picture was made a page, if it is one page.
     pub image_plan: Option<serde_json::Value>,
     pub divided: Option<Divided>,
+    /// What the tier `paddleocr-vl` writes, whose pages have no blocks.
+    pub markdown: Option<String>,
 }
 
 impl Document {

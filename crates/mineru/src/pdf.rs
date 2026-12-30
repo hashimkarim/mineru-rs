@@ -24,7 +24,7 @@ use crate::error::{Error, Result};
 use crate::models::Models;
 use crate::selection::Selection;
 use crate::transcribe::PageReader;
-use crate::{basic, found, high, inline_images, layout, properties, visuals, window};
+use crate::{basic, found, high, inline_images, layout, paddleocr_vl, properties, visuals, window};
 
 const LOG: Logger = Logger("mineru");
 
@@ -252,6 +252,27 @@ fn read(
         }
         None => ((0..document.page_count()).collect(), Vec::new()),
     };
+    if options.tier == Tier::PaddleOcrVl {
+        let (markdown, pages) = paddleocr_vl::read(&document, models, &options.stop)?;
+        let mut layout = page_layouts(&document, &[], vec![Vec::new(); pages.len()]);
+        layout.iter_mut().for_each(|page| page.index = numbers[page.index]);
+        let pages = numbers.into_iter().chain(broken).map(|index| Page { index, blocks: Vec::new() });
+        let mut pages: Vec<Page> = pages.collect();
+        pages.sort_by_key(|page| page.index);
+        return Ok(Parsed {
+            suffix: "pdf",
+            properties,
+            tier: options.tier,
+            source: TextSource::Ocr,
+            layout: Some(layout),
+            transforms: Vec::new(),
+            pages,
+            is_full,
+            image_plan: None,
+            divided: None,
+            markdown: Some(markdown),
+        });
+    }
     let mut divided = None;
     if let Some(long) = &options.long_pages {
         let original = if is_full { None } else { Some(Document::open(original)?) };
@@ -309,5 +330,6 @@ fn read(
         is_full,
         image_plan: None,
         divided,
+        markdown: None,
     })
 }
